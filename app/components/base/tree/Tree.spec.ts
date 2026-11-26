@@ -1,5 +1,6 @@
-import { mount } from '@vue/test-utils'
-import { defineComponent, h, nextTick, reactive, ref } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createSSRApp, defineComponent, h, nextTick, reactive, ref } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import { isApplePlatform, readModifiers } from '~/utils/modifiers'
 import Tree from './Tree.vue'
 
@@ -271,9 +272,9 @@ describe('Tree — selection', () => {
     expect(expanded.value).toEqual(['music'])
   })
 
-  it('only toggles on a click on the toggle', async () => {
+  it('only expands or collapses on a click on the Expander', async () => {
     const { model, expanded } = mountTree({ model: null })
-    row('Music').querySelector<HTMLElement>('[data-slot="tree-toggle"]')!.click()
+    row('Music').querySelector<HTMLElement>('[data-slot="tree-expander"]')!.click()
     await nextTick()
     expect(model.value).toBeNull()
     expect(expanded.value).toEqual(['music'])
@@ -599,11 +600,11 @@ describe('Tree — clicks', () => {
     expect(expanded.value).toEqual([])
   })
 
-  it('emits `toggle-click`, and `preventDefault` cancels the expansion', async () => {
-    const onToggleClick = vi.fn(({ event }: { event: MouseEvent }) => event.preventDefault())
-    const { expanded } = mountTree({ props: { onToggleClick } })
-    await click(row('Music').querySelector<HTMLElement>('[data-slot="tree-toggle"]')!)
-    expect(onToggleClick).toHaveBeenCalledOnce()
+  it('emits `expander-click`, and `preventDefault` cancels the expansion', async () => {
+    const onExpanderClick = vi.fn(({ event }: { event: MouseEvent }) => event.preventDefault())
+    const { expanded } = mountTree({ props: { onExpanderClick } })
+    await click(row('Music').querySelector<HTMLElement>('[data-slot="tree-expander"]')!)
+    expect(onExpanderClick).toHaveBeenCalledOnce()
     expect(expanded.value).toEqual([])
   })
 })
@@ -864,5 +865,468 @@ describe('readModifiers', () => {
     await pressWith('ArrowDown', { metaKey: true })
     await pressWith('Enter', { metaKey: true })
     expect(ids(model)).toEqual(['movies', 'music'])
+  })
+})
+
+describe('Tree — Cascade', () => {
+  const cascade = { multiple: true, checkboxes: true, cascade: true }
+
+  function checkbox(label: string) {
+    return row(label).querySelector<HTMLElement>('[data-slot="tree-checkbox"]')!
+  }
+
+  function state(label: string) {
+    return row(label).getAttribute('aria-checked')
+  }
+
+  /** A Parent Node with an enabled and a disabled Leaf Node. */
+  const docs = [{ id: 'docs', label: 'Docs', children: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B', disabled: true }] }]
+
+  it('selects every Node below a Parent Node, through a disabled Parent Node', async () => {
+    const { model } = mountTree({ model: [], props: cascade })
+    await click(checkbox('Movies'))
+    // Comedy is disabled, and the Cascade still reaches Superbad below it.
+    expect(ids(model)).toEqual(['action', 'action-2000s', 'action-2010s', 'comedy', 'gladiator', 'movies', 'superbad'])
+  })
+
+  it('writes the model in tree order, not in the order of the clicks', async () => {
+    const { model } = mountTree({ model: [], props: cascade })
+    await click(checkbox('passwords.txt'))
+    await click(checkbox('Movies'))
+    expect((model.value as Entry[]).map(e => e.id))
+      .toEqual(['movies', 'action', 'action-2000s', 'gladiator', 'action-2010s', 'comedy', 'superbad', 'passwords'])
+  })
+
+  it('uses `aria-checked` and not `aria-selected`, with `mixed` on a Partly Selected Node', () => {
+    mountTree({ model: [{ id: 'gladiator' }], expanded: ['movies', 'action'], props: cascade })
+    expect(row('Movies').hasAttribute('aria-selected')).toBe(false)
+    expect(state('Movies')).toBe('mixed')
+    expect(state('Action')).toBe('mixed')
+    expect(state('2000s')).toBe('true')
+    expect(state('2010s')).toBe('false')
+    expect(checkbox('Action').querySelector('input')!.indeterminate).toBe(true)
+    expect(checkbox('2000s').querySelector('input')!.indeterminate).toBe(false)
+  })
+
+  it('selects a Parent Node when its last leaf is selected', async () => {
+    const { model } = mountTree({ model: [{ id: 'gladiator' }], expanded: ['movies', 'action'], props: cascade })
+    await click(checkbox('2010s'))
+    expect(ids(model)).toEqual(['action', 'action-2000s', 'action-2010s', 'gladiator'])
+    expect(state('Movies')).toBe('mixed')
+  })
+
+  it('selects every Node below a Partly Selected Node on a click', async () => {
+    const { model } = mountTree({ model: [{ id: 'gladiator' }], props: cascade })
+    await click(checkbox('Movies'))
+    expect(ids(model)).toContain('superbad')
+    expect(state('Movies')).toBe('true')
+  })
+
+  it('keeps the state of a disabled Leaf Node, and ignores it for the state of its parent', async () => {
+    const { model } = mountTree({ model: [], props: { ...cascade, items: docs } })
+    await click(checkbox('Docs'))
+    expect(ids(model)).toEqual(['a', 'docs'])
+    expect(state('Docs')).toBe('true')
+  })
+
+  it('makes a parent Partly Selected when only a disabled leaf is selected', async () => {
+    const { model } = mountTree({ model: [{ id: 'b' }], props: { ...cascade, items: docs } })
+    expect(state('Docs')).toBe('mixed')
+    await click(checkbox('Docs'))
+    expect(ids(model)).toEqual(['a', 'b', 'docs'])
+    await click(checkbox('Docs'))
+    expect(ids(model)).toEqual(['b'])
+  })
+
+  it('holds only Leaf Nodes under `selectParents: false`, and still shows a Parent Node', async () => {
+    const { model } = mountTree({ model: [], props: { ...cascade, selectParents: false } })
+    expect(checkbox('Music').querySelector('input')).not.toBeNull()
+    await click(checkbox('Movies'))
+    // An empty Parent Node counts as a Leaf Node.
+    expect(ids(model)).toEqual(['action-2010s', 'gladiator', 'superbad'])
+    expect(state('Movies')).toBe('true')
+  })
+
+  it('reads a Parent Node in the model as every enabled Node below it, and writes only on a gesture', async () => {
+    const { model } = mountTree({ model: [{ id: 'movies' }], expanded: ['movies', 'action'], props: cascade })
+    expect(state('Action')).toBe('true')
+    expect(state('2010s')).toBe('true')
+    expect(ids(model)).toEqual(['movies'])
+    await click(checkbox('2010s'))
+    expect(ids(model)).toEqual(['action-2000s', 'comedy', 'gladiator', 'superbad'])
+  })
+
+  it('keeps a Value that matches no Node, after the Values in tree order', async () => {
+    const { model } = mountTree({ model: [{ id: 'ghost' }], props: cascade })
+    await click(checkbox('Music'))
+    expect((model.value as Entry[]).map(e => e.id)).toEqual(['music', 'rock', 'ghost'])
+  })
+
+  it('cascades from each Parent Node in a Range', async () => {
+    const { model } = mountTree({ model: [], props: cascade })
+    await click('passwords.txt')
+    await click('Music', { shiftKey: true })
+    expect(ids(model)).toEqual(['music', 'passwords', 'rock'])
+  })
+
+  it('cascades from a Parent Node that a Shift+Arrow walk passes', async () => {
+    const { model } = mountTree({ model: [], props: cascade })
+    await focusRow('passwords.txt')
+    await press(' ')
+    await pressWith('ArrowUp', { shiftKey: true })
+    expect(ids(model)).toEqual(['music', 'passwords', 'rock'])
+  })
+
+  it('clears the Nodes that a Shift+Arrow walk passes from a Partly Selected Anchor Node', async () => {
+    const items = [
+      { id: 'docs', label: 'Docs', children: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B', disabled: true }] },
+      { id: 'z', label: 'Z' },
+    ]
+    const { model } = mountTree({ model: [{ id: 'b' }, { id: 'z' }], props: { ...cascade, items } })
+    await focusRow('Docs')
+    await press(' ')
+    await press(' ')
+    expect(state('Docs')).toBe('mixed')
+    // The walk gives Z the state of the Anchor Node. A Partly Selected Node is not selected.
+    await pressWith('ArrowDown', { shiftKey: true })
+    expect(ids(model)).toEqual(['b'])
+  })
+
+  it('cascades on Enter and from `toggleSelected`', async () => {
+    const { model } = mountTree({
+      model: [],
+      props: cascade,
+      slots: {
+        'item-trailing': (slotProps: any) => h('button', {
+          'data-action': slotProps.node.key,
+          'onClick': (event: Event) => {
+            event.stopPropagation()
+            slotProps.toggleSelected()
+          },
+        }),
+      },
+    })
+    await focusRow('Music')
+    await press('Enter')
+    expect(ids(model)).toEqual(['music', 'rock'])
+    document.querySelector<HTMLElement>('[data-action="music"]')!.click()
+    await nextTick()
+    expect(ids(model)).toEqual([])
+  })
+
+  it('passes a Range through a disabled Parent Node to the Nodes below it', async () => {
+    const items = [
+      { id: 'o', label: 'O' },
+      { id: 'p', label: 'P', disabled: true, children: [{ id: 'x', label: 'X' }] },
+      { id: 'q', label: 'Q' },
+    ]
+    const { model } = mountTree({ model: [], props: { ...cascade, items } })
+    await click('O')
+    await click('Q', { shiftKey: true })
+    expect(ids(model)).toEqual(['o', 'p', 'q', 'x'])
+    // A click on the disabled Parent Node itself still does nothing.
+    await click(checkbox('P'))
+    expect(ids(model)).toEqual(['o', 'p', 'q', 'x'])
+  })
+
+  it('keeps the state of a Parent Node with only disabled leaves below it', async () => {
+    const items = [
+      { id: 'd', label: 'D', disabled: true, children: [{ id: 'dl', label: 'DL', disabled: true }] },
+      { id: 'e', label: 'E' },
+    ]
+    const { model } = mountTree({ model: [{ id: 'd' }], props: { ...cascade, items } })
+    expect(state('D')).toBe('true')
+    await click(checkbox('E'))
+    expect(ids(model)).toEqual(['d', 'e'])
+  })
+
+  it('puts the tab stop on the nearest Visible ancestor of the first selected Node', () => {
+    mountTree({ model: [{ id: 'rock' }], props: cascade })
+    expect(row('Music').getAttribute('tabindex')).toBe('0')
+  })
+
+  it('does not cascade in a single Tree', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { model } = mountTree({ model: null, props: { cascade: true } })
+    await click('Music')
+    expect((model.value as Entry).id).toBe('music')
+    expect(row('Music').getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('re-renders only the rows whose state changes', async () => {
+    const calls: string[] = []
+    mountTree({
+      model: [],
+      expanded: ['movies', 'action', 'action-2000s', 'music'],
+      props: cascade,
+      slots: {
+        'item-label': ({ node }: any) => {
+          calls.push(node.label)
+          return node.label
+        },
+      },
+    })
+    await focusRow('Gladiator')
+    calls.length = 0
+    await press('Enter')
+    expect(calls.toSorted()).toEqual(['2000s', 'Action', 'Gladiator', 'Movies'])
+  })
+})
+
+describe('Tree — Unloaded Parent Nodes', () => {
+  interface RemoteEntry {
+    id: string
+    label: string
+    hasChildren?: boolean
+    children?: RemoteEntry[]
+  }
+
+  /** A load that the test resolves or rejects. */
+  function deferred() {
+    let resolve!: () => void
+    let reject!: (error: unknown) => void
+    const promise = new Promise<void>((res, rej) => {
+      resolve = res
+      reject = rej
+    })
+    return { promise, resolve, reject }
+  }
+
+  function remoteItems(): RemoteEntry[] {
+    return [
+      { id: 'remote', label: 'Remote', hasChildren: true },
+      { id: 'local', label: 'Local' },
+      { id: 'remote-2', label: 'Remote 2', hasChildren: true },
+    ]
+  }
+
+  /**
+   * `Remote` and `Remote 2` are Unloaded Parent Nodes. `items` is reactive, because the consumer
+   * writes the children into the Item, and the Tree must see it. A test can also replace it.
+   */
+  function mountRemote(options: HostOptions = {}) {
+    const items = ref<RemoteEntry[]>(remoteItems())
+    const loads: ReturnType<typeof deferred>[] = []
+    const loadChildren = vi.fn(() => {
+      const load = deferred()
+      loads.push(load)
+      return load.promise
+    })
+    const mounted = mountTree({
+      ...options,
+      props: {
+        // A getter, so that each render reads the current array.
+        get items() {
+          return items.value
+        },
+        itemHasChildren: 'hasChildren',
+        loadChildren,
+        ...options.props,
+      },
+    })
+    /** Writes the children of `Remote`, as a consumer does, and resolves the last load. */
+    async function finish(children: RemoteEntry[] | undefined) {
+      if (children) items.value[0]!.children = children
+      loads.at(-1)!.resolve()
+      await flushPromises()
+    }
+    async function fail() {
+      loads.at(-1)!.reject(new Error('offline'))
+      await flushPromises()
+    }
+    return { ...mounted, items, loadChildren, finish, fail }
+  }
+
+  function expander(label: string) {
+    return row(label).querySelector<HTMLElement>('[data-slot="tree-expander"]')!
+  }
+
+  it('shows an Unloaded Parent Node as a collapsed Parent Node', () => {
+    const { loadChildren } = mountRemote()
+    expect(row('Remote').getAttribute('aria-expanded')).toBe('false')
+    expect(row('Local').hasAttribute('aria-expanded')).toBe(false)
+    expect(loadChildren).not.toHaveBeenCalled()
+  })
+
+  it('expands at once, shows that it loads, then shows the children', async () => {
+    const { loadChildren, finish } = mountRemote()
+    await click(expander('Remote'))
+    expect(loadChildren).toHaveBeenCalledOnce()
+    expect(loadChildren.mock.calls[0]).toEqual([expect.objectContaining({ key: 'remote' })])
+    expect(row('Remote').getAttribute('aria-expanded')).toBe('true')
+    expect(row('Remote').getAttribute('aria-busy')).toBe('true')
+    expect(document.querySelector('[role="group"]')).toBeNull()
+
+    await finish([{ id: 'r1', label: 'R1' }])
+    expect(row('Remote').hasAttribute('aria-busy')).toBe(false)
+    expect(labels()).toEqual(['Remote', 'R1', 'Local', 'Remote 2'])
+  })
+
+  it('loads on ArrowRight and from an initial `expanded`', async () => {
+    const first = mountRemote()
+    await focusRow('Remote')
+    await press('ArrowRight')
+    expect(first.loadChildren).toHaveBeenCalledOnce()
+    first.wrapper.unmount()
+
+    const second = mountRemote({ expanded: ['remote'] })
+    expect(second.loadChildren).toHaveBeenCalledOnce()
+  })
+
+  it('starts no second load while one runs, and a collapse does not cancel it', async () => {
+    const { loadChildren, finish } = mountRemote()
+    await click(expander('Remote'))
+    await click(expander('Remote'))
+    await click(expander('Remote'))
+    expect(loadChildren).toHaveBeenCalledOnce()
+    await click(expander('Remote'))
+    await finish([{ id: 'r1', label: 'R1' }])
+    expect(row('Remote').getAttribute('aria-expanded')).toBe('false')
+    expect(labels()).toEqual(['Remote', 'Local', 'Remote 2'])
+  })
+
+  it('collapses when the load fails, and the next expand loads again', async () => {
+    const { loadChildren, fail } = mountRemote()
+    await click(expander('Remote'))
+    await fail()
+    expect(row('Remote').getAttribute('aria-expanded')).toBe('false')
+    expect(row('Remote').hasAttribute('aria-busy')).toBe(false)
+    await click(expander('Remote'))
+    expect(loadChildren).toHaveBeenCalledTimes(2)
+  })
+
+  it('becomes an empty Parent Node when the load writes an empty array', async () => {
+    const { loadChildren, finish } = mountRemote()
+    await click(expander('Remote'))
+    await finish([])
+    expect(row('Remote').getAttribute('aria-expanded')).toBe('true')
+    expect(document.querySelector('[role="group"]')).toBeNull()
+    await click(expander('Remote'))
+    await click(expander('Remote'))
+    expect(loadChildren).toHaveBeenCalledOnce()
+  })
+
+  it('stays an Unloaded Parent Node when the load writes no children, and loads again on the next expand', async () => {
+    const { loadChildren, finish } = mountRemote()
+    await click(expander('Remote'))
+    await finish(undefined)
+    expect(row('Remote').getAttribute('aria-expanded')).toBe('true')
+    expect(row('Remote').hasAttribute('aria-busy')).toBe(false)
+    expect(loadChildren).toHaveBeenCalledOnce()
+    await click(expander('Remote'))
+    await click(expander('Remote'))
+    expect(loadChildren).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives the slots `loading`', async () => {
+    const { finish } = mountRemote({
+      slots: { 'item-trailing': ({ node, loading }: any) => h('span', { 'data-loading': node.key }, String(loading)) },
+    })
+    const state = () => document.querySelector('[data-loading="remote"]')!.textContent
+    expect(state()).toBe('false')
+    await click(expander('Remote'))
+    expect(state()).toBe('true')
+    await finish([])
+    expect(state()).toBe('false')
+  })
+
+  it('selects an Unloaded Parent Node under a Cascade as a leaf, and its children when they arrive', async () => {
+    const { model, finish } = mountRemote({ model: [{ id: 'remote' }], props: { multiple: true, cascade: true } })
+    expect(row('Remote').getAttribute('aria-checked')).toBe('true')
+    await click(expander('Remote'))
+    await finish([{ id: 'r1', label: 'R1' }, { id: 'r2', label: 'R2' }])
+    expect(row('R1').getAttribute('aria-checked')).toBe('true')
+    expect(row('Remote').getAttribute('aria-checked')).toBe('true')
+    expect(ids(model)).toEqual(['remote'])
+  })
+
+  it('loads on a click on the row, and from `toggleExpanded`', async () => {
+    const { loadChildren } = mountRemote({
+      slots: {
+        'item-trailing': (slotProps: any) => h('button', {
+          'data-action': slotProps.node.key,
+          'onClick': (event: Event) => {
+            event.stopPropagation()
+            slotProps.toggleExpanded()
+          },
+        }),
+      },
+    })
+    await click('Remote')
+    expect(loadChildren).toHaveBeenCalledOnce()
+    document.querySelector<HTMLElement>('[data-action="remote-2"]')!.click()
+    await nextTick()
+    expect(loadChildren).toHaveBeenCalledTimes(2)
+  })
+
+  it('loads every sibling in parallel on `*`', async () => {
+    const { loadChildren } = mountRemote()
+    await focusRow('Remote')
+    await press('*')
+    expect(loadChildren).toHaveBeenCalledTimes(2)
+    expect(row('Remote').getAttribute('aria-busy')).toBe('true')
+    expect(row('Remote 2').getAttribute('aria-busy')).toBe('true')
+  })
+
+  it('loads when `v-model:expanded` changes from outside', async () => {
+    const { loadChildren, expanded } = mountRemote()
+    expanded.value = ['remote-2']
+    await nextTick()
+    expect(loadChildren).toHaveBeenCalledOnce()
+    expect(loadChildren.mock.calls[0]).toEqual([expect.objectContaining({ key: 'remote-2' })])
+  })
+
+  it('starts no second load when `items` is replaced during a load', async () => {
+    const { loadChildren, items, finish } = mountRemote()
+    await click(expander('Remote'))
+    items.value = remoteItems()
+    await nextTick()
+    expect(loadChildren).toHaveBeenCalledOnce()
+    await finish([{ id: 'r1', label: 'R1' }])
+    expect(labels()).toEqual(['Remote', 'R1', 'Local', 'Remote 2'])
+  })
+
+  it('changes nothing when a load settles after an unmount', async () => {
+    const { wrapper, expanded, fail } = mountRemote()
+    await click(expander('Remote'))
+    wrapper.unmount()
+    await fail()
+    expect(expanded.value).toEqual(['remote'])
+  })
+
+  it('loads an Expanded Node that becomes an Unloaded Parent Node after a change of `items`', async () => {
+    const { loadChildren, items, finish } = mountRemote()
+    await click(expander('Remote'))
+    await finish([])
+    expect(loadChildren).toHaveBeenCalledOnce()
+    items.value = remoteItems()
+    await nextTick()
+    expect(loadChildren).toHaveBeenCalledTimes(2)
+  })
+
+  it('loads an Expanded Key when its Unloaded Parent Node first appears in `items`', async () => {
+    const { loadChildren, items } = mountRemote({ expanded: ['remote-3'] })
+    expect(loadChildren).not.toHaveBeenCalled()
+    items.value = [...remoteItems(), { id: 'remote-3', label: 'Remote 3', hasChildren: true }]
+    await nextTick()
+    expect(loadChildren).toHaveBeenCalledOnce()
+    expect(loadChildren.mock.calls[0]).toEqual([expect.objectContaining({ key: 'remote-3' })])
+  })
+
+  it('does not load during a server render', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const loadChildren = vi.fn(() => Promise.resolve())
+    const app = createSSRApp(() => h(Tree as any, {
+      'aria-label': 'Library',
+      'items': remoteItems(),
+      'itemKey': 'id',
+      'itemHasChildren': 'hasChildren',
+      'loadChildren': loadChildren,
+      'expanded': ['remote'],
+    }))
+    const html = await renderToString(app)
+    expect(loadChildren).not.toHaveBeenCalled()
+    expect(html).toContain('aria-expanded="true"')
+    expect(html).not.toContain('aria-busy')
   })
 })

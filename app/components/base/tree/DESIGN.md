@@ -114,6 +114,11 @@ shrink.
 disabled Node, or a Parent Node under `selectParents: false`. The user did not choose its
 state, so a walk that copied it would clear Nodes for no visible reason.
 
+**A walk from a Partly Selected Anchor Node clears.** The walk copies whether the Anchor Node
+is selected, and a Partly Selected Node is not. After a gesture on the Anchor Node, it is
+partly selected only when a disabled leaf below it stays selected. The last change of the user
+on it was then a clear, so the walk clears too.
+
 **A Range with no Node that can be selected changes nothing.** Under replace, it would
 otherwise clear the selection. A plain arrow onto such a Node keeps the selection, and Shift
 does the same.
@@ -136,6 +141,44 @@ it, because slot content that stops `pointerdown` leaves the Tree without a new 
 keeps focus. `Tree.vue` finds a click on the checkbox by `data-slot="tree-checkbox"`, which
 also covers an `item-checkbox` slot.
 
+## Cascade
+
+The decision and its options are in
+[ADR-0019](../../../../docs/adr/0019-tree-cascade-derives-partly-selected-nodes.md). This
+section is about how `useTree` does it.
+
+**One pass from the leaves up.** `useTree` computes the state of every Node in one walk, into
+a `Map` from Key to `selected`, `partly` or `unselected`. A row reads its own entry into a
+boolean computed, so a click on a leaf re-renders only that leaf and the ancestors whose
+state changed. A row that walked its own subtree would cost the depth times the Node count
+for each change.
+
+**The leaves are the truth, and the Parent Nodes are derived.** A Value of a Parent Node in
+the model counts as every enabled leaf below it, so that `[parentValue]` selects a subtree.
+Without this, a model that a consumer wrote would show that Parent Node as not selected.
+
+**A Parent Node with no enabled leaf below it is a Cascade Leaf.** Nothing below it can make it
+selected, so its own Value carries its state, as for an empty Parent Node. Without this rule, a
+selected disabled Parent Node with only disabled leaves would show as not selected, and the
+next gesture would remove it from the model. `useTree` finds these Nodes one time for each
+build of `items`, not on each selection change.
+
+**A disabled Parent Node in a Range passes the change down.** `canChangeState` accepts it
+under a Cascade, so a Range reaches the enabled leaves below it, as a click on its ancestor
+does. Its own Value does not change. A click on it still does nothing, because `activate` and
+`toggleSelected` check `canSelect` first.
+
+**One function makes the next model.** `nextValues` in `useTree` serves both modes, so
+`setNodes` in `useTreeSelection` has one write path and does not know about a Cascade. Without
+a Cascade, it adds or removes the Values of the targets. Under a Cascade, it applies the
+gesture to the enabled leaves below each target, derives the Parent Nodes again, and writes
+every selected Node in tree order. A Value that matches no Node stays at the end, because a
+filtered `items` must not clear the selection. The Tree writes only on a gesture.
+
+**A Partly Selected Node changes to either state.** `selectionState` has three values in both
+modes. `setNodes` keeps a target whose state differs from the new state, and `partly` differs
+from both. A click sets it to selected, because `isSelected` is false for it.
+
 ## Expansion is grid rows, and the list is cut only during the transition
 
 The children animate from `grid-template-rows: 0fr` to `1fr`. The list has `overflow: hidden`
@@ -143,6 +186,52 @@ only in the `enter-active` and `leave-active` classes. The list of an Expanded P
 does not cut the focus outline of its rows. Vue removes the children after the leave
 transition, so a collapsed Parent Node has no rows in the document, and Typeahead and Tab
 cannot reach them.
+
+The list has `min-width: 0`. A grid item is never narrower than its content by default, so
+without it a long Label in a nested row makes the row wider than the Tree, and the label does
+not truncate.
+
+## Children on demand
+
+The decision and its options are in
+[ADR-0020](../../../../docs/adr/0020-tree-owns-the-loading-state.md). This section is about how
+the Tree does it.
+
+**An Unloaded Parent Node is a Parent Node with an empty `children`.** `useTree` sets
+`unloaded` on it. Every rule for an empty Parent Node then applies without a new case: it has
+`aria-expanded`, ArrowRight on it does nothing when it is Expanded, and a Cascade counts it as
+a leaf.
+
+**A watch on the Expanded Keys starts a load, not the gestures.** `useTreeLoading` watches the
+Expanded Unloaded Parent Nodes and loads each Key that was not in the list before. So
+`v-model:expanded`, `*` and the initial value load too, and no gesture needs its own call.
+Only a Key that enters the list loads: a load that wrote no children leaves the Key in the
+list, and a rebuild of `items` does not load it again until the Node collapses and expands.
+
+A Key also enters the list when an Expanded Node becomes an Unloaded Parent Node, or first
+appears in `items`, after a change of `items`. It then loads with no gesture. This is a
+choice: the Node is Expanded, so it must show its children.
+
+**The watch starts after mount.** In a server render, `loadChildren` would run on the server,
+and the client would call it again. The first client render would also show `aria-busy`,
+which the server HTML does not have. After mount, the server and the first client render
+agree, and only the client loads.
+
+**The "write `[]`" warning waits one render.** A consumer that replaces `items` in a parent
+reaches the Tree at the next render, so a check right after the promise would warn by mistake.
+
+**The loading Keys are a reactive Set.** Vue tracks `has` for each Key, and a row reads its own
+Key into a boolean computed, so a load runs and re-renders only its own row.
+
+**A collapsed Node that still loads keeps the spinner and `aria-busy`.** A collapse does not
+cancel the load, so the Node still loads. The spinner tells the user why the children appear
+when the Node expands again, and `aria-busy` tells a screen reader the same.
+
+**An expanded Parent Node with no children renders no `group`.** An empty `role="group"` tells
+a screen reader that a list is there. This holds for an empty Parent Node too.
+
+**A load that settles after the Tree unmounts changes nothing.** `useTreeLoading` keeps a
+flag that `onScopeDispose` clears.
 
 ## Known limitations
 
@@ -156,15 +245,11 @@ cannot reach them.
   root is not focusable, so focus goes to `<body>`.
 - **Space does not reach Typeahead.** `useListNavigation` keeps Space for activation, so a
   Label with a space cannot be matched past the space. `Select` and `Menu` have the same rule.
-- **No children on demand.** An `undefined` children field is a Leaf Node today. Loading on
-  expand would need a third state that is a Parent Node without loaded children.
+- **A load cannot be cancelled.** `loadChildren` receives no `AbortSignal`, so a collapse or an
+  unmount does not stop the request. The Tree ignores the result after an unmount.
 
 ## Out of scope
 
 - **Drag and drop.** Reordering has its own keyboard model. `components/SortableTree.vue` does it
   with sortablejs.
-- **Checkbox cascade.** A Parent Node that selects its children, with an indeterminate state,
-  raises its own questions: whether a disabled child is selected with the parent, and what
-  the model holds when all children are selected. A checkbox without cascade is a view of the
-  selection; see [ADR-0018](../../../../docs/adr/0018-tree-checkbox-is-a-view-of-the-selection.md).
 - **Site navigation.** Use nested lists of links. They are each a tab stop, and a Tree is not.

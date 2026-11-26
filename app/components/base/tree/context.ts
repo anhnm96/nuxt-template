@@ -6,9 +6,13 @@ export interface TreeSlotProps<I> {
   level: number
   expanded: boolean
   selected: boolean
+  /** See CONTEXT.md — Partly Selected Node. Always `false` without a Cascade. */
+  partlySelected: boolean
   /** The Focused Node. See CONTEXT.md. */
   focused: boolean
   disabled: boolean
+  /** `loadChildren` runs for this Unloaded Parent Node. */
+  loading: boolean
   /** Expands or collapses the Node. Does nothing on a Leaf Node or in a disabled Tree. */
   toggleExpanded: () => void
   /**
@@ -19,7 +23,7 @@ export interface TreeSlotProps<I> {
 }
 
 export interface TreeSlots<I> {
-  /** The row content after the toggle. Replaces `item-leading`, `item-label` and `item-trailing`. */
+  /** The row content after the Expander. Replaces `item-leading`, `item-label` and `item-trailing`. */
   'item'?: (props: TreeSlotProps<I>) => any
   /** Replaces the built-in checkbox. Shown only where the Tree shows a checkbox. */
   'item-checkbox'?: (props: TreeSlotProps<I>) => any
@@ -41,14 +45,18 @@ export interface TreeContext {
   focusedKey: Readonly<Ref<Key | undefined>>
   isExpanded: (node: TreeNode<any>) => boolean
   isSelected: (node: TreeNode<any>) => boolean
-  /** The Node takes `aria-selected`. Not the same as "not disabled". */
+  isPartlySelected: (node: TreeNode<any>) => boolean
+  /** The Node takes `aria-selected`, or `aria-checked` under a Cascade. Not the same as "not disabled". */
   hasSelectionState: (node: TreeNode<any>) => boolean
   /** The Node or the whole Tree is disabled. */
   isNodeDisabled: (node: TreeNode<any>) => boolean
+  isLoading: (node: TreeNode<any>) => boolean
   /** The rows show a checkbox column. A row without a selection state leaves it empty. */
   showCheckboxes: Readonly<Ref<boolean>>
+  /** The Tree cascades. The rows then use `aria-checked` and not `aria-selected`. See ADR-0019. */
+  isCascade: Readonly<Ref<boolean>>
   onRowClick: (node: TreeNode<any>, event: MouseEvent) => void
-  onToggleClick: (node: TreeNode<any>, event: MouseEvent) => void
+  onExpanderClick: (node: TreeNode<any>, event: MouseEvent) => void
   toggleExpanded: (node: TreeNode<any>) => void
   toggleSelected: (node: TreeNode<any>) => void
   onRowFocus: (node: TreeNode<any>) => void

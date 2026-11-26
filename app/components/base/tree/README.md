@@ -40,12 +40,13 @@ take a key of the Item or a function, as in `Select`:
 | `itemValue` | the whole Item | What `v-model` holds. |
 | `itemKey` | `itemValue` | The identity of the Node. |
 | `itemDisabled` | `false` | Whether the Node is disabled. |
+| `itemHasChildren` | `false` | Whether an Item without a children array has children to load. See [Children on demand](#children-on-demand). |
 
 **Keys must be unique in the whole Tree, not only among siblings.** Two Parent Nodes that are
 both called `2000s` need two Keys. A duplicate Key breaks the expansion and the selection of the
 other Node with that Key. In development, the Tree warns about a duplicate Key.
 
-`{ label: 'public', children: [] }` is a Parent Node with no children. It shows the toggle and
+`{ label: 'public', children: [] }` is a Parent Node with no children. It shows the Expander and
 expands to nothing.
 
 ## Expansion
@@ -67,8 +68,50 @@ const expanded = ref<Key[]>(['src'])
 </template>
 ```
 
-The Tree writes a new array on each change. It never changes `expanded` by itself: a Selected
-Node inside a collapsed Parent Node stays hidden.
+The Tree writes a new array on each change. It never expands a Node by itself: a Selected Node
+inside a collapsed Parent Node stays hidden. It collapses a Node only when its children fail to
+load.
+
+### Children on demand
+
+An Item can have children that are not loaded yet. `itemHasChildren` marks it, and
+`loadChildren` loads its children when it expands. Write them into the Item in `items`, which
+must be reactive. See
+[ADR-0020](../../../../docs/adr/0020-tree-owns-the-loading-state.md).
+
+```vue
+<script setup lang="ts">
+import type { TreeNode } from '~/components/base/tree/useTree'
+import Tree from '~/components/base/tree/Tree.vue'
+
+interface Folder { id: string, label: string, hasChildren?: boolean, children?: Folder[] }
+
+const items = ref<Folder[]>([{ id: 'src', label: 'src', hasChildren: true }])
+
+async function loadChildren(node: TreeNode<Folder>) {
+  const children = await $fetch<Folder[]>(`/api/folders/${node.key}`)
+  // Write `[]` when there are no children. Without an array, the Node stays unloaded.
+  node.item.children = children
+}
+</script>
+
+<template>
+  <Tree :items="items" item-key="id" item-has-children="hasChildren" :load-children="loadChildren" aria-label="Files" />
+</template>
+```
+
+- Every way to expand loads: a click, ArrowRight, `*`, `toggleExpanded` and
+  `v-model:expanded`, also at the start. A Node has at most one load at a time, and a collapse
+  does not cancel it.
+- The Node expands at once. Until the promise settles, the Expander shows a spinner, the row has
+  `aria-busy="true"`, and the slots receive `loading: true`.
+- A rejection collapses the Node, and the next expansion loads again. Report the error from
+  `loadChildren`, for example in a toast: the Tree does not show it.
+- Under `cascade`, an Unloaded Parent Node counts as a leaf. When it is selected and its
+  children arrive, they show as selected, because a Parent Node in `v-model` counts as every
+  enabled leaf below it.
+- `node.item` is the Item in `items` only when `items` is reactive and the Tree received that
+  array. A copy of the Item does not reach the Tree.
 
 ## Selection
 
@@ -83,8 +126,8 @@ The model follows `multiple` and `itemValue`, as in `Select`:
 
 - Enter, Space or a click selects. By default the arrow keys move the focus only, so a watcher
   on `v-model` does not run on each arrow key. `selectionBehavior: 'replace'` changes this.
-- A plain click on a Parent Node row selects it and toggles it. A click on the toggle only
-  toggles. See [Clicks](#clicks).
+- A plain click on a Parent Node row selects it and toggles it. A click on the Expander only
+  expands or collapses it. See [Clicks](#clicks).
 - In `multiple`, each Node toggles on its own. Selecting a Parent Node does not select its
   children, and selecting all children does not select the parent.
 - `:select-parents="false"` makes a picker of Leaf Nodes. A Parent Node then has no
@@ -150,11 +193,51 @@ const selected = ref<string[]>([])
 - A click on the checkbox selects as a click on the row does, but never expands.
 - A Node without a selection state has an empty checkbox column. A disabled Node has a disabled
   checkbox.
-- A checked Parent Node does not check its children. There is no indeterminate state.
+- A checked Parent Node does not check its children, unless the Tree has `cascade`. See
+  [Cascade](#cascade).
 - The `item-checkbox` slot replaces the built-in checkbox, for a different design. Render a
   picture only: the slot is inside an `aria-hidden` element, and the row must keep focus. Give
   a native input `tabindex="-1"` and `pointer-events: none`, as the built-in checkbox has. Do
   not put a button or a focusable element in it.
+
+### Cascade
+
+`cascade` makes a selection change on a Parent Node apply to the Nodes below it, and a Parent
+Node shows the state of the Nodes below it. A Parent Node with only some of them selected is a
+Partly Selected Node, and its checkbox is indeterminate. See
+[ADR-0019](../../../../docs/adr/0019-tree-cascade-derives-partly-selected-nodes.md).
+
+```vue
+<script setup lang="ts">
+import Tree from '~/components/base/tree/Tree.vue'
+
+const items = [{ id: 'src', label: 'src', children: [{ id: 'main', label: 'main.ts' }, { id: 'app', label: 'app.vue' }] }]
+const selected = ref<string[]>(['main'])
+</script>
+
+<template>
+  <Tree v-model="selected" :items="items" item-value="id" multiple checkboxes cascade aria-label="Files" />
+</template>
+```
+
+- It requires `multiple`, `selectionBehavior: 'toggle'` and `v-model`, as `checkboxes` does.
+  It does not require `checkboxes`.
+- Every gesture cascades: a click, Enter and Space, the checkbox, `toggleSelected` and a Range.
+  A Partly Selected Node becomes selected on a click.
+- A Parent Node is selected when every enabled leaf below it is selected. An empty Parent Node,
+  and a Parent Node with only disabled leaves below it, count as leaves: their own Value in
+  `v-model` carries their state.
+- A disabled leaf keeps its state. It does not stop its parent from being selected, and when it
+  is selected, its parent is at least partly selected. A disabled Parent Node does not stop a
+  Cascade to the Nodes below it, from a click on its ancestor or from a Range.
+- `selectParents` chooses what `v-model` holds. With `true`, it holds every selected Node,
+  Parent Nodes too. With `false`, it holds the leaves only. A Parent Node shows its state in
+  both.
+- A Parent Node in `v-model` counts as every enabled leaf below it, so `['src']` selects the
+  whole Parent Node. The Tree does not rewrite `v-model` until the next gesture. Then it writes the
+  selected Nodes in tree order.
+- A Value that matches no Node in `items` stays in `v-model`, after the others. A filtered
+  `items` does not clear it.
 
 ### Clicks
 
@@ -167,7 +250,7 @@ turns this off. These clicks never expand, whatever the prop says:
 A click on a Node that cannot be selected always expands or collapses it. Otherwise the click
 does nothing.
 
-`rowClick` and `toggleClick` fire before the Tree acts. Call `event.preventDefault()` in the
+`rowClick` and `expanderClick` fire before the Tree acts. Call `event.preventDefault()` in the
 handler to cancel the default:
 
 ```vue
@@ -203,11 +286,14 @@ function onRowClick({ node, event }: TreeClickPayload<Page>) {
 | `itemValue` | `keyof I \| (item) => V` | the whole Item | What `v-model` holds. See [Gotchas](#gotchas). |
 | `itemKey` | `keyof I \| (item) => Key` | `itemValue` | Identity. See [Items and Nodes](#items-and-nodes). |
 | `itemDisabled` | `keyof I \| (item) => boolean` | — | See [Selection](#selection). |
+| `itemHasChildren` | `keyof I \| (item) => boolean` | — | Marks an Unloaded Parent Node. See [Children on demand](#children-on-demand). |
+| `loadChildren` | `(node) => Promise<void>` | — | Loads the children of an Unloaded Parent Node. See [Children on demand](#children-on-demand). |
 | `multiple` | `boolean` | `false` | Several Nodes can be selected, and `v-model` becomes an array. |
 | `selectParents` | `boolean` | `true` | Parent Nodes can be selected. |
 | `selectionBehavior` | `'toggle' \| 'replace'` | `'toggle'` | How a plain click changes the selection. See [Selection Behavior](#selection-behavior). |
 | `expandOnClick` | `boolean` | `true` | A plain click on a Parent Node row also expands or collapses it. See [Clicks](#clicks). |
 | `checkboxes` | `boolean` | `false` | Shows a checkbox on each row. See [Checkboxes](#checkboxes). |
+| `cascade` | `boolean` | `false` | A selection change on a Parent Node applies to the Nodes below it. See [Cascade](#cascade). |
 | `disabled` | `boolean` | `false` | Removes the Tree from the tab order and ignores every interaction. |
 | `modelValue` | `V \| null`, or `V[]` with `multiple` | — | The selection. See [Selection](#selection). |
 | `expanded` | `Key[]` | `[]` | The Keys of the Expanded Parent Nodes. |
@@ -219,7 +305,7 @@ function onRowClick({ node, event }: TreeClickPayload<Page>) {
 | `update:modelValue` | `V \| null`, or `V[]` with `multiple` | The selection changes. |
 | `update:expanded` | `Key[]` | A Parent Node expands or collapses. |
 | `rowClick` | `{ node, event }` | A row or its checkbox is clicked, before the Tree acts. `event.preventDefault()` cancels the selection and the expansion. |
-| `toggleClick` | `{ node, event }` | The toggle is clicked, before the Tree acts. `event.preventDefault()` cancels the expansion. |
+| `expanderClick` | `{ node, event }` | The Expander is clicked, before the Tree acts. `event.preventDefault()` cancels the expansion. |
 
 ## Slots
 
@@ -231,24 +317,26 @@ Every slot receives the same props:
 | `node` | `TreeNode<I>` | The Node: `key`, `value`, `label`, `level`, `parent`, `children`. |
 | `level` | `number` | 1 for a root Node. |
 | `expanded` | `boolean` | The Node is an Expanded Parent Node. |
-| `selected` | `boolean` | The Node is a Selected Node. |
+| `selected` | `boolean` | The Node is a Selected Node. Under `cascade`, a Parent Node is selected when every enabled leaf below it is. |
+| `partlySelected` | `boolean` | The Node is a Partly Selected Node. Always `false` without `cascade`. |
 | `focused` | `boolean` | The Node has DOM focus. |
 | `disabled` | `boolean` | The Node or the Tree is disabled. |
+| `loading` | `boolean` | `loadChildren` runs for the Node. |
 | `toggleExpanded` | `() => void` | Expands or collapses the Node. |
-| `toggleSelected` | `() => void` | Adds or removes this one Node and keeps the others, under both Selection Behaviors. Sets the Anchor Node. |
+| `toggleSelected` | `() => void` | Adds or removes this one Node and keeps the others, under both Selection Behaviors. Under `cascade`, also the Nodes below it. Sets the Anchor Node. |
 
 Use the two actions from custom content in a row, such as a pin button. Stop the click in
 your handler, or the row receives it too.
 
 | Slot | Content |
 | --- | --- |
-| `item` | The row after the toggle and the checkbox. It replaces the three slots below. |
+| `item` | The row after the Expander and the checkbox. It replaces the three slots below. |
 | `item-checkbox` | Replaces the built-in checkbox. Only rows that show a checkbox render it. |
 | `item-leading` | Before the label, for example an icon. Empty by default. |
 | `item-label` | The label. Defaults to the Label. |
 | `item-trailing` | At the end of the row, for example a count. |
 
-The toggle is not part of any slot, so a custom row keeps its expand affordance.
+The Expander is not part of any slot, so a custom row keeps its expand affordance.
 
 ```vue
 <script setup lang="ts">
@@ -311,31 +399,36 @@ cannot be selected takes focus only, and the selection stays. There is no `Ctrl+
 
 - The root is `role="tree"`, each row is `role="treeitem"`, and each child list is
   `role="group"`. The row carries `aria-level`, `aria-posinset`, `aria-setsize`,
-  `aria-expanded` on a Parent Node, and `aria-disabled` on a disabled Node.
+  `aria-expanded` on a Parent Node, `aria-disabled` on a disabled Node, and `aria-busy` while
+  the children of the Node load.
 - `aria-selected` is on every Leaf Node, and on every Parent Node unless `selectParents` is
   `false`. A disabled Node has it too, as `false`. No Node of a Tree without `v-model` has it.
   `aria-multiselectable` is on the root under `multiple`.
+- Under `cascade`, every row has `aria-checked` and none has `aria-selected`, because only
+  `aria-checked` has `mixed` for a Partly Selected Node. Every Parent Node has it, whatever
+  `selectParents` says. A screen reader then announces "checked" and not "selected".
 - **Focus.** The Tree roves real DOM focus. It is one tab stop: Tab enters at the Selected
   Node, or at the nearest ancestor of a hidden Selected Node that is a Visible Node, or at the
   first Node. In `multiple`, the first Selected Node in tree order counts. A Selected Node
-  without `aria-selected` does not count.
+  without `aria-selected` does not count. Under `cascade`, a Partly Selected Node does not
+  count.
 - When the Focused Node stops being visible (its parent collapses, or its Item leaves
   `items`), focus moves to its nearest ancestor that is a Visible Node, and does not go to
   `<body>`.
-- The toggle is `aria-hidden`. The keyboard and `aria-expanded` replace it.
+- The Expander is `aria-hidden`. The keyboard and `aria-expanded` replace it.
 - The checkbox is `aria-hidden` and takes no focus. `aria-selected` on the row carries its state,
   so a screen reader announces "selected" and not "checked".
 
 ## Styling
 
 The styles are in `assets/css/components/tree.css`. The expand animation and the turn of the
-toggle stop under `prefers-reduced-motion: reduce`.
+Expander stop under `prefers-reduced-motion: reduce`.
 
 | Hook | Element |
 | --- | --- |
 | `data-slot="tree"` | The root. |
-| `data-slot="tree-row"` | A row. Style its state with `[aria-selected="true"]` and `[aria-disabled="true"]`: unselected rows have `aria-selected="false"`, so `[aria-selected]` alone matches them too. |
-| `data-slot="tree-toggle"` | The toggle. |
+| `data-slot="tree-row"` | A row. Style its state with `[aria-selected="true"]` and `[aria-disabled="true"]`: unselected rows have `aria-selected="false"`, so `[aria-selected]` alone matches them too. Under `cascade`, use `[aria-checked="true"]` and `[aria-checked="mixed"]`. |
+| `data-slot="tree-expander"` | The Expander, at the start of a row. |
 | `data-slot="tree-checkbox"` | The checkbox column, with `checkboxes`. |
 | `data-slot="tree-label"` | The label in the default row. Not present under a custom `item` slot. |
 | `data-slot="tree-group"` | A child list with its guide line. |

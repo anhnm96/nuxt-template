@@ -20,6 +20,8 @@ export type TreeAccessors<I> = Pick<OptionAccessors<I>, 'itemLabel' | 'itemValue
    * `null` or `undefined` makes a Leaf Node.
    */
   itemChildren?: OptionAccessor<I, I[] | null | undefined>
+  /** See the `itemHasChildren` prop of `Tree.vue`, which documents it for consumers. */
+  itemHasChildren?: OptionAccessor<I, boolean>
 }
 
 /** The normalised view of an Item. See CONTEXT.md — Node. */
@@ -31,8 +33,13 @@ export interface TreeNode<I> {
   value: unknown
   label: string
   disabled: boolean
-  /** `null` for a Leaf Node. An empty array is a Parent Node with no children. */
+  /**
+   * `null` for a Leaf Node. An empty array is a Parent Node with no children, or an Unloaded
+   * Parent Node.
+   */
   children: TreeNode<I>[] | null
+  /** See CONTEXT.md — Unloaded Parent Node. Its `children` is an empty array. */
+  unloaded: boolean
   parent: TreeNode<I> | null
   /** 1 for a root Node, as `aria-level` counts. */
   level: number
@@ -52,9 +59,17 @@ export interface UseTreeOptions<I> {
   selectedValues: MaybeRefOrGetter<unknown[]>
   /** A model is bound. Without one, no Node has a selection state. */
   hasModel: boolean
-  /** Parent Nodes can be selected. */
+  /**
+   * Parent Nodes can be selected. Under a Cascade, a Parent Node always has a state, and this
+   * only decides whether its Value enters the model.
+   */
   selectParents: MaybeRefOrGetter<boolean>
+  /** See CONTEXT.md — Cascade. The caller checks the prerequisites, such as `multiple`. */
+  cascade?: MaybeRefOrGetter<boolean>
 }
+
+/** The selection state of a Node. Only a Cascade makes a Node `partly` selected. */
+export type TreeSelectionState = 'selected' | 'partly' | 'unselected'
 
 export function isParent<I>(node: TreeNode<I>): node is TreeNode<I> & { children: TreeNode<I>[] } {
   return node.children !== null
@@ -86,6 +101,7 @@ export function useTree<I>(options: UseTreeOptions<I>) {
           label: String(readAccessor<I, any>(item, acc.itemLabel ?? ('label' as keyof I), '')),
           disabled: !!readAccessor(item, acc.itemDisabled, false),
           children: null,
+          unloaded: false,
           parent,
           level: parent ? parent.level + 1 : 1,
           position: index + 1,
@@ -94,7 +110,14 @@ export function useTree<I>(options: UseTreeOptions<I>) {
         flat.push(node)
         const children = readAccessor<I, I[] | null | undefined>(item, acc.itemChildren ?? ('children' as keyof I), undefined)
         // Children are built after the push, so `flat` is in tree order.
-        if (Array.isArray(children)) node.children = build(children, node)
+        if (Array.isArray(children)) {
+          node.children = build(children, node)
+        } else if (readAccessor<I, any>(item, acc.itemHasChildren, false)) {
+          // An Unloaded Parent Node is a Parent Node with no children until they load. A Cascade
+          // then counts it as a leaf, as it counts an empty Parent Node.
+          node.children = []
+          node.unloaded = true
+        }
         return node
       })
     }
@@ -184,20 +207,185 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     return keys
   })
 
-  function isSelected(node: TreeNode<I>) {
-    return selectedKeys.value.has(node.key)
+  // ------------------------------------------------------------------ cascade
+
+  const isCascade = () => !!toValue(options.cascade)
+
+  /**
+   * The Keys of the Cascade Leaves. See CONTEXT.md — Cascade Leaf. Nothing below such a Node can
+   * decide its state, so its own Value in the model does. Built one time for each build of
+   * `items`.
+   */
+  const cascadeLeafKeys = computed(() => {
+    const keys = new Set<Key>()
+    /**
+     * Adds the Keys of the Cascade Leaves in the subtree of `node` to `keys`. Returns the number
+     * of enabled Cascade Leaves in that subtree.
+     */
+    function count(node: TreeNode<I>): number {
+      let enabled = 0
+      for (const child of node.children ?? []) enabled += count(child)
+      if (enabled > 0) return enabled
+      keys.add(node.key)
+      return node.disabled ? 0 : 1
+    }
+    for (const root of roots.value) count(root)
+    return keys
+  })
+
+  function isCascadeLeaf(node: TreeNode<I>) {
+    return cascadeLeafKeys.value.has(node.key)
   }
 
   /**
-   * The Node takes `aria-selected`: a model is bound, and the Node is a Leaf Node or
-   * `selectParents` is on. A disabled Node has a selection state too.
+   * The state of every Node under a Cascade, from the selected Keys, in one pass from the leaves
+   * up. See DESIGN.md, "Cascade".
+   *
+   * A Parent Node is selected when every enabled leaf below it is selected. It is partly
+   * selected when some leaf below it is selected, a disabled one too. A Parent Node in `keys`
+   * counts as every enabled leaf below it.
+   */
+  function cascadeStates(keys: Set<Key>): Map<Key, TreeSelectionState> {
+    const states = new Map<Key, TreeSelectionState>()
+
+    function setState(node: TreeNode<I>, selected: boolean, anySelectedBelow: boolean) {
+      states.set(node.key, selected ? 'selected' : anySelectedBelow ? 'partly' : 'unselected')
+    }
+
+    /** `ancestorInKeys` is true when an ancestor of `node` is in `keys`. */
+    function walk(node: TreeNode<I>, ancestorInKeys: boolean) {
+      const below = { enabled: 0, enabledSelected: 0, anySelected: false }
+      const childAncestorInKeys = ancestorInKeys || keys.has(node.key)
+      for (const child of node.children ?? []) {
+        const counts = walk(child, childAncestorInKeys)
+        below.enabled += counts.enabled
+        below.enabledSelected += counts.enabledSelected
+        below.anySelected ||= counts.anySelected
+      }
+      if (isCascadeLeaf(node)) {
+        const selected = keys.has(node.key) || (ancestorInKeys && !node.disabled)
+        // Only disabled leaves can be below it. A selected one makes it partly selected.
+        setState(node, selected, below.anySelected)
+        return {
+          enabled: node.disabled ? 0 : 1,
+          enabledSelected: selected && !node.disabled ? 1 : 0,
+          anySelected: selected || below.anySelected,
+        }
+      }
+      // A Parent Node that is not a Cascade Leaf has at least one enabled leaf below it.
+      setState(node, below.enabledSelected === below.enabled, below.anySelected)
+      return below
+    }
+
+    for (const root of roots.value) walk(root, false)
+    return states
+  }
+
+  /**
+   * The states that the rows show. A Value of a Parent Node in the model counts as every
+   * enabled leaf below it, so that a consumer can select a whole subtree by its Parent Node.
+   * The model is not rewritten until a gesture changes the selection.
+   */
+  const shownStates = computed(() => isCascade() ? cascadeStates(selectedKeys.value) : null)
+
+  function forEachLeaf(node: TreeNode<I>, callback: (leaf: TreeNode<I>) => void) {
+    if (isCascadeLeaf(node)) callback(node)
+    else for (const child of node.children!) forEachLeaf(child, callback)
+  }
+
+  /**
+   * The model after `nodes` are set to `selected`. The caller gives only Nodes whose state
+   * differs and that `canChangeState` accepts.
+   *
+   * Without a Cascade, the Values of `nodes` are added at the end or removed, and the other
+   * Values keep their order.
+   */
+  function nextValues(nodes: TreeNode<I>[], selected: boolean): unknown[] {
+    if (isCascade()) return cascadeValues(nodes, selected)
+    if (selected) return [...toValue(options.selectedValues), ...nodes.map(node => node.value)]
+    return valuesOutside(new Set(nodes.map(node => node.key)))
+  }
+
+  /** The Values in the model whose Key is not in `keys`. A Value without a Key stays. */
+  function valuesOutside(keys: { has: (key: Key) => boolean }): unknown[] {
+    return toValue(options.selectedValues).filter((value) => {
+      const key = keyOfValue(value)
+      return key === null || !keys.has(key)
+    })
+  }
+
+  /**
+   * The model after a Cascade sets `nodes` to `selected`. A disabled leaf keeps its state.
+   *
+   * The Values are in tree order. A Parent Node is in it only under `selectParents`. A Value
+   * that matches no Node of the current `items` stays, at the end, so that a filtered `items`
+   * does not clear it.
+   */
+  function cascadeValues(nodes: TreeNode<I>[], selected: boolean): unknown[] {
+    const states = shownStates.value!
+    // Only Cascade leaves, so no Parent Node in it stands for the leaves below it.
+    const leaves = new Set<Key>()
+    for (const node of allNodes.value) {
+      if (isCascadeLeaf(node) && states.get(node.key) === 'selected') leaves.add(node.key)
+    }
+    for (const node of nodes) {
+      forEachLeaf(node, (leaf) => {
+        if (leaf.disabled) return
+        if (selected) leaves.add(leaf.key)
+        else leaves.delete(leaf.key)
+      })
+    }
+
+    const next = cascadeStates(leaves)
+    const parents = toValue(options.selectParents)
+    const values = allNodes.value
+      .filter(node => next.get(node.key) === 'selected' && (parents || isCascadeLeaf(node)))
+      .map(node => node.value)
+    return [...values, ...valuesOutside(nodeByKey.value)]
+  }
+
+  // ------------------------------------------------------------------ selection state
+
+  /**
+   * Under a Cascade, the state of the Node and not whether the model holds its Value. Without
+   * one, never `partly`.
+   */
+  function selectionState(node: TreeNode<I>): TreeSelectionState {
+    const states = shownStates.value
+    if (states) return states.get(node.key) ?? 'unselected'
+    return selectedKeys.value.has(node.key) ? 'selected' : 'unselected'
+  }
+
+  function isSelected(node: TreeNode<I>) {
+    return selectionState(node) === 'selected'
+  }
+
+  /** See CONTEXT.md — Partly Selected Node. Always `false` without a Cascade. */
+  function isPartlySelected(node: TreeNode<I>) {
+    return selectionState(node) === 'partly'
+  }
+
+  /**
+   * The Node takes `aria-selected`, or `aria-checked` under a Cascade: a model is bound, and
+   * the Node is a Leaf Node, `selectParents` is on, or a Cascade gives it a state. A disabled
+   * Node has a selection state too.
    */
   function hasSelectionState(node: TreeNode<I>) {
-    return options.hasModel && (!isParent(node) || toValue(options.selectParents))
+    return options.hasModel && (!isParent(node) || toValue(options.selectParents) || isCascade())
   }
 
   function canSelect(node: TreeNode<I>) {
     return hasSelectionState(node) && !node.disabled
+  }
+
+  /**
+   * A change of the selection can reach the Node. This is wider than `canSelect`: under a
+   * Cascade, a disabled Parent Node passes the change to the enabled leaves below it, as a click
+   * on its ancestor does. Its own Value does not change. A gesture on the Node itself checks
+   * `canSelect`, so a click on a disabled Parent Node still does nothing.
+   */
+  function canChangeState(node: TreeNode<I>) {
+    return canSelect(node) || (isCascade() && hasSelectionState(node) && !isCascadeLeaf(node))
   }
 
   /**
@@ -206,7 +394,7 @@ export function useTree<I>(options: UseTreeOptions<I>) {
    */
   const firstSelected = computed(() => {
     if (!selectedKeys.value.size) return undefined
-    return allNodes.value.find(node => selectedKeys.value.has(node.key) && hasSelectionState(node))
+    return allNodes.value.find(node => isSelected(node) && hasSelectionState(node))
   })
 
   return {
@@ -220,9 +408,13 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     toggle,
     expandSiblings,
     keyOfValue,
+    nextValues,
+    selectionState,
     isSelected,
+    isPartlySelected,
     hasSelectionState,
     canSelect,
+    canChangeState,
     firstSelected,
   }
 }

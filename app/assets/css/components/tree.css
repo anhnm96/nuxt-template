@@ -3,8 +3,8 @@
 }
 
 /*
- * The guide line of a child list. It is centred under the toggle of the Parent Node: the row
- * has `px-1` and the toggle is `size-4`, so its centre is at 12px. The line is 1px wide.
+ * The guide line of a child list. It is centred under the Expander of the Parent Node: the row
+ * has `px-1` and the Expander is `size-4`, so its centre is at 12px. The line is 1px wide.
  */
 .tree-group {
   @apply flex flex-col border-s border-elevated ps-1;
@@ -26,13 +26,21 @@
   @apply outline-2 -outline-offset-2 outline-solid outline-primary/60;
 }
 
-/* A Selected Node keeps its own background under the pointer. */
-.tree-row:hover:not([aria-disabled="true"], [aria-selected="true"]) {
+/*
+ * A Selected Node keeps its own background under the pointer. A Cascade states the selection
+ * with `aria-checked`, so both attributes get the same style.
+ */
+.tree-row:hover:not([aria-disabled="true"], [aria-selected="true"], [aria-checked="true"]) {
   @apply bg-list-item-bg;
 }
 
-.tree-row[aria-selected="true"] {
+.tree-row:is([aria-selected="true"], [aria-checked="true"]) {
   @apply bg-primary/10 font-medium text-primary;
+}
+
+/* A Partly Selected Node is not selected, so it gets the colour and not the background. */
+.tree-row[aria-checked="mixed"] {
+  @apply text-primary;
 }
 
 .tree-row[aria-disabled="true"] {
@@ -41,7 +49,7 @@
 }
 
 /* Reserved on a Leaf Node too, so that the labels of siblings align. */
-.tree-toggle {
+.tree-expander {
   @apply grid size-4 shrink-0 place-items-center text-muted;
 }
 
@@ -49,7 +57,16 @@
   @apply grid size-4 shrink-0 place-items-center;
 }
 
-.tree-toggle-icon {
+/* Under reduced motion the spinner stays and does not turn. `aria-busy` on the row states the load. */
+.tree-expander-spinner {
+  @apply size-3.5 animate-spin;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+.tree-expander-icon {
   @apply size-3.5;
   transition: rotate 150ms ease-out;
 
@@ -71,8 +88,13 @@
   @apply grid;
   grid-template-rows: 1fr;
 
+  /*
+   * A grid item is never narrower than its content by default. `min-width: 0` lets a nested row
+   * be as wide as the Tree, so that its label truncates as a root row does.
+   */
   &>.tree-group {
     min-height: 0;
+    min-width: 0;
   }
 }
 

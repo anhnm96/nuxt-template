@@ -34,12 +34,24 @@ const ctx = injectTreeContext()
 
 const isExpanded = computed(() => ctx.isExpanded(props.node))
 const isSelected = computed(() => ctx.isSelected(props.node))
+const isPartlySelected = computed(() => ctx.isPartlySelected(props.node))
 const hasSelectionState = computed(() => ctx.hasSelectionState(props.node))
 const isFocused = computed(() => ctx.focusedKey.value === props.node.key)
 const isTabStop = computed(() => ctx.tabStopKey.value === props.node.key)
 const isDisabled = computed(() => ctx.isNodeDisabled(props.node))
+const isLoading = computed(() => ctx.isLoading(props.node))
 /** A disabled Tree has no tab stop, and then no row takes focus, not even from a click. */
 const isRoving = computed(() => ctx.tabStopKey.value !== undefined)
+
+/**
+ * `aria-selected` has no `mixed`, so a Cascade uses `aria-checked`. APG allows one of the two
+ * on a treeitem, never both. See ADR-0019.
+ */
+const ariaSelected = computed(() => hasSelectionState.value && !ctx.isCascade.value ? isSelected.value : undefined)
+const ariaChecked = computed(() => {
+  if (!hasSelectionState.value || !ctx.isCascade.value) return undefined
+  return isPartlySelected.value ? 'mixed' : isSelected.value
+})
 
 // Made one time per row, so that they do not change the slot props on each render.
 const toggleExpanded = () => ctx.toggleExpanded(props.node)
@@ -51,8 +63,10 @@ const slotProps = computed<TreeSlotProps<any>>(() => ({
   level: props.node.level,
   expanded: isExpanded.value,
   selected: isSelected.value,
+  partlySelected: isPartlySelected.value,
   focused: isFocused.value,
   disabled: isDisabled.value,
+  loading: isLoading.value,
   toggleExpanded,
   toggleSelected,
 }))
@@ -79,23 +93,30 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
       :aria-posinset="node.position"
       :aria-setsize="node.setSize"
       :aria-expanded="isParent(node) ? isExpanded : undefined"
-      :aria-selected="hasSelectionState ? isSelected : undefined"
+      :aria-selected="ariaSelected"
+      :aria-checked="ariaChecked"
       :aria-disabled="isDisabled || undefined"
+      :aria-busy="isLoading || undefined"
       data-slot="tree-row"
       @click="ctx.onRowClick(node, $event)"
       @focus="ctx.onRowFocus(node)"
     >
-      <!-- toggle -->
+      <!-- expander -->
       <span
-        class="tree-toggle"
+        class="tree-expander"
         aria-hidden="true"
-        data-slot="tree-toggle"
-        @click.stop="ctx.onToggleClick(node, $event)"
+        data-slot="tree-expander"
+        @click.stop="ctx.onExpanderClick(node, $event)"
       >
         <Icon
-          v-if="isParent(node)"
+          v-if="isLoading"
+          name="ph:spinner-gap"
+          class="tree-expander-spinner"
+        />
+        <Icon
+          v-else-if="isParent(node)"
           name="ph:caret-right"
-          class="tree-toggle-icon"
+          class="tree-expander-icon"
         />
       </span>
 
@@ -119,6 +140,7 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
             tabindex="-1"
             class="pointer-events-none"
             :checked="isSelected"
+            :indeterminate="isPartlySelected"
             :disabled="isDisabled"
           >
         </template>
@@ -137,10 +159,13 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
       </template>
     </div>
 
-    <!-- A Leaf Node gets no Transition, because leaves are most of the rows. -->
+    <!--
+      A Leaf Node gets no Transition, because leaves are most of the rows. A Parent Node with no
+      children, or with children that still load, gets no empty `group`.
+    -->
     <!-- children -->
     <Transition v-if="isParent(node)" name="tree-expand">
-      <div v-if="isExpanded" class="tree-children">
+      <div v-if="isExpanded && node.children.length" class="tree-children">
         <ul role="group" class="tree-group" data-slot="tree-group">
           <TreeRow v-for="child in node.children" :key="child.key" :node="child" />
         </ul>

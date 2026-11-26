@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TreeNode } from '~/components/base/tree/useTree'
 import Tree from '~/components/base/tree/Tree.vue'
 
 // --- File explorer -------------------------------------------------------------
@@ -109,6 +110,49 @@ const checkedIds = ref<string[]>([])
 const explorerIds = ref<string[]>([])
 const lastRowClick = ref('')
 
+// --- Cascade ---------------------------------------------------------------------
+// `action-2000s` in the model selects every enabled leaf below it. `Gladiator.mp4` is disabled
+// and keeps its state, so `2000s` is still selected.
+
+const cascadeIds = ref<string[]>(['action-2000s'])
+const cascadeParents = ref(true)
+const cascadeExpanded = ref<Key[]>(['movies', 'action', 'action-2000s'])
+
+// --- Children on demand -----------------------------------------------------------
+// Each Parent Node loads after a delay. `Offline` fails, and the next expansion loads again.
+// `Empty` has no children.
+
+interface RemoteFolder {
+  id: string
+  label: string
+  hasChildren?: boolean
+  children?: RemoteFolder[]
+}
+
+const remote = ref<RemoteFolder[]>([
+  { id: 'docs', label: 'Documents', hasChildren: true },
+  { id: 'offline', label: 'Offline share', hasChildren: true },
+  { id: 'empty', label: 'Empty', hasChildren: true },
+  { id: 'readme', label: 'README.md' },
+])
+const remoteSelected = ref<string[]>([])
+const remoteError = ref('')
+
+async function loadRemote(node: TreeNode<RemoteFolder>) {
+  remoteError.value = ''
+  await new Promise(resolve => setTimeout(resolve, 1000))
+  if (node.key === 'offline') {
+    remoteError.value = 'Offline share is not reachable.'
+    throw new Error(remoteError.value)
+  }
+  node.item.children = node.key === 'empty'
+    ? []
+    : [
+        { id: `${String(node.key)}/reports`, label: 'Reports', hasChildren: true },
+        { id: `${String(node.key)}/notes.txt`, label: 'notes.txt' },
+      ]
+}
+
 // --- Navigation only -------------------------------------------------------------
 // No `v-model`: the Tree has no Selected Node and no `aria-selected`.
 
@@ -194,6 +238,30 @@ const org: Department[] = [
 
     <section class="flex flex-col gap-2">
       <h2 class="font-medium">
+        Cascade
+      </h2>
+      <label class="flex items-center gap-2 text-sm">
+        <input v-model="cascadeParents" type="checkbox">
+        Parent Nodes in the model
+      </label>
+      <Tree
+        v-model="cascadeIds"
+        v-model:expanded="cascadeExpanded"
+        :items="library"
+        item-value="id"
+        item-disabled="disabled"
+        :select-parents="cascadeParents"
+        multiple
+        checkboxes
+        cascade
+        aria-label="Library with cascade"
+        class="w-64 rounded-md border border-elevated p-1"
+      />
+      <code class="text-xs">v-model: {{ cascadeIds }}</code>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <h2 class="font-medium">
         Replace, without expand on click
       </h2>
       <Tree
@@ -210,6 +278,28 @@ const org: Department[] = [
       />
       <code class="text-xs">v-model: {{ explorerIds }}</code>
       <code class="text-xs">last row-click: {{ lastRowClick }}</code>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <h2 class="font-medium">
+        Children on demand, with Cascade
+      </h2>
+      <Tree
+        v-model="remoteSelected"
+        :items="remote"
+        item-value="id"
+        item-has-children="hasChildren"
+        :load-children="loadRemote"
+        multiple
+        checkboxes
+        cascade
+        aria-label="Remote files"
+        class="w-64 rounded-md border border-elevated p-1"
+      />
+      <code class="text-xs">v-model: {{ remoteSelected }}</code>
+      <p v-if="remoteError" class="text-xs text-error" role="status">
+        {{ remoteError }}
+      </p>
     </section>
 
     <section class="flex flex-col gap-2">

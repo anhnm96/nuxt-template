@@ -60,20 +60,19 @@ export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
 
   // ---------------------------------------------------------------- model writes
 
-  /** Sets each Node that can be selected to `selected`. Keeps the Values of other Nodes. */
+  /**
+   * Sets each Node that can be selected to `selected`. Keeps the Values of other Nodes. Under
+   * a Cascade, each Parent Node also sets the Nodes below it.
+   */
   function setNodes(nodes: TreeNode<I>[], selected: boolean) {
-    const targets = nodes.filter(node => tree.canSelect(node) && tree.isSelected(node) !== selected)
+    // A Partly Selected Node differs from both states, so it changes to either.
+    const state = selected ? 'selected' : 'unselected'
+    const targets = nodes.filter(node => tree.canChangeState(node) && tree.selectionState(node) !== state)
     if (!targets.length) return
     const current = toValue(options.selectedValues)
-    if (selected) {
-      options.write([...current, ...targets.map(node => node.value)])
-      return
-    }
-    const keys = new Set(targets.map(node => node.key))
-    options.write(current.filter((value) => {
-      const key = tree.keyOfValue(value)
-      return key === null || !keys.has(key)
-    }))
+    const next = tree.nextValues(targets, selected)
+    // Under a Cascade, a target with only disabled leaves below it changes nothing.
+    if (next.length !== current.length || next.some((value, i) => value !== current[i])) options.write(next)
   }
 
   /**

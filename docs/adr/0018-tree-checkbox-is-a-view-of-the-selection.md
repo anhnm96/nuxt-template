@@ -5,8 +5,8 @@ status: accepted
 # A Tree checkbox is a view of the selection, not a Checked state
 
 A multiple Tree can show a checkbox on each row. A checked box means that the Node is a
-Selected Node. There is one state, one `v-model`, and the row keeps `aria-selected`. The Tree
-has no Checked Node and no `v-model:checked`.
+Selected Node. There is one state, one `v-model`, and the row keeps `aria-selected`, unless
+the Tree has `cascade`. The Tree has no Checked Node and no `v-model:checked`.
 
 ```vue
 <Tree v-model="selected" multiple checkboxes :items="items" aria-label="Files" />
@@ -33,8 +33,9 @@ one attribute per mode, and the announcement would change with a prop.
 
 ## What this rules out
 
-- **Checkbox cascade.** A Parent Node does not select its children, and no Node shows an
-  indeterminate state. This stays out of scope, as the Tree DESIGN.md says.
+- **A cascade without the `cascade` prop.** Without it, a Parent Node does not select its
+  children, and no Node is partly selected. The opt-in Cascade keeps this one selection, and
+  [ADR-0019](./0019-tree-cascade-derives-partly-selected-nodes.md) records it.
 - **Checkboxes under `selectionBehavior: 'replace'`.** Under replace, a plain click clears the
   other Selected Nodes. A checkbox beside such a row shows a toggle that the click does not
   perform. The Tree shows checkboxes only with `multiple` and `toggle`, and warns in

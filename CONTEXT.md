@@ -458,13 +458,25 @@ from a Select Group, which navigation never sees.
 _Avoid_: Option, treeitem (that is the ARIA role), entry, element
 
 **Parent Node**:
-A Node whose Item has a list of children, even an empty one. A Parent Node can be expanded and
-collapsed. A Parent Node can have no children.
+A Node whose Item has a list of children, even an empty one, or says that it has children
+that are not loaded yet. A Parent Node can be expanded and collapsed. A Parent Node can have no
+children.
 _Avoid_: Directory, folder, branch, group
 
+**Unloaded Parent Node**:
+A Parent Node whose Item says that it has children, and whose children are not in the Tree
+yet. Expanding it loads them. When they arrive, it is an ordinary Parent Node.
+_Avoid_: Lazy node, async node, pending node (loading is a moment, not a kind of Node)
+
 **Leaf Node**:
-A Node whose Item has no list of children. It cannot be expanded.
+A Node whose Item has no list of children and does not say that it has children. It cannot be
+expanded.
 _Avoid_: File, terminal node, child
+
+**Expander**:
+The control at the start of a Parent Node row. A click on it only expands or collapses the
+Parent Node, and never changes the selection.
+_Avoid_: Toggle (that is a Selection Behavior and a verb), chevron, caret, twisty
 
 **Expanded**:
 The state of a Parent Node whose children are shown. Expansion is view state that the
@@ -508,6 +520,26 @@ shows them. A Node inside a collapsed Parent Node is never in a Range. A Node th
 selected is in the Range but its selection does not change. Under toggle, every Node of the
 Range takes the new state of the target Node.
 _Avoid_: Span, block, contiguous selection
+
+**Cascade**:
+An opt-in rule of a multiple Tree: a selection change on a Parent Node also applies to the
+Nodes below it, and a Parent Node shows the state of the Nodes below it. The Cascade Leaves
+decide the state of every other Parent Node. A disabled Cascade Leaf keeps its state, and a
+disabled Parent Node does not stop a Cascade. There is still one state: the selection.
+_Avoid_: Propagation, check strictly, tri-state mode
+
+**Cascade Leaf**:
+Under a Cascade, a Node whose own Value carries its state: a Leaf Node, an empty or Unloaded
+Parent Node, or a Parent Node with no enabled Cascade Leaf below it. "Leaf" in a Cascade rule
+means a Cascade Leaf.
+_Avoid_: Leaf Node (that is never a Parent Node), terminal node
+
+**Partly Selected Node**:
+Under a Cascade, a Parent Node that is not selected and has a selected leaf below it. It is
+derived from the selection and never stored in the model. Its checkbox is indeterminate, and
+its row has `aria-checked="mixed"`.
+_Avoid_: Indeterminate node (that is the checkbox picture), partial checked, mixed (that is
+the ARIA value), half-selected
 
 ### Skip Nav
 

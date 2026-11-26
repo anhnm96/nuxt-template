@@ -28,6 +28,7 @@ interface SetupOptions {
   selected?: string[]
   expanded?: Key[]
   selectParents?: boolean
+  cascade?: boolean
 }
 
 /** The rules without a mounted Tree, as DESIGN.md, "Selection gestures", intends. */
@@ -46,6 +47,7 @@ function setup(options: SetupOptions = {}) {
       selectedValues,
       hasModel: true,
       selectParents: options.selectParents ?? true,
+      cascade: options.cascade ?? false,
     })
     const selection = useTreeSelection<Entry>({
       tree,
@@ -134,5 +136,23 @@ describe('useTreeSelection — followFocus', () => {
     const { node, selection, model } = setup({ multiple: false, behavior: 'replace' })
     selection.followFocus(node('a'), node('b'), plain)
     expect(model.value).toBe('b')
+  })
+})
+
+describe('useTreeSelection — Cascade', () => {
+  it('selects a Parent Node and every Node below it, and removes the parent with a child', () => {
+    const { node, selection, selected } = setup({ cascade: true })
+    selection.toggleSelected(node('b'))
+    expect(selected()).toEqual(['b', 'b1', 'b2'])
+    selection.toggleSelected(node('b1'))
+    expect(selected()).toEqual(['b2'])
+  })
+
+  it('gives each Node of a Range the new state, and each Parent Node in it cascades', () => {
+    const { node, selection, selected } = setup({ cascade: true, expanded: [] })
+    selection.activate(node('a'), plain, null)
+    selection.activate(node('d'), shift, null)
+    // c is disabled and keeps its state.
+    expect(selected()).toEqual(['a', 'b', 'b1', 'b2', 'd'])
   })
 })

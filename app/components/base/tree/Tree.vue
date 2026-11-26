@@ -9,12 +9,13 @@ import { readModifiers } from '~/utils/modifiers'
 import { provideTreeContext } from './context'
 import TreeRow from './TreeRow.vue'
 import { isParent, useTree } from './useTree'
+import { useTreeLoading } from './useTreeLoading'
 import { useTreeSelection } from './useTreeSelection'
 
 export type { TreeSlotProps } from './context'
 export type { TreeSelectionBehavior } from './useTreeSelection'
 
-/** The payload of `row-click` and `toggle-click`. Call `event.preventDefault()` to cancel the default. */
+/** The payload of `row-click` and `expander-click`. Call `event.preventDefault()` to cancel the default. */
 export interface TreeClickPayload<I> {
   node: TreeNode<I>
   event: MouseEvent
@@ -49,6 +50,23 @@ export interface TreeProps<
   /** A disabled Node stays focusable and expandable. It cannot be selected. */
   itemDisabled?: OptionAccessor<I, boolean>
   /**
+   * The Item has children that are not loaded yet. Read only when `itemChildren` gives no
+   * array. `true` makes an Unloaded Parent Node, which `loadChildren` loads when it expands.
+   */
+  itemHasChildren?: OptionAccessor<I, boolean>
+  /**
+   * Loads the children of an Unloaded Parent Node. See ADR-0020.
+   *
+   * - The function must write the children into the Item in `items`.
+   * - When the Node has no children, the function must write `[]`.
+   * - The Tree calls the function when the Node becomes Expanded. A click, a key,
+   *   `toggleExpanded` and `v-model:expanded` all expand a Node.
+   * - The Tree shows that the Node loads until the promise settles.
+   * - When the promise rejects, the Tree collapses the Node. The next expansion calls the
+   *   function again.
+   */
+  loadChildren?: (node: TreeNode<I>) => Promise<void>
+  /**
    * Several Nodes can be selected, and `modelValue` becomes an array.
    *
    * `M & boolean`, never a bare `M`: a bare type parameter compiles to `type: null`, and Vue
@@ -79,6 +97,13 @@ export interface TreeProps<
    * selection; see ADR-0018. Requires `multiple`, `selectionBehavior: 'toggle'` and `v-model`.
    */
   checkboxes?: boolean
+  /**
+   * A selection change on a Parent Node also applies to the Nodes below it, and a Parent Node
+   * shows the state of the Nodes below it. Rows then use `aria-checked`, with `mixed` on a
+   * Partly Selected Node. See CONTEXT.md — Cascade, and ADR-0019. Requires `multiple`,
+   * `selectionBehavior: 'toggle'` and `v-model`.
+   */
+  cascade?: boolean
   /** Removes the Tree from the tab order and ignores every interaction. */
   disabled?: boolean
 }
@@ -96,7 +121,7 @@ const emit = defineEmits<{
   /** Before the default. `event.preventDefault()` cancels the selection and the expansion. */
   rowClick: [payload: TreeClickPayload<I>]
   /** Before the default. `event.preventDefault()` cancels the expansion. */
-  toggleClick: [payload: TreeClickPayload<I>]
+  expanderClick: [payload: TreeClickPayload<I>]
 }>()
 
 const slots = defineSlots<TreeSlots<I>>()
@@ -122,6 +147,13 @@ const selectedValues = computed<unknown[]>(() => {
   return isNullish(modelValue.value) ? [] : [modelValue.value]
 })
 
+/**
+ * The requirements of `checkboxes` and of `cascade`: a click must add or remove one Node. See
+ * ADR-0018 and ADR-0019.
+ */
+const meetsCheckRequirements = computed(() => hasModel && isMultiple.value && props.selectionBehavior === 'toggle')
+const isCascade = computed(() => !!props.cascade && meetsCheckRequirements.value)
+
 const tree = useTree<I>({
   items: () => props.items,
   // `props` is reactive, so an accessor that changes at runtime stays reactive. The cast
@@ -131,6 +163,7 @@ const tree = useTree<I>({
   selectedValues,
   hasModel,
   selectParents: () => props.selectParents,
+  cascade: isCascade,
 })
 
 // ---------------------------------------------------------------------- selection
@@ -149,13 +182,22 @@ function isNodeDisabled(node: TreeNode<I>) {
   return props.disabled || node.disabled
 }
 
+const loading = useTreeLoading<I>({
+  tree,
+  expanded,
+  loadChildren: () => props.loadChildren,
+})
+
 /** The checkbox shows only where it agrees with a click. See ADR-0018. */
-const showCheckboxes = computed(() =>
-  !!props.checkboxes && hasModel && isMultiple.value && props.selectionBehavior === 'toggle')
+const showCheckboxes = computed(() => !!props.checkboxes && meetsCheckRequirements.value)
 
 if (import.meta.dev) {
+  const requirement = '`multiple`, `selectionBehavior: \'toggle\'` and `v-model`'
   watch(() => !!props.checkboxes && !showCheckboxes.value, (ignored) => {
-    if (ignored) console.warn('[Tree] `checkboxes` requires `multiple`, `selectionBehavior: \'toggle\'` and `v-model`. The Tree shows no checkbox.')
+    if (ignored) console.warn(`[Tree] \`checkboxes\` requires ${requirement}. The Tree shows no checkbox.`)
+  }, { immediate: true })
+  watch(() => !!props.cascade && !isCascade.value, (ignored) => {
+    if (ignored) console.warn(`[Tree] \`cascade\` requires ${requirement}. The Tree does not cascade.`)
   }, { immediate: true })
 }
 
@@ -365,9 +407,9 @@ function onRowClick(node: TreeNode<I>, event: MouseEvent) {
   if (!selected || (props.expandOnClick && plain)) tree.toggle(node)
 }
 
-function onToggleClick(node: TreeNode<I>, event: MouseEvent) {
+function onExpanderClick(node: TreeNode<I>, event: MouseEvent) {
   if (props.disabled) return
-  emit('toggleClick', { node, event })
+  emit('expanderClick', { node, event })
   if (!event.defaultPrevented) tree.toggle(node)
 }
 
@@ -379,11 +421,14 @@ provideTreeContext({
   focusedKey: computed(() => focused.value?.key),
   isExpanded: tree.isExpanded,
   isSelected: tree.isSelected,
+  isPartlySelected: tree.isPartlySelected,
   hasSelectionState: tree.hasSelectionState,
+  isLoading: loading.isLoading,
   isNodeDisabled,
   showCheckboxes,
+  isCascade,
   onRowClick,
-  onToggleClick,
+  onExpanderClick,
   toggleExpanded: (node) => {
     if (!props.disabled) tree.toggle(node)
   },

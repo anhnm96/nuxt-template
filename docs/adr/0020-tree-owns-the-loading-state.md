@@ -1,0 +1,44 @@
+---
+status: accepted
+---
+
+# The Tree owns the loading state of an Unloaded Parent Node
+
+A Tree can load the children of a Parent Node when it expands. The consumer marks the Item with
+`itemHasChildren` and gives `loadChildren`, a function that returns a promise. The Tree calls
+it, shows that the Node loads until the promise settles, and the consumer writes the children
+into the Item in `items`.
+
+```vue
+<Tree :items="items" item-has-children="hasChildren" :load-children="loadChildren" aria-label="Files" />
+```
+
+## Considered options
+
+- **The consumer owns the loading flag, as PrimeVue has.** PrimeVue v4 emits `node-expand`, and
+  the handler sets `node.loading = true`, fetches, writes the children and sets the flag back.
+  The flag is in the consumer's data, and a handler that fails or forgets to clear it leaves a
+  spinner that never stops.
+- **The Tree owns the loading flag.** Chosen. The loading state is view state, as focus is. The
+  Tree keeps the Keys of the loads that have not settled, so a load cannot stay shown after its
+  promise settles.
+
+In both options, `items` stays the only source of the data. The Tree never stores children.
+
+## Decisions
+
+- **The Expanded state starts a load, from any source.** A click, a key, `toggleExpanded` and
+  `v-model:expanded` all start it. One Key has at most one load at a time. A collapse does not
+  cancel a load.
+- **The Node expands at once.** The row has `aria-busy="true"` and the Expander shows a spinner
+  until the promise settles, so the user and a screen reader know that something happens.
+- **A rejection collapses the Node.** It stays an Unloaded Parent Node, so the next expansion
+  loads again. The Tree does not show the error: the consumer reports it from `loadChildren`.
+- **`itemHasChildren` marks the Node,** not the difference between `null` and `undefined`
+  children. JSON APIs often leave out an empty field, and `undefined` keeps its meaning: a Leaf
+  Node.
+
+## Cost of reversal
+
+Medium. A move to a consumer flag adds an `itemLoading` accessor, and every consumer must set
+and clear it. A consumer that writes its children from `loadChildren` keeps working.
