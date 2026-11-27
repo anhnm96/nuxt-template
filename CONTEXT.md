@@ -541,6 +541,28 @@ its row has `aria-checked="mixed"`.
 _Avoid_: Indeterminate node (that is the checkbox picture), partial checked, mixed (that is
 the ARIA value), half-selected
 
+**Move**:
+A change of place of one or more Nodes inside one Tree, made with the pointer or the keyboard.
+The Tree only says where the Nodes go. The consumer changes the Items.
+_Avoid_: Reorder (a Move can also change the parent), sort, transfer
+
+**Moved Nodes**:
+The Nodes that one Move carries. When the user moves a Selected Node, they are the Selected
+Nodes that can move, without the ones below another Selected Node, because those go with their
+ancestor. Otherwise, they are the one Node the user moves.
+_Avoid_: Dragged nodes (a keyboard Move has no drag), drag items, payload
+
+**Drop Position**:
+Where the Moved Nodes go relative to a Node: **before** it or **after** it, as its siblings,
+or **on** it, as its last children.
+_Avoid_: Drop zone, insertion point, -1/0/1
+
+**Drop Target**:
+A Node and a Drop Position. After the last child of a Parent Node, one place on the screen can
+be several Drop Targets: after the child, or after one of its ancestors. The user chooses the
+level.
+_Avoid_: Drop zone, landing spot (that is the `DragList` term), cursor
+
 ### Skip Nav
 
 **Skip Link**:

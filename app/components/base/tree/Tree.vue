@@ -1,18 +1,25 @@
 <script lang="ts">
 import type { TreeSlots } from './context'
+import type { TreeDropTarget, TreeMoveEvent } from './treeMove'
 import type { TreeAccessors, TreeNode } from './useTree'
+import type { TreeMoveMessages } from './useTreeMove'
 import type { TreeSelectionBehavior } from './useTreeSelection'
 import type { OptionAccessor, OptionValueOf } from '~/composables/useOptionList'
 import type { GestureModifiers } from '~/utils/modifiers'
 import { camelize } from 'vue'
+import { readAccessor } from '~/composables/useOptionList'
 import { readModifiers } from '~/utils/modifiers'
 import { provideTreeContext } from './context'
 import TreeRow from './TreeRow.vue'
 import { isParent, useTree } from './useTree'
 import { useTreeLoading } from './useTreeLoading'
+import { defaultTreeMoveMessages, useTreeMove } from './useTreeMove'
 import { useTreeSelection } from './useTreeSelection'
 
 export type { TreeSlotProps } from './context'
+export type { TreeDropPosition, TreeDropTarget, TreeMoveEvent } from './treeMove'
+export { moveTreeItems, parentOf } from './treeMove'
+export type { TreeMoveMessages } from './useTreeMove'
 export type { TreeSelectionBehavior } from './useTreeSelection'
 
 /** The payload of `row-click` and `expander-click`. Call `event.preventDefault()` to cancel the default. */
@@ -104,6 +111,28 @@ export interface TreeProps<
    * `selectionBehavior: 'toggle'` and `v-model`.
    */
   cascade?: boolean
+  /**
+   * The user can move Nodes with the pointer and the keyboard. The Tree emits `move` and never
+   * changes `items`. See CONTEXT.md — Move, and ADR-0021.
+   */
+  draggable?: boolean
+  /**
+   * The Node can be one of the Moved Nodes. The Tree reads it only with `draggable`.
+   * `itemDisabled` has no effect on a Move.
+   * @defaultValue true
+   */
+  itemDraggable?: OptionAccessor<I, boolean>
+  /**
+   * Return `false` to refuse a Drop Target for the Moved Nodes. The Tree already refuses a Drop
+   * Target on a Moved Node or below one, and "on" a Leaf Node or an Unloaded Parent Node.
+   *
+   * - The Tree calls the function many times. It calls it for each Drop Target under the pointer,
+   *   for each Drop Target that an arrow key passes, at the drop, and before a hover expansion.
+   * - The function must be fast.
+   */
+  canDrop?: (nodes: TreeNode<I>[], target: TreeDropTarget<I>) => boolean
+  /** The live-region text of a keyboard Move, and the drag image of several Nodes. */
+  moveMessages?: Partial<TreeMoveMessages<I>>
   /** Removes the Tree from the tab order and ignores every interaction. */
   disabled?: boolean
 }
@@ -122,6 +151,11 @@ const emit = defineEmits<{
   rowClick: [payload: TreeClickPayload<I>]
   /** Before the default. `event.preventDefault()` cancels the expansion. */
   expanderClick: [payload: TreeClickPayload<I>]
+  /**
+   * A drop that changes the place of the Moved Nodes. Change `items` in the handler, for example
+   * with `moveTreeItems`. See ADR-0021.
+   */
+  move: [event: TreeMoveEvent<I>]
 }>()
 
 const slots = defineSlots<TreeSlots<I>>()
@@ -205,9 +239,12 @@ if (import.meta.dev) {
 
 const rootRef = useTemplateRef<HTMLElement>('root')
 const rows = new Map<Key, HTMLElement>()
+/** A drag event gives an element, and a Move needs its Node. */
+const keyByRow = new WeakMap<Element, Key>()
 
 function registerRow(key: Key, el: HTMLElement) {
   rows.set(key, el)
+  keyByRow.set(el, key)
 }
 
 /**
@@ -247,6 +284,7 @@ function focusNode(node: TreeNode<I>) {
 
 function onFocusout(event: FocusEvent) {
   if (isNodeInside(rootRef.value, event.relatedTarget)) return
+  move.onFocusLeave()
   // Focus that returns to the Tree enters at the Selected Node again, as APG specifies.
   focusedNode.value = null
 }
@@ -288,6 +326,9 @@ const nav = useListNavigation({
  * Ctrl+Shift+Home and End make a Range. Shift with `*` is allowed, because many layouts type
  * `*` with it. Shift extends a Range only with the arrow keys, Home, End, Enter and Space;
  * with a letter it is Typeahead.
+ *
+ * The keys of a Move do not come here: `move.onKeydown` takes `Ctrl+X`, and every key during a
+ * keyboard Move, first. See README, "Keyboard".
  */
 function keyModifiers(key: string, mods: GestureModifiers): GestureModifiers | null {
   switch (key) {
@@ -317,6 +358,7 @@ function moveFocus(from: TreeNode<I>, to: TreeNode<I>, mods: GestureModifiers) {
 
 function onKeydown(event: KeyboardEvent) {
   if (props.disabled || event.altKey) return
+  if (move.onKeydown(event, focused.value)) return
   const eventMods = readModifiers(event)
   const mods = eventMods && keyModifiers(event.key, eventMods)
   const node = focused.value
@@ -413,6 +455,21 @@ function onExpanderClick(node: TreeNode<I>, event: MouseEvent) {
   if (!event.defaultPrevented) tree.toggle(node)
 }
 
+// --------------------------------------------------------------------------- move
+
+const move = useTreeMove<I>({
+  tree,
+  enabled: () => !!props.draggable && !props.disabled,
+  canMove: node => !!readAccessor(node.item, props.itemDraggable, true),
+  canDrop: () => props.canDrop,
+  messages: () => ({ ...defaultTreeMoveMessages, ...props.moveMessages }),
+  root: rootRef,
+  rowOf: key => rows.get(key),
+  keyOfRow: el => keyByRow.get(el),
+  focusNode,
+  onMove: event => emit('move', event),
+})
+
 // ------------------------------------------------------------------------- context
 
 provideTreeContext({
@@ -425,6 +482,9 @@ provideTreeContext({
   hasSelectionState: tree.hasSelectionState,
   isLoading: loading.isLoading,
   isNodeDisabled,
+  canDrag: move.canDrag,
+  isMoving: move.isMoving,
+  dropPositionOf: move.dropPositionOf,
   showCheckboxes,
   isCascade,
   onRowClick,
@@ -465,7 +525,16 @@ if (import.meta.dev) {
     @focusout="onFocusout"
     @pointerdown="onPointerdown"
     @pointercancel="onPointercancel"
+    @dragstart="move.onDragstart"
+    @dragover="move.onDragover"
+    @dragleave="move.onDragleave"
+    @drop="move.onDrop"
+    @dragend="move.onDragend"
   >
     <TreeRow v-for="node in tree.roots.value" :key="node.key" :node="node" />
   </ul>
+  <!-- live region -->
+  <div v-if="draggable" role="status" aria-live="polite" class="sr-only">
+    {{ move.announcement.value }}
+  </div>
 </template>

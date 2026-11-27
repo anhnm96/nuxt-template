@@ -3,6 +3,7 @@ import { createSSRApp, defineComponent, h, nextTick, reactive, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { isApplePlatform, readModifiers } from '~/utils/modifiers'
 import Tree from './Tree.vue'
+import { moveTreeItems } from './treeMove'
 
 interface Entry {
   id: string
@@ -1328,5 +1329,521 @@ describe('Tree — Unloaded Parent Nodes', () => {
     expect(loadChildren).not.toHaveBeenCalled()
     expect(html).toContain('aria-expanded="true"')
     expect(html).not.toContain('aria-busy')
+  })
+})
+
+describe('Tree — Move', () => {
+  /** A Tree whose `move` handler changes `items`, as the README shows. */
+  function mountMovable(options: { model?: unknown, expanded?: Key[], props?: Record<string, any>, slots?: Record<string, (props: any) => any> } = {}) {
+    const items = reactive(makeItems())
+    const model = ref(options.model)
+    const expanded = ref<Key[]>(options.expanded ?? ['movies', 'music'])
+    const onMove = vi.fn((event: any) => moveTreeItems(items, event))
+    const wrapper = mount(defineComponent({
+      render: () => h(Tree as any, {
+        'aria-label': 'Library',
+        items,
+        'itemKey': 'id',
+        'itemValue': 'id',
+        'draggable': true,
+        'expanded': expanded.value,
+        'onUpdate:expanded': (value: Key[]) => {
+          expanded.value = value
+        },
+        ...('model' in options && {
+          'multiple': true,
+          'modelValue': model.value,
+          'onUpdate:modelValue': (value: unknown) => {
+            model.value = value
+          },
+        }),
+        onMove,
+        ...options.props,
+      }, options.slots),
+    }), { attachTo: document.body })
+    mounted.push(wrapper)
+    return { items, model, expanded, onMove }
+  }
+
+  async function pressWith(key: string, init: KeyboardEventInit = {}) {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+    ;(document.activeElement as HTMLElement).dispatchEvent(event)
+    await nextTick()
+    await nextTick()
+    return event
+  }
+
+  const cut = () => pressWith('x', isApplePlatform() ? { metaKey: true } : { ctrlKey: true })
+  const announcement = () => document.querySelector('[role="status"]')?.textContent?.trim()
+  const moving = () => rows().filter(el => el.dataset.moving).map(el => el.textContent?.trim())
+  const dropPositions = () => rows()
+    .filter(el => el.dataset.dropPosition)
+    .map(el => `${el.dataset.dropPosition} ${el.querySelector('[data-slot="tree-label"]')!.textContent!.trim()}`)
+
+  describe('keyboard', () => {
+    it('starts with Ctrl+X, steps with the arrow keys and drops with Enter', async () => {
+      const { onMove, items } = mountMovable()
+      await focusRow('Rock')
+      await cut()
+      expect(moving()).toEqual(['Rock'])
+      // The Move starts at the place of Rock, so no row is a Drop Target yet.
+      expect(dropPositions()).toEqual([])
+      expect(announcement()).toMatch(/^Moving Rock\. Press the arrow keys/)
+
+      // Rock is the last child of Music, so the next place is after Music.
+      await pressWith('ArrowDown')
+      expect(dropPositions()).toEqual(['after Music'])
+      expect(announcement()).toBe('After Music, level 1.')
+
+      await pressWith('ArrowDown')
+      expect(dropPositions()).toEqual(['after passwords.txt'])
+      expect(announcement()).toBe('After passwords.txt, level 1.')
+
+      await pressWith('Enter')
+      expect(onMove).toHaveBeenCalledOnce()
+      const event = onMove.mock.calls[0]![0]
+      expect(event.nodes.map((n: any) => n.key)).toEqual(['rock'])
+      expect(event.parent).toBeNull()
+      expect(event.index).toBe(3)
+      expect(event.target).toMatchObject({ position: 'after', node: { key: 'passwords' } })
+      expect(items.map(i => i.id)).toEqual(['movies', 'music', 'passwords', 'rock'])
+      await nextTick()
+      expect(labels().at(-1)).toBe('Rock')
+      expect(focusedLabel()).toBe('Rock')
+      expect(moving()).toEqual([])
+      expect(announcement()).toBe('Moved Rock after passwords.txt.')
+    })
+
+    it('cancels with Escape and emits nothing', async () => {
+      const { onMove } = mountMovable()
+      await focusRow('Rock')
+      await cut()
+      await pressWith('ArrowDown')
+      await pressWith('Escape')
+      expect(onMove).not.toHaveBeenCalled()
+      expect(dropPositions()).toEqual([])
+      expect(announcement()).toBe('Move cancelled.')
+    })
+
+    it('cancels on Tab and leaves Tab to the browser', async () => {
+      mountMovable()
+      await focusRow('Rock')
+      await cut()
+      const event = await pressWith('Tab')
+      expect(event.defaultPrevented).toBe(false)
+      expect(moving()).toEqual([])
+    })
+
+    it('ignores the other Tree keys during a Move', async () => {
+      const { expanded } = mountMovable()
+      await focusRow('Rock')
+      await cut()
+      await pressWith('*')
+      await pressWith('m')
+      expect(expanded.value).toEqual(['movies', 'music'])
+      expect(focusedLabel()).toBe('Rock')
+    })
+
+    it('expands and collapses an "on" target with Right and Left', async () => {
+      const { expanded } = mountMovable()
+      await focusRow('Rock')
+      await cut()
+      // "On Music" is the place of Rock, so the steps up are after Movies, after Comedy, on Comedy.
+      for (let i = 0; i < 3; i++) await pressWith('ArrowUp')
+      expect(dropPositions()).toEqual(['on Comedy'])
+      await pressWith('ArrowRight')
+      expect(expanded.value).toContain('comedy')
+      expect(labels()).toContain('Superbad')
+      await pressWith('ArrowLeft')
+      expect(expanded.value).not.toContain('comedy')
+    })
+
+    it('drops "on" a Parent Node after its last child, and expands it', async () => {
+      const { onMove, expanded } = mountMovable()
+      await focusRow('passwords.txt')
+      await cut()
+      for (let i = 0; i < 6 && dropPositions()[0] !== 'on Comedy'; i++) await pressWith('ArrowUp')
+      expect(dropPositions()).toEqual(['on Comedy'])
+      await pressWith('Enter')
+      expect(onMove.mock.calls[0]![0]).toMatchObject({ parent: { key: 'comedy' }, index: 1 })
+      expect(expanded.value).toContain('comedy')
+      await nextTick()
+      expect(focusedLabel()).toBe('passwords.txt')
+    })
+
+    it('changes nothing on Enter right after Ctrl+X', async () => {
+      const { onMove, items } = mountMovable()
+      await focusRow('Rock')
+      await cut()
+      await pressWith('Enter')
+      expect(onMove).not.toHaveBeenCalled()
+      expect(items[1]!.children!.map(i => i.id)).toEqual(['rock'])
+      expect(announcement()).toBe('Move cancelled.')
+    })
+
+    it('skips the Drop Targets that leave every Moved Node at its place', async () => {
+      mountMovable()
+      await focusRow('Rock')
+      await cut()
+      await pressWith('ArrowUp')
+      // "On Music" puts Rock where it is.
+      expect(dropPositions()).toEqual(['after Movies'])
+    })
+
+    it('does not collapse a Parent Node above a Moved Node', async () => {
+      const { expanded } = mountMovable({ expanded: ['movies', 'action', 'action-2000s'] })
+      await focusRow('Gladiator')
+      await cut()
+      for (let i = 0; i < 12 && dropPositions()[0] !== 'on Movies'; i++) await pressWith('ArrowUp')
+      expect(dropPositions()).toEqual(['on Movies'])
+      await pressWith('ArrowLeft')
+      expect(expanded.value).toContain('movies')
+      expect(focusedLabel()).toBe('Gladiator')
+      expect(moving()).toEqual(['Gladiator'])
+    })
+
+    it('moves the Selected Nodes when the Focused Node is selected, without the ones below another', async () => {
+      const { onMove } = mountMovable({ model: ['music', 'rock', 'passwords'] })
+      await focusRow('passwords.txt')
+      await cut()
+      // Rock goes with Music. The row of Music dims its children.
+      expect(moving()).toEqual(['Music', 'passwords.txt'])
+      for (let i = 0; i < 6 && dropPositions()[0] !== 'on Comedy'; i++) await pressWith('ArrowUp')
+      await pressWith('Enter')
+      const event = onMove.mock.calls[0]![0]
+      expect(event.nodes.map((n: any) => n.key)).toEqual(['music', 'passwords'])
+    })
+
+    it('moves only the Focused Node when it is not selected', async () => {
+      mountMovable({ model: ['music'] })
+      await focusRow('passwords.txt')
+      await cut()
+      expect(moving()).toEqual(['passwords.txt'])
+    })
+
+    it('does not start on a Node that `itemDraggable` refuses, and leaves it out of a selection', async () => {
+      const canMove = (item: Entry) => item.id !== 'rock'
+      const { onMove } = mountMovable({ model: ['rock', 'passwords'], props: { itemDraggable: canMove } })
+      await focusRow('Rock')
+      await cut()
+      expect(moving()).toEqual([])
+      await focusRow('passwords.txt')
+      await cut()
+      expect(moving()).toEqual(['passwords.txt'])
+      for (let i = 0; i < 6 && dropPositions()[0] !== 'on Comedy'; i++) await pressWith('ArrowUp')
+      await pressWith('Enter')
+      expect(onMove.mock.calls[0]![0].nodes.map((n: any) => n.key)).toEqual(['passwords'])
+    })
+
+    it('skips the Drop Targets that `canDrop` refuses', async () => {
+      const canDrop = vi.fn((_nodes: unknown, target: any) => target.position !== 'on')
+      mountMovable({ props: { canDrop } })
+      await focusRow('Rock')
+      await cut()
+      await pressWith('ArrowUp')
+      // "on Music" is next without `canDrop`.
+      expect(dropPositions()).toEqual(['after Movies'])
+      expect(canDrop).toHaveBeenCalled()
+    })
+
+    it('does nothing with Ctrl+X without `draggable`', async () => {
+      mountMovable({ props: { draggable: false } })
+      await focusRow('Rock')
+      const event = await cut()
+      expect(event.defaultPrevented).toBe(false)
+      expect(moving()).toEqual([])
+      expect(document.querySelector('[role="status"]')).toBeNull()
+    })
+
+    it('steps from the nearest Visible ancestor when a collapse hides the Focused Node', async () => {
+      const { expanded } = mountMovable()
+      await focusRow('Rock')
+      await cut()
+      expanded.value = ['movies']
+      await nextTick()
+      await nextTick()
+      // Music holds Rock, so "on Music" changes nothing, and the next place is after Music.
+      await pressWith('ArrowDown')
+      expect(dropPositions()).toEqual(['after Music'])
+    })
+
+    it('clears a Drop Target that a collapse hides, and steps from its nearest Visible ancestor', async () => {
+      const { expanded, onMove } = mountMovable()
+      await focusRow('passwords.txt')
+      await cut()
+      await pressWith('ArrowUp')
+      expect(dropPositions()).toEqual(['after Rock'])
+      expanded.value = ['movies']
+      await nextTick()
+      await nextTick()
+      expect(dropPositions()).toEqual([])
+      await pressWith('Enter')
+      expect(onMove).not.toHaveBeenCalled()
+
+      await cut()
+      await pressWith('ArrowUp')
+      expanded.value = ['movies']
+      await nextTick()
+      await nextTick()
+      // The step starts at Music, the nearest Visible ancestor of Rock.
+      await pressWith('ArrowUp')
+      expect(dropPositions()).toEqual(['after Movies'])
+    })
+
+    it('cancels when a Moved Node leaves `items`', async () => {
+      const { items } = mountMovable()
+      await focusRow('Rock')
+      await cut()
+      items[1]!.children = []
+      await nextTick()
+      await nextTick()
+      expect(announcement()).toBe('Move cancelled.')
+      expect(dropPositions()).toEqual([])
+    })
+  })
+
+  describe('pointer', () => {
+    const ROW = 28
+    const INDENT = 16
+
+    /** jsdom has no layout. Each Visible Node gets a row box from its index and its level. */
+    function layout() {
+      const tree = document.querySelector<HTMLElement>('[role="tree"]')!
+      const visible = rows()
+      tree.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 300, height: visible.length * ROW + 40 })
+      visible.forEach((el, index) => {
+        const level = Number(el.getAttribute('aria-level'))
+        const x = (level - 1) * INDENT
+        el.getBoundingClientRect = () => DOMRect.fromRect({ x, y: index * ROW, width: 300 - x, height: ROW })
+      })
+    }
+
+    function dataTransfer() {
+      return { effectAllowed: '', dropEffect: '', setData: vi.fn(), setDragImage: vi.fn() }
+    }
+
+    function drag(type: string, target: Element, point: { x?: number, y?: number } = {}, transfer = dataTransfer()) {
+      const event = new Event(type, { bubbles: true, cancelable: true }) as DragEvent
+      Object.defineProperties(event, {
+        clientX: { value: point.x ?? 100 },
+        clientY: { value: point.y ?? 0 },
+        dataTransfer: { value: transfer },
+      })
+      target.dispatchEvent(event)
+      return event
+    }
+
+    /** The pointer at `fraction` of the height of the row of `label`. */
+    function over(label: string, fraction: number, x = 200) {
+      const rect = row(label).getBoundingClientRect()
+      return drag('dragover', row(label), { x, y: rect.top + rect.height * fraction })
+    }
+
+    it('drops "on" a Parent Node from the middle of its row', async () => {
+      const { onMove } = mountMovable()
+      await nextTick()
+      layout()
+      const transfer = dataTransfer()
+      drag('dragstart', row('Rock'), {}, transfer)
+      expect(transfer.effectAllowed).toBe('move')
+      expect(transfer.setData).toHaveBeenCalledWith('text/plain', 'Rock')
+      await nextTick()
+      expect(moving()).toEqual(['Rock'])
+
+      const event = over('Action', 0.5)
+      expect(event.defaultPrevented).toBe(true)
+      await nextTick()
+      expect(dropPositions()).toEqual(['on Action'])
+
+      drag('drop', row('Action'))
+      expect(onMove.mock.calls[0]![0]).toMatchObject({ parent: { key: 'action' }, index: 2 })
+    })
+
+    it('reads before and after from the edges of a row, and the level from the inline position', async () => {
+      mountMovable()
+      await nextTick()
+      layout()
+      drag('dragstart', row('passwords.txt'))
+      over('Action', 0.1)
+      await nextTick()
+      expect(dropPositions()).toEqual(['before Action'])
+      over('Rock', 0.9, 4)
+      await nextTick()
+      // Left of the row of Rock, below the last child of Music: after Music.
+      expect(dropPositions()).toEqual(['after Music'])
+      over('Rock', 0.9, 40)
+      await nextTick()
+      expect(dropPositions()).toEqual(['after Rock'])
+    })
+
+    it('refuses a Moved Node as a Drop Target', async () => {
+      mountMovable()
+      await nextTick()
+      layout()
+      drag('dragstart', row('Music'))
+      const event = over('Rock', 0.5)
+      expect(event.defaultPrevented).toBe(false)
+      await nextTick()
+      expect(dropPositions()).toEqual([])
+    })
+
+    it('drops after the last root Node below the last row', async () => {
+      const { onMove } = mountMovable()
+      await nextTick()
+      layout()
+      drag('dragstart', row('Action'))
+      const tree = document.querySelector('[role="tree"]')!
+      drag('dragover', tree, { y: rows().length * ROW + 20 })
+      await nextTick()
+      expect(dropPositions()).toEqual(['after passwords.txt'])
+      drag('drop', tree)
+      expect(onMove.mock.calls[0]![0]).toMatchObject({ parent: null, index: 3 })
+    })
+
+    it('expands a collapsed Parent Node after a hover on the middle of its row', async () => {
+      vi.useFakeTimers()
+      try {
+        const { expanded } = mountMovable({ expanded: ['music'] })
+        await nextTick()
+        layout()
+        drag('dragstart', row('Rock'))
+        over('Movies', 0.5)
+        vi.advanceTimersByTime(700)
+        expect(expanded.value).not.toContain('movies')
+        over('Movies', 0.55)
+        vi.advanceTimersByTime(100)
+        expect(expanded.value).toContain('movies')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('does not expand when the pointer leaves the middle first', async () => {
+      vi.useFakeTimers()
+      try {
+        const { expanded } = mountMovable({ expanded: ['music'] })
+        await nextTick()
+        layout()
+        drag('dragstart', row('Rock'))
+        over('Movies', 0.5)
+        over('Movies', 0.9)
+        vi.advanceTimersByTime(1000)
+        expect(expanded.value).not.toContain('movies')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('does not expand a Parent Node that `canDrop` refuses "on"', async () => {
+      vi.useFakeTimers()
+      try {
+        const canDrop = (_nodes: unknown, target: any) => !(target.position === 'on' && target.node.key === 'movies')
+        const { expanded } = mountMovable({ expanded: ['music'], props: { canDrop } })
+        await nextTick()
+        layout()
+        drag('dragstart', row('Rock'))
+        over('Movies', 0.5)
+        vi.advanceTimersByTime(1000)
+        expect(expanded.value).not.toContain('movies')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('keeps the Move when a hover expansion loads children, and takes "on" after the load', async () => {
+      const { items, expanded } = mountMovable({
+        expanded: ['music'],
+        props: {
+          itemHasChildren: 'hasChildren',
+          loadChildren: async (node: any) => {
+            node.item.children = [{ id: 'remote-1', label: 'Remote 1' }]
+          },
+        },
+      })
+      items.push({ id: 'remote', label: 'Remote', hasChildren: true } as unknown as Entry)
+      await nextTick()
+      layout()
+      drag('dragstart', row('Rock'))
+      // An Unloaded Parent Node has no "on" yet.
+      over('Remote', 0.5)
+      await nextTick()
+      expect(dropPositions()).toEqual(['after Remote'])
+      await new Promise(resolve => setTimeout(resolve, 850))
+      expect(expanded.value).toContain('remote')
+      await flushPromises()
+      await nextTick()
+      layout()
+      expect(moving()).toEqual(['Rock'])
+      over('Remote', 0.5)
+      await nextTick()
+      expect(dropPositions()).toEqual(['on Remote'])
+    })
+
+    it('clears a Drop Target whose Node leaves `items`, and does not bring it back', async () => {
+      const { items } = mountMovable()
+      await nextTick()
+      layout()
+      drag('dragstart', row('Rock'))
+      over('Action', 0.5)
+      await nextTick()
+      expect(dropPositions()).toEqual(['on Action'])
+      const [action] = items[0]!.children!.splice(0, 1)
+      await nextTick()
+      items[0]!.children!.unshift(action!)
+      await nextTick()
+      await nextTick()
+      expect(dropPositions()).toEqual([])
+      expect(moving()).toEqual(['Rock'])
+    })
+
+    it('ends the Move on `dragend` without a drop', async () => {
+      const { onMove } = mountMovable()
+      await nextTick()
+      layout()
+      drag('dragstart', row('Rock'))
+      over('Action', 0.5)
+      drag('dragend', row('Rock'))
+      await nextTick()
+      expect(onMove).not.toHaveBeenCalled()
+      expect(dropPositions()).toEqual([])
+      expect(moving()).toEqual([])
+    })
+
+    it('starts no drag on a Node that `itemDraggable` refuses', async () => {
+      mountMovable({ props: { itemDraggable: (item: Entry) => item.id !== 'rock' } })
+      await nextTick()
+      expect(row('Rock').getAttribute('draggable')).toBeNull()
+      expect(row('Music').getAttribute('draggable')).toBe('true')
+      const event = drag('dragstart', row('Rock'))
+      expect(event.defaultPrevented).toBe(true)
+    })
+
+    it('uses a chip as the drag image of several Nodes', async () => {
+      mountMovable({ model: ['rock', 'passwords'] })
+      await nextTick()
+      const transfer = dataTransfer()
+      drag('dragstart', row('Rock'), {}, transfer)
+      expect(transfer.setDragImage).toHaveBeenCalledOnce()
+      expect((transfer.setDragImage.mock.calls[0]![0] as HTMLElement).textContent).toBe('2 items')
+    })
+
+    it('gives `moving` and `dropPosition` to the slots', async () => {
+      const seen: Record<string, string> = {}
+      mountMovable({
+        slots: {
+          'item-trailing': (props: any) => {
+            seen[props.node.key] = `${props.moving} ${props.dropPosition}`
+            return null
+          },
+        },
+      })
+      await nextTick()
+      layout()
+      drag('dragstart', row('Rock'))
+      over('Movies', 0.5)
+      await nextTick()
+      expect(seen.rock).toBe('true null')
+      expect(seen.movies).toBe('false on')
+    })
   })
 })

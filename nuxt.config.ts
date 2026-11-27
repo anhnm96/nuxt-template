@@ -101,7 +101,7 @@ export default defineNuxtConfig({
     {
       path: '~/components',
       pathPrefix: false,
-      ignore: ['**/context.ts', '**/composables/**', '**/utils.ts', '**/use*.ts', '**/*.spec.ts'],
+      ignore: ['**/[a-z]*.ts', '**/*.spec.ts', '**/*.md'],
     },
   ],
   imports: {

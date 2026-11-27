@@ -233,6 +233,83 @@ a screen reader that a list is there. This holds for an empty Parent Node too.
 **A load that settles after the Tree unmounts changes nothing.** `useTreeLoading` keeps a
 flag that `onScopeDispose` clears.
 
+## Moves
+
+The decision and its options are in
+[ADR-0021](../../../../docs/adr/0021-tree-reports-a-move-and-the-consumer-changes-the-items.md).
+This section is about how the Tree does it. The rules that need no DOM are in `treeMove.ts`, and
+`useTreeMove.ts` runs the pointer and the keyboard.
+
+**One Drop Target model for the pointer and the keyboard.** Both produce a `{ node, position }`,
+and the same rules refuse it. The keyboard steps through a list of every Drop Target over the
+Visible Nodes. The list has each place between two rows one time: "before" only for a first
+child, because "before" any other Node is "after" its previous sibling. Below an Expanded Parent
+Node row, the place is "before" its first child.
+
+**Below a last child, the level is a choice.** One place on the screen is "after" the child and
+"after" each ancestor that is also a last child. The pointer picks the deepest of them whose row
+starts at or before the pointer, with no hysteresis: the indented line shows the level the
+pointer picked. react-aria switches level after 10 px of horizontal movement, which is harder to
+predict. The keyboard steps through the levels from the innermost outwards.
+
+**The Move is held as Keys.** The Moved Nodes and the Drop Target survive a new build of
+`items`, such as a load that ends during a hover. A Move whose Moved Node leaves `items` has no
+meaning, so it cancels.
+
+**A Drop Target on a Moved Node, or below one, is refused in every position.** With Selected
+Nodes A and C, "after A" has no place once A leaves its place. A single Node dropped next to
+itself changes nothing anyway, and `placementOf` returns `null` for it.
+
+**"On" an Unloaded Parent Node is refused.** A consumer that writes the Moved Nodes into its
+Item makes a children array with only those Nodes, and the other children never load. The hover
+expansion loads it, and "on" is a Drop Target when the children arrive.
+
+**The root takes the drag events.** A row element maps to its Key through a `WeakMap` that
+`registerRow` fills. Between rows, in the padding of a group, the row is the one whose box holds
+the pointer. Below the last row, the root cancels `dragover`, because the browser sends `drop`
+only to a target that cancels it; `base/dnd` DESIGN.md has the same rule.
+
+**The indicator is on the `li`.** "After" an Expanded Parent Node is below its children, at its
+own level, and the `li` holds the row and the children. The row keeps the attribute, and the
+CSS reads it with `:has()`. The Moved Nodes stay in the layout and dim, so that no row moves
+under the pointer.
+
+**The keyboard Move keeps focus on the Focused Node.** A focus move to the Drop Target would
+make the Drop Target the Focused Node, and the Tree would leave the Move on the next arrow key.
+The live region tells a screen reader where the Nodes go. `Ctrl+X` does nothing in a browser
+when no text is selected or edited, and it is the cut of a file manager.
+
+**A keyboard Move starts at the place of the Nodes.** There is no Drop Target until an arrow
+key chooses one, so `Ctrl+X` and then Enter changes nothing, as react-aria and a file manager
+do. The arrow keys skip a Drop Target that leaves every Moved Node at its place, so that each
+step changes where the Nodes go. The pointer shows such a target, because the pointer can rest
+there, and a drop on it emits nothing.
+
+**ArrowLeft does not collapse a Parent Node above a Moved Node.** The Focused Node is a Moved
+Node, or below one when a Selected Node above it moves it too. A collapse above it removes its
+row, and focus then leaves the Move. The rule holds for a Moved Node that is already hidden too,
+so that it stays one rule.
+
+**A keyboard step keeps its place.** A collapse from the Expander or from `v-model:expanded`,
+or a new build of `items`, can take the Drop Target out of the list that the arrow keys step
+through. The Tree then clears the Drop Target, so that Enter does not drop at a place the list
+no longer has, and keeps its Key as the step anchor. The next step starts at the anchor, or at
+its nearest ancestor that is a Visible Node. At the start of a Move, the anchor is the Focused
+Node. When the anchor leaves `items`, a Moved Node takes its place.
+
+**A hover expansion asks `canDrop` first.** A Parent Node that refuses the Moved Nodes "on" it
+does not open. An Unloaded Parent Node has no "on" until it loads, so only `canDrop` decides
+for it. Its hover band is the same middle as "on" of a loaded Parent Node (`ON_EDGE`), although
+its row splits in half into before and after. The Tree asks `canDrop` one time for each hover. A
+new build of `items` ends the hover, so that the next `dragover` asks again.
+
+**A Drop Target whose Node leaves `items` is cleared.** The pointer or an arrow key chooses the
+next one. A later build that brings the Key back does not bring the Drop Target back.
+
+**A pointer Move needs the browser's native drag.** It reuses `useDragAutoScroll` on the scroll
+parent of the Tree and `suspendScrollAnchoring`, because a hover expansion changes the height
+of the list during the drag.
+
 ## Known limitations
 
 - **Screen readers are not tested.** The roles and attributes follow APG. How NVDA, JAWS and
@@ -247,9 +324,16 @@ flag that `onScopeDispose` clears.
   Label with a space cannot be matched past the space. `Select` and `Menu` have the same rule.
 - **A load cannot be cancelled.** `loadChildren` receives no `AbortSignal`, so a collapse or an
   unmount does not stop the request. The Tree ignores the result after an unmount.
+- **Touch is not tested.** A pointer Move uses the native drag of the browser, which some mobile
+  browsers start after a long press. The keyboard Move does not depend on the pointer.
+- **No drag-image slot and no handle.** One Moved Node uses the image of its row from the browser,
+  and more use a built-in chip. Every row that can move is a drag source.
+- **The real drag is covered by Playwright only.** `tests/playwright/e2e/tree-move.spec.ts`
+  covers the hover expansion and a drop. jsdom has no layout and no native drag, so `Tree.spec.ts`
+  gives each row a box and sends synthetic drag events.
 
 ## Out of scope
 
-- **Drag and drop.** Reordering has its own keyboard model. `components/SortableTree.vue` does it
-  with sortablejs.
+- **A Move between components.** A drag from another Tree, a `DragList` or the desktop is not
+  a Move. The Drop Target model can take one later.
 - **Site navigation.** Use nested lists of links. They are each a tab stop, and a Tree is not.

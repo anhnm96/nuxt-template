@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import type { TreeDropTarget, TreeMoveEvent } from '~/components/base/tree/Tree.vue'
 import type { TreeNode } from '~/components/base/tree/useTree'
-import Tree from '~/components/base/tree/Tree.vue'
+import Tree, { moveTreeItems, parentOf } from '~/components/base/tree/Tree.vue'
 
 // --- File explorer -------------------------------------------------------------
 // A picker of files only: `select-parents="false"` makes a click on a Parent Node only expand
@@ -153,6 +154,56 @@ async function loadRemote(node: TreeNode<RemoteFolder>) {
       ]
 }
 
+// --- Move -----------------------------------------------------------------------
+// `draggable` with `moveTreeItems`. `LICENSE` cannot move, `Read-only` takes no Node, and
+// `Archive` loads its children, so that a hover expands it and loads them.
+
+interface ProjectEntry {
+  id: string
+  label: string
+  children?: ProjectEntry[]
+  hasChildren?: boolean
+  locked?: boolean
+}
+
+const project = ref<ProjectEntry[]>([
+  {
+    id: 'src',
+    label: 'src',
+    children: [
+      { id: 'src/components', label: 'components', children: [{ id: 'src/components/Button.vue', label: 'Button.vue' }] },
+      { id: 'src/app.vue', label: 'app.vue' },
+      { id: 'src/main.ts', label: 'main.ts' },
+    ],
+  },
+  { id: 'docs', label: 'docs', children: [{ id: 'docs/guide.md', label: 'guide.md' }] },
+  { id: 'readonly', label: 'Read-only', children: [{ id: 'readonly/brand.svg', label: 'brand.svg' }] },
+  { id: 'archive', label: 'Archive', hasChildren: true },
+  { id: 'LICENSE', label: 'LICENSE', locked: true },
+  { id: 'README.md', label: 'README.md' },
+])
+const projectSelected = ref<string[]>([])
+const projectExpanded = ref<Key[]>(['src'])
+const lastMove = ref('')
+
+function canMoveEntry(entry: ProjectEntry) {
+  return !entry.locked
+}
+
+function canDropEntry(_nodes: TreeNode<ProjectEntry>[], target: TreeDropTarget<ProjectEntry>) {
+  return parentOf(target)?.key !== 'readonly'
+}
+
+function onProjectMove(event: TreeMoveEvent<ProjectEntry>) {
+  lastMove.value = `${event.nodes.map(node => node.label).join(', ')} → ${event.parent?.label ?? 'root'}, index ${event.index}`
+  moveTreeItems(project.value, event)
+}
+
+async function loadArchive(node: TreeNode<ProjectEntry>) {
+  await new Promise(resolve => setTimeout(resolve, 1000))
+  node.item.children = [{ id: 'archive/old.txt', label: 'old.txt' }]
+}
+
 // --- Navigation only -------------------------------------------------------------
 // No `v-model`: the Tree has no Selected Node and no `aria-selected`.
 
@@ -300,6 +351,39 @@ const org: Department[] = [
       <p v-if="remoteError" class="text-xs text-error" role="status">
         {{ remoteError }}
       </p>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <h2 class="font-medium">
+        Move
+      </h2>
+      <p class="text-xs text-muted">
+        Drag a row, or press Ctrl+X on a row, choose a place with the arrow keys, and press Enter.
+      </p>
+      <Tree
+        v-model="projectSelected"
+        v-model:expanded="projectExpanded"
+        :items="project"
+        item-value="id"
+        item-has-children="hasChildren"
+        :load-children="loadArchive"
+        :item-draggable="canMoveEntry"
+        :can-drop="canDropEntry"
+        draggable
+        multiple
+        checkboxes
+        aria-label="Movable files"
+        class="w-64 rounded-md border border-elevated p-1"
+        @move="onProjectMove"
+      >
+        <template #item-leading="{ item, expanded }">
+          <Icon :name="item.children || item.hasChildren ? (expanded ? 'catppuccin:folder-open' : 'catppuccin:folder') : 'catppuccin:file'" class="shrink-0" />
+        </template>
+        <template #item-trailing="{ item }">
+          <Icon v-if="item.locked" name="ph:lock-simple" class="text-muted" />
+        </template>
+      </Tree>
+      <code class="text-xs">last move: {{ lastMove }}</code>
     </section>
 
     <section class="flex flex-col gap-2">

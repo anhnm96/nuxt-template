@@ -1,3 +1,4 @@
+import type { TreeDropPosition } from './treeMove'
 import type { TreeNode } from './useTree'
 
 export interface TreeSlotProps<I> {
@@ -13,6 +14,10 @@ export interface TreeSlotProps<I> {
   disabled: boolean
   /** `loadChildren` runs for this Unloaded Parent Node. */
   loading: boolean
+  /** The Node is one of the Moved Nodes of a Move. See CONTEXT.md — Moved Nodes. */
+  moving: boolean
+  /** The Drop Position when the Drop Target is on this Node, else `null`. */
+  dropPosition: TreeDropPosition | null
   /** Expands or collapses the Node. Does nothing on a Leaf Node or in a disabled Tree. */
   toggleExpanded: () => void
   /**
@@ -51,6 +56,10 @@ export interface TreeContext {
   /** The Node or the whole Tree is disabled. */
   isNodeDisabled: (node: TreeNode<any>) => boolean
   isLoading: (node: TreeNode<any>) => boolean
+  /** The row is a drag source: `draggable` is set, and the Node can move. */
+  canDrag: (node: TreeNode<any>) => boolean
+  isMoving: (node: TreeNode<any>) => boolean
+  dropPositionOf: (node: TreeNode<any>) => TreeDropPosition | null
   /** The rows show a checkbox column. A row without a selection state leaves it empty. */
   showCheckboxes: Readonly<Ref<boolean>>
   /** The Tree cascades. The rows then use `aria-checked` and not `aria-selected`. See ADR-0019. */

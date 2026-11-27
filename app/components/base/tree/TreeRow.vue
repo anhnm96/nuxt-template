@@ -40,6 +40,9 @@ const isFocused = computed(() => ctx.focusedKey.value === props.node.key)
 const isTabStop = computed(() => ctx.tabStopKey.value === props.node.key)
 const isDisabled = computed(() => ctx.isNodeDisabled(props.node))
 const isLoading = computed(() => ctx.isLoading(props.node))
+const canDrag = computed(() => ctx.canDrag(props.node))
+const isMoving = computed(() => ctx.isMoving(props.node))
+const dropPosition = computed(() => ctx.dropPositionOf(props.node))
 /** A disabled Tree has no tab stop, and then no row takes focus, not even from a click. */
 const isRoving = computed(() => ctx.tabStopKey.value !== undefined)
 
@@ -67,6 +70,8 @@ const slotProps = computed<TreeSlotProps<any>>(() => ({
   focused: isFocused.value,
   disabled: isDisabled.value,
   loading: isLoading.value,
+  moving: isMoving.value,
+  dropPosition: dropPosition.value,
   toggleExpanded,
   toggleSelected,
 }))
@@ -82,7 +87,7 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
     Labels of its children. `aria-level`, `aria-posinset` and `aria-setsize` are set because the
     group is not inside the treeitem.
   -->
-  <li role="none">
+  <li role="none" class="tree-node">
     <!-- row -->
     <div
       ref="row"
@@ -97,6 +102,9 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
       :aria-checked="ariaChecked"
       :aria-disabled="isDisabled || undefined"
       :aria-busy="isLoading || undefined"
+      :draggable="canDrag || undefined"
+      :data-moving="isMoving || undefined"
+      :data-drop-position="dropPosition"
       data-slot="tree-row"
       @click="ctx.onRowClick(node, $event)"
       @focus="ctx.onRowFocus(node)"

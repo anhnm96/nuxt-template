@@ -1,8 +1,9 @@
 # Tree
 
 A hierarchy of Nodes that the user expands, collapses and selects from, with the ARIA tree
-pattern. Use it to pick something inside a hierarchy: a file, a category, a department. For
-site navigation, use nested links instead: a Tree is one tab stop, and links are not.
+pattern. With `draggable`, the user also moves Nodes. Use it to pick something inside a
+hierarchy: a file, a category, a department. For site navigation, use nested links instead: a
+Tree is one tab stop, and links are not.
 
 This file is how to **use** it. For why it is built this way (the focus model, the row as
 the treeitem, and why it does not share the Select listbox) see [DESIGN.md](./DESIGN.md).
@@ -276,6 +277,61 @@ function onRowClick({ node, event }: TreeClickPayload<Page>) {
 </template>
 ```
 
+## Moves
+
+With `draggable`, the user moves Nodes with the pointer and the keyboard. The Tree emits `move`
+and never changes `items`: change them in the handler. `moveTreeItems` does it for Items that
+hold their children in an array. See
+[ADR-0021](../../../../docs/adr/0021-tree-reports-a-move-and-the-consumer-changes-the-items.md).
+
+```vue
+<script setup lang="ts">
+import Tree, { moveTreeItems } from '~/components/base/tree/Tree.vue'
+
+const items = ref([
+  { id: 'docs', label: 'Docs', children: [{ id: 'intro', label: 'Intro.md' }] },
+  { id: 'readme', label: 'README.md' },
+])
+</script>
+
+<template>
+  <Tree :items="items" item-value="id" draggable aria-label="Files" @move="event => moveTreeItems(items, event)" />
+</template>
+```
+
+- **Moved Nodes.** A drag of a Selected Node moves every Selected Node that can move, without
+  the Nodes below another one, because they go with it. A drag of any other Node moves that
+  Node only, and the selection does not change.
+- **Drop Targets.** A Parent Node row splits into before, on and after: 25%, 50% and 25% of its
+  height. Any other row splits in half. "On" puts the Nodes after the last child. Below the last
+  child of a Parent Node, the inline position of the pointer picks the level: move the pointer
+  left of the row to drop after the parent. Below the last row, a drop goes after the last root
+  Node.
+- **Refused Drop Targets.** A Moved Node, a Node below one, "on" a Leaf Node and "on" an
+  Unloaded Parent Node. `canDrop` refuses more. A disabled Node can move and takes drops:
+  `itemDisabled` is about selection only. Use `itemDraggable` and `canDrop` to lock a Node.
+- **Hover.** The pointer on the middle of a collapsed Parent Node row expands it after 800 ms,
+  unless `canDrop` refuses "on" that Node. An Unloaded Parent Node then loads, and takes "on"
+  when its children arrive.
+- **After a drop.** "On" expands the Parent Node. Focus moves to the first Moved Node. A drop
+  that changes no place emits nothing. The model does not change.
+
+The `move` payload:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `nodes` | `TreeNode<I>[]` | The Moved Nodes, in tree order. |
+| `target` | `{ node, position }` | The Drop Target. `position` is `'before'`, `'after'` or `'on'`. |
+| `parent` | `TreeNode<I> \| null` | The new parent. `null` for the root. |
+| `index` | `number` | The index in the children of `parent`, counted after the Moved Nodes are removed. |
+
+For Items with another shape, such as flat rows with a `parentId`, write the handler from
+`parent` and `index`. With `itemChildren` as a function, give `moveTreeItems` its third argument,
+which returns the children array of an Item.
+
+Under `cascade` with `selectParents`, a Node moved into a Parent Node that the model holds shows
+as selected: a Parent Node in the model counts as every enabled leaf below it.
+
 ## Props
 
 | Prop | Type | Default | What it does |
@@ -294,6 +350,10 @@ function onRowClick({ node, event }: TreeClickPayload<Page>) {
 | `expandOnClick` | `boolean` | `true` | A plain click on a Parent Node row also expands or collapses it. See [Clicks](#clicks). |
 | `checkboxes` | `boolean` | `false` | Shows a checkbox on each row. See [Checkboxes](#checkboxes). |
 | `cascade` | `boolean` | `false` | A selection change on a Parent Node applies to the Nodes below it. See [Cascade](#cascade). |
+| `draggable` | `boolean` | `false` | The user can move Nodes. See [Moves](#moves). |
+| `itemDraggable` | `keyof I \| (item) => boolean` | `true` | The Node can move. See [Moves](#moves). |
+| `canDrop` | `(nodes, target) => boolean` | — | Return `false` to refuse a Drop Target. The Tree calls it many times, also for each Drop Target that an arrow key passes, so keep it fast. `parentOf(target)` gives the new parent. |
+| `moveMessages` | `Partial<TreeMoveMessages<I>>` | English | The live-region text of a keyboard Move, and the drag image of several Nodes. Pass `$t()` output to translate. |
 | `disabled` | `boolean` | `false` | Removes the Tree from the tab order and ignores every interaction. |
 | `modelValue` | `V \| null`, or `V[]` with `multiple` | — | The selection. See [Selection](#selection). |
 | `expanded` | `Key[]` | `[]` | The Keys of the Expanded Parent Nodes. |
@@ -306,6 +366,7 @@ function onRowClick({ node, event }: TreeClickPayload<Page>) {
 | `update:expanded` | `Key[]` | A Parent Node expands or collapses. |
 | `rowClick` | `{ node, event }` | A row or its checkbox is clicked, before the Tree acts. `event.preventDefault()` cancels the selection and the expansion. |
 | `expanderClick` | `{ node, event }` | The Expander is clicked, before the Tree acts. `event.preventDefault()` cancels the expansion. |
+| `move` | `{ nodes, target, parent, index }` | A drop changes the place of the Moved Nodes. Change `items` in the handler. See [Moves](#moves). |
 
 ## Slots
 
@@ -322,6 +383,8 @@ Every slot receives the same props:
 | `focused` | `boolean` | The Node has DOM focus. |
 | `disabled` | `boolean` | The Node or the Tree is disabled. |
 | `loading` | `boolean` | `loadChildren` runs for the Node. |
+| `moving` | `boolean` | The Node is one of the Moved Nodes. |
+| `dropPosition` | `'before' \| 'after' \| 'on' \| null` | The Drop Position when the Drop Target is on this Node. |
 | `toggleExpanded` | `() => void` | Expands or collapses the Node. |
 | `toggleSelected` | `() => void` | Adds or removes this one Node and keeps the others, under both Selection Behaviors. Under `cascade`, also the Nodes below it. Sets the Anchor Node. |
 
@@ -395,6 +458,21 @@ Node there.
 Under `replace`, every other key that moves focus also selects the Focused Node. A Node that
 cannot be selected takes focus only, and the selection stays. There is no `Ctrl+A`.
 
+With `draggable`, `Ctrl+X` (`⌘X` on macOS) starts a keyboard Move. The Move starts with the
+Nodes at their own place, so `Enter` right away changes nothing. Focus stays on the Focused Node,
+and the keys choose a Drop Target:
+
+| Key | Action during a Move |
+| --- | --- |
+| `ArrowDown` / `ArrowUp` | The next or previous Drop Target: before, on and after each Visible Node, and after each ancestor below a last child. The keys skip a refused Drop Target, and one that leaves every Moved Node at its place. |
+| `ArrowRight` / `ArrowLeft` | On an "on" target, expands or collapses that Parent Node. `ArrowLeft` does not collapse a Parent Node above a Moved Node. |
+| `Enter` / `Ctrl+V` | Drops. |
+| `Escape` | Cancels. |
+| `Tab`, or focus leaving the Tree | Cancels, and Tab moves focus as usual. |
+
+Every other key does nothing during a Move. A live region announces the start, each Drop Target
+and the result.
+
 ## Accessibility
 
 - The root is `role="tree"`, each row is `role="treeitem"`, and each child list is
@@ -418,6 +496,9 @@ cannot be selected takes focus only, and the selection stays. There is no `Ctrl+
 - The Expander is `aria-hidden`. The keyboard and `aria-expanded` replace it.
 - The checkbox is `aria-hidden` and takes no focus. `aria-selected` on the row carries its state,
   so a screen reader announces "selected" and not "checked".
+- **Moves.** APG defines no keys for a Move in a tree. The Tree keeps one tab stop and uses
+  `Ctrl+X`, then the arrow keys, as a file manager does. A polite live region after the root
+  states each step; `moveMessages` translates it.
 
 ## Styling
 
@@ -432,6 +513,9 @@ Expander stop under `prefers-reduced-motion: reduce`.
 | `data-slot="tree-checkbox"` | The checkbox column, with `checkboxes`. |
 | `data-slot="tree-label"` | The label in the default row. Not present under a custom `item` slot. |
 | `data-slot="tree-group"` | A child list with its guide line. |
+| `[data-moving]` on a row | A Moved Node, during a Move. Its `li` dims, with the Nodes below it. |
+| `[data-drop-position]` on a row | `before`, `after` or `on`, on the row of the Drop Target. The Tree draws the line for before and after, and an outline for on. |
+| `.tree-drag-chip` | The drag image of several Moved Nodes. |
 
 `class` and other attributes go on the root.
 
@@ -447,5 +531,7 @@ Expander stop under `prefers-reduced-motion: reduce`.
 - **Define function accessors outside the template.** An inline `:item-label="(i) => i.name"`
   is a new function on each render of the parent. The Tree then builds every Node again and
   re-renders every row. Define the function in `<script setup>` and pass it by name.
-- **Children are not loaded on demand.** Load them before you expand the Parent Node.
-- **No drag and drop.** The Tree does not reorder Nodes.
+- **The Tree does not change `items` on a drop.** Without a `move` handler, a drop changes
+  nothing. Bind a reactive `items`, so that the change in the handler renders.
+- **A Move stays inside one Tree.** A drag from another Tree, a `DragList` or the desktop is
+  not a Move.

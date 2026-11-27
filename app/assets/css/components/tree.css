@@ -115,3 +115,42 @@
 .tree-expand-leave-to {
   grid-template-rows: 0fr;
 }
+
+/*
+ * The indicator of a Move. It is on the `li` and not on the row, so that "after" an Expanded
+ * Parent Node is below its children, at its own level.
+ */
+.tree-node {
+  @apply relative;
+
+  &:has(> .tree-row[data-drop-position="before"])::before,
+  &:has(> .tree-row[data-drop-position="after"])::after {
+    @apply pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded-full bg-primary;
+    content: "";
+  }
+
+  &:has(> .tree-row[data-drop-position="before"])::before {
+    top: -1px;
+  }
+
+  &:has(> .tree-row[data-drop-position="after"])::after {
+    bottom: -1px;
+  }
+}
+
+.tree-row[data-drop-position="on"] {
+  @apply outline-2 -outline-offset-2 outline-solid outline-primary bg-primary/10;
+}
+
+/*
+ * The Moved Nodes stay in the layout, so that no row moves under the pointer. The `li` dims, so
+ * that the Nodes that go with a Moved Node dim too.
+ */
+.tree-node:has(> .tree-row[data-moving]) {
+  @apply opacity-40;
+}
+
+/* The drag image of several Moved Nodes. The browser copies it, out of view, at `dragstart`. */
+.tree-drag-chip {
+  @apply fixed -top-96 start-0 rounded-full bg-primary px-2.5 py-1 text-xs font-medium text-white;
+}
