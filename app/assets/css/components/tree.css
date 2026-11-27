@@ -6,9 +6,14 @@
  * The guide line of a child list. It is centred under the Expander of the Parent Node: the row
  * has `px-1` and the Expander is `size-4`, so its centre is at 12px. The line is 1px wide.
  */
+.tree {
+  /* The offset of the border of a nested `tree-group`, which is the guide line of its level. */
+  --tree-guide-start: 11.5px;
+}
+
 .tree-group {
   @apply flex flex-col border-s border-elevated ps-1;
-  margin-inline-start: 11.5px;
+  margin-inline-start: var(--tree-guide-start);
 }
 
 .tree-row {
@@ -118,9 +123,10 @@
 
 /*
  * The indicator of a Move. It is on the `li` and not on the row, so that "after" an Expanded
- * Parent Node is below its children, at its own level.
+ * Parent Node is below its children, at its own level. A virtual Tree has flat rows, and it uses
+ * `.tree-drop-line` instead.
  */
-.tree-node {
+.tree:not([data-virtual]) .tree-node {
   @apply relative;
 
   &:has(> .tree-row[data-drop-position="before"])::before,
@@ -148,6 +154,62 @@
  */
 .tree-node:has(> .tree-row[data-moving]) {
   @apply opacity-40;
+}
+
+/*
+ * Virtual mode. The rows are flat and absolutely positioned at `--tree-index × --tree-row-height`;
+ * the Tree sets `--tree-height` to the height of all rows, and the `::before` block gives the
+ * scroll length. The padding of the Tree is ignored, because the rows are placed from its padding
+ * edge. `--tree-indent` is the inline start of a nested `tree-group`: its margin, a 1px border and
+ * `ps-1`. `LEVEL_INDENT` in `useVirtualTreeRows.ts` has the same value.
+ */
+.tree[data-virtual] {
+  @apply relative overflow-x-hidden overflow-y-auto py-0;
+  --tree-indent: calc(var(--tree-guide-start) + 5px);
+
+  &::before {
+    @apply block shrink-0;
+    content: "";
+    height: var(--tree-height);
+  }
+
+  & > .tree-node {
+    @apply absolute inset-x-0;
+    top: calc(var(--tree-index) * var(--tree-row-height));
+    height: var(--tree-row-height);
+    padding-inline-start: calc((var(--tree-level) - 1) * var(--tree-indent));
+    /* One guide line for each ancestor, where a nested `tree-group` draws its border. */
+    --tree-guide-side: right;
+    background-image: repeating-linear-gradient(
+      to var(--tree-guide-side),
+      transparent 0 var(--tree-guide-start),
+      var(--color-elevated) var(--tree-guide-start) calc(var(--tree-guide-start) + 1px),
+      transparent calc(var(--tree-guide-start) + 1px) var(--tree-indent)
+    );
+    background-repeat: no-repeat;
+    background-size: calc((var(--tree-level) - 1) * var(--tree-indent)) 100%;
+
+    &:dir(rtl) {
+      --tree-guide-side: left;
+      background-position: right;
+    }
+  }
+
+  & .tree-row {
+    @apply h-full;
+  }
+
+  /* The rows are not nested, so each row below a Moved Node dims on its own. */
+  & > .tree-node[data-dimmed] {
+    @apply opacity-40;
+  }
+
+  /* `--tree-index` is the row that the line is above. */
+  & > .tree-drop-line {
+    @apply pointer-events-none absolute end-0 z-10 h-0.5 rounded-full bg-primary;
+    top: calc(var(--tree-index) * var(--tree-row-height) - 1px);
+    inset-inline-start: calc((var(--tree-level) - 1) * var(--tree-indent));
+  }
 }
 
 /* The drag image of several Moved Nodes. The browser copies it, out of view, at `dragstart`. */

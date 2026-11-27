@@ -59,6 +59,8 @@ export interface TreeContext {
   /** The row is a drag source: `draggable` is set, and the Node can move. */
   canDrag: (node: TreeNode<any>) => boolean
   isMoving: (node: TreeNode<any>) => boolean
+  /** The Node is a Moved Node or below one. A virtual Tree dims its row, because its rows are not nested. */
+  isInsideMove: (node: TreeNode<any>) => boolean
   dropPositionOf: (node: TreeNode<any>) => TreeDropPosition | null
   /** The rows show a checkbox column. A row without a selection state leaves it empty. */
   showCheckboxes: Readonly<Ref<boolean>>

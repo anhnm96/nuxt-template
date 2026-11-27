@@ -117,20 +117,21 @@ Options does not exist.
 _Avoid_: Category, section, optgroup
 
 **Row**:
-One line of the list that takes height: a Group label or an Option. Only the view counts
-Rows. Keyboard navigation counts Visible Options and never sees a Row.
+One line of the list that takes height: a Group label or an Option in a Listbox, or a Visible
+Node in a Tree. Only the view counts Rows. Keyboard navigation counts Visible Options or
+Visible Nodes and never sees a Row.
 _Avoid_: Item (that is the consumer's data), entry, line
 
 **Virtual List**:
 A list that draws only its Rendered Rows and keeps the scroll length of all its Rows. The
-Visible Options are the same as in a list that draws every Row; only what is in the document
-differs.
+Visible Options of a Listbox, or the Visible Nodes of a Tree, are the same as in a list that
+draws every Row; only what is in the document differs.
 _Avoid_: Virtual scroll, windowing, lazy list
 
 **Rendered Rows**:
-The Rows of a Virtual List that are in the document at this moment: the Rows in view and a
-few on each side. Not the Visible Options, which are the Options that the Search Query left
-and which can be many more than the Rendered Rows.
+The Rows of a Virtual List that are in the document at this moment: the Rows in view, a few
+on each side, and any Kept Rows. Not the Visible Options or the Visible Nodes, which can be
+many more than the Rendered Rows.
 _Avoid_: Visible rows, window, slice
 
 **Blocked**:
@@ -490,9 +491,18 @@ Node is not a Visible Node.
 _Avoid_: Flattened nodes, shown nodes
 
 **Focused Node**:
-The Node holding real DOM focus. A Tree roves `tabindex`, so where the keyboard is and where
-focus is are the same place. There is no Active Node and no `aria-activedescendant`.
+The Node where the keyboard is. A Tree roves `tabindex`, so its row holds real DOM focus. There
+is no Active Node and no `aria-activedescendant`. In a virtual Tree a key can move the Focused
+Node to a row that is not rendered yet; until that row mounts, DOM focus stays on the row of the
+previous Focused Node.
 _Avoid_: Active node, highlighted node, current node
+
+**Kept Row**:
+A Rendered Row of a virtual Tree that stays in the document outside the view because the user
+is still using it: the row of the Focused Node, the row that holds DOM focus while focus moves,
+the row that Tab enters, or the row that started a drag. It stays at its own position in the
+list.
+_Avoid_: Pinned row, persisted row, sticky row
 
 **Selected Node**:
 A Node whose Value the model holds. Independent of the Focused Node: a Tree with no model

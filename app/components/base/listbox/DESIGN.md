@@ -102,6 +102,9 @@ Group in the range, and a division for the first Option in that Group.
   would be computed here in any case.
 - **`@tanstack/vue-virtual`** is a new dependency, and most of it is for measured heights.
 
+`composables/useVirtualListScroll.ts` has the part that does not know the Rows. It reads the
+scroll position, and it does the "nearest" scroll. The virtual `Tree` uses it too.
+
 ### One template, and the Groups keep their wrappers
 
 `rendered` in `useVirtualRows` gives Groups with their rendered Options. Without `virtual`
@@ -144,8 +147,9 @@ browser computes the same values.
   `optionHeight`.
 - **Chromium only.** The scroll and the keyboard were checked in Chromium. Safari, Firefox
   and a touch device are not checked.
-- **The size of the overscan is a constant**, `OVERSCAN` in `useVirtualRows.ts`. A fast drag
-  of the scrollbar can show a gap for one frame.
+- **The size of the overscan is a constant**, `VIRTUAL_LIST_OVERSCAN` in
+  `composables/useVirtualListScroll.ts`. A fast drag of the scrollbar can show a gap for one
+  frame.
 
 ## The CSS classes still say `select`
 

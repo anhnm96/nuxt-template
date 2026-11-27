@@ -80,6 +80,11 @@ export function scrollParentOf(el: HTMLElement) {
   return null
 }
 
+/** the element that scrolls `el`: its nearest ancestor that scrolls, else the viewport */
+export function scrollerOf(el: HTMLElement) {
+  return scrollParentOf(el) ?? (document.scrollingElement as HTMLElement | null)
+}
+
 /**
  * What each scroller currently owes: how many drags asked it to stop anchoring,
  * and the value to give it back once the last of them is done. Keyed by the
@@ -113,8 +118,7 @@ const anchoringHeld = new WeakMap<
  * only lands once the last drag holding that scroller has let go.
  */
 export function suspendScrollAnchoring(el: HTMLElement) {
-  const scroller = scrollParentOf(el)
-    ?? (document.scrollingElement as HTMLElement | null)
+  const scroller = scrollerOf(el)
   if (!scroller) return () => {}
   const held = anchoringHeld.get(scroller)
     ?? { holds: 0, had: scroller.style.overflowAnchor }

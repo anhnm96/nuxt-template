@@ -332,6 +332,37 @@ which returns the children array of an Item.
 Under `cascade` with `selectParents`, a Node moved into a Parent Node that the model holds shows
 as selected: a Parent Node in the model counts as every enabled leaf below it.
 
+## Virtual mode
+
+`virtual` renders only the rows in view, and a few on each side. Use it for a Tree with
+thousands of Visible Nodes. Only what is in the document changes: keyboard navigation,
+Typeahead, selection and Moves see every Visible Node.
+
+```vue
+<Tree
+  v-model:expanded="expanded"
+  :items="files"
+  item-value="id"
+  virtual
+  aria-label="Files"
+  class="h-96"
+/>
+```
+
+- **Give the Tree a height.** The Tree scrolls, and it renders the rows that fit in its height.
+- **Every row has one height.** It is 28px, the height of a one-line row. For taller rows, such
+  as a custom `item` slot with two lines, pass `:virtual="{ rowHeight: 44 }"`. A row cannot be
+  taller than `rowHeight`.
+- **The rows are flat.** There is no `role="group"` element and no expand animation. The
+  indentation and the guide lines come from the level of each Node. Long Labels truncate.
+- **The padding of the Tree is ignored.** Put padding on a wrapper.
+- **The row of the Focused Node stays in the document** when it scrolls out of view, so focus
+  stays on it. A key that focuses a row that is not rendered, such as End, first scrolls to it.
+
+For a large `items`, keep it in a `shallowRef`, so that Vue does not make a proxy for each Item.
+A change inside a `shallowRef` does not render: replace the root array after the change, for
+example after `moveTreeItems`.
+
 ## Props
 
 | Prop | Type | Default | What it does |
@@ -354,6 +385,7 @@ as selected: a Parent Node in the model counts as every enabled leaf below it.
 | `itemDraggable` | `keyof I \| (item) => boolean` | `true` | The Node can move. See [Moves](#moves). |
 | `canDrop` | `(nodes, target) => boolean` | — | Return `false` to refuse a Drop Target. The Tree calls it many times, also for each Drop Target that an arrow key passes, so keep it fast. `parentOf(target)` gives the new parent. |
 | `moveMessages` | `Partial<TreeMoveMessages<I>>` | English | The live-region text of a keyboard Move, and the drag image of several Nodes. Pass `$t()` output to translate. |
+| `virtual` | `boolean \| { rowHeight?: number }` | `false` | Renders only the rows in view. See [Virtual mode](#virtual-mode). |
 | `disabled` | `boolean` | `false` | Removes the Tree from the tab order and ignores every interaction. |
 | `modelValue` | `V \| null`, or `V[]` with `multiple` | — | The selection. See [Selection](#selection). |
 | `expanded` | `Key[]` | `[]` | The Keys of the Expanded Parent Nodes. |
@@ -435,7 +467,9 @@ are all Expanded.
 | `*` | Expands every Parent Node among the siblings of the Focused Node. |
 | Printable characters | Typeahead: moves to the next Visible Node whose Label starts with the typed text. |
 
-Disabled Nodes are not skipped. `PageUp` and `PageDown` are not Tree keys, so they scroll the page.
+Disabled Nodes are not skipped. `PageUp` and `PageDown` are not Tree keys. The browser uses
+them to scroll the nearest element that scrolls: the virtual Tree itself, or else the page. They
+do not move focus.
 
 In a multiple Tree, these keys also change the selection:
 
@@ -476,9 +510,9 @@ and the result.
 ## Accessibility
 
 - The root is `role="tree"`, each row is `role="treeitem"`, and each child list is
-  `role="group"`. The row carries `aria-level`, `aria-posinset`, `aria-setsize`,
-  `aria-expanded` on a Parent Node, `aria-disabled` on a disabled Node, and `aria-busy` while
-  the children of the Node load.
+  `role="group"`. A virtual Tree has no `group`. The row carries `aria-level`,
+  `aria-posinset`, `aria-setsize`, `aria-expanded` on a Parent Node, `aria-disabled` on a
+  disabled Node, and `aria-busy` while the children of the Node load.
 - `aria-selected` is on every Leaf Node, and on every Parent Node unless `selectParents` is
   `false`. A disabled Node has it too, as `false`. No Node of a Tree without `v-model` has it.
   `aria-multiselectable` is on the root under `multiple`.
@@ -493,6 +527,9 @@ and the result.
 - When the Focused Node stops being visible (its parent collapses, or its Item leaves
   `items`), focus moves to its nearest ancestor that is a Visible Node, and does not go to
   `<body>`.
+- **Virtual mode.** Only the rendered rows are in the document. `aria-level`, `aria-posinset`
+  and `aria-setsize` still give the true place of each row, but the browse mode of a screen
+  reader and the find in page of the browser see only the rendered rows.
 - The Expander is `aria-hidden`. The keyboard and `aria-expanded` replace it.
 - The checkbox is `aria-hidden` and takes no focus. `aria-selected` on the row carries its state,
   so a screen reader announces "selected" and not "checked".
@@ -507,14 +544,15 @@ Expander stop under `prefers-reduced-motion: reduce`.
 
 | Hook | Element |
 | --- | --- |
-| `data-slot="tree"` | The root. |
+| `data-slot="tree"` | The root. It has `[data-virtual]` in [Virtual mode](#virtual-mode). |
 | `data-slot="tree-row"` | A row. Style its state with `[aria-selected="true"]` and `[aria-disabled="true"]`: unselected rows have `aria-selected="false"`, so `[aria-selected]` alone matches them too. Under `cascade`, use `[aria-checked="true"]` and `[aria-checked="mixed"]`. |
 | `data-slot="tree-expander"` | The Expander, at the start of a row. |
 | `data-slot="tree-checkbox"` | The checkbox column, with `checkboxes`. |
 | `data-slot="tree-label"` | The label in the default row. Not present under a custom `item` slot. |
 | `data-slot="tree-group"` | A child list with its guide line. |
-| `[data-moving]` on a row | A Moved Node, during a Move. Its `li` dims, with the Nodes below it. |
+| `[data-moving]` on a row | A Moved Node, during a Move. Its `li` dims, with the Nodes below it. In a virtual Tree, each `li` at or below a Moved Node has `[data-dimmed]`. |
 | `[data-drop-position]` on a row | `before`, `after` or `on`, on the row of the Drop Target. The Tree draws the line for before and after, and an outline for on. |
+| `.tree-drop-line` | The line of a before or after Drop Target in a virtual Tree. |
 | `.tree-drag-chip` | The drag image of several Moved Nodes. |
 
 `class` and other attributes go on the root.
@@ -523,8 +561,8 @@ Expander stop under `prefers-reduced-motion: reduce`.
 
 - **Omitting `itemValue` requires `itemKey`.** Without it the whole Item becomes the Key, Nodes
   cannot be matched by identity, and a Value restored from JSON does not resolve.
-- **The Tree renders every Visible Node.** It has no virtual mode, so a Tree with thousands of
-  Expanded Nodes renders thousands of rows.
+- **The Tree renders every Visible Node** unless `virtual` is set. A Tree with thousands of
+  Expanded Nodes then renders thousands of rows. See [Virtual mode](#virtual-mode).
 - **Keep `items` the same array between renders.** A key press or a selection re-renders only
   the rows it changes. A new `items` array, such as `:items="buildTree()"` in the template,
   builds every Node again and re-renders every row.

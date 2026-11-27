@@ -1845,5 +1845,204 @@ describe('Tree — Move', () => {
       expect(seen.rock).toBe('true null')
       expect(seen.movies).toBe('false on')
     })
+
+    it('reads the row under the pointer from the layout in a virtual Tree, and draws one line', async () => {
+      const { onMove } = mountMovable({ props: { virtual: true } })
+      await nextTick()
+      const tree = document.querySelector<HTMLElement>('[role="tree"]')!
+      tree.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 300, height: 400 })
+      drag('dragstart', row('Action'))
+      await nextTick()
+      // Visible Nodes: Movies, Action, Comedy, Music, Rock, passwords.txt. Rock is index 4, and
+      // the pointer is left of its row, below the last child of Music.
+      drag('dragover', tree, { x: 4, y: 4 * 28 + 25 })
+      await nextTick()
+      expect(dropPositions()).toEqual(['after Music'])
+      // Below Rock, the last descendant of Music that is a Visible Node, at the level of Music.
+      const line = document.querySelector<HTMLElement>('.tree-drop-line')!
+      expect(line.style.getPropertyValue('--tree-index')).toBe('5')
+      expect(line.style.getPropertyValue('--tree-level')).toBe('1')
+      drag('drop', tree)
+      expect(onMove.mock.calls[0]![0]).toMatchObject({ parent: null, index: 2 })
+    })
+  })
+
+  describe('virtual', () => {
+    it('dims each row at or below a Moved Node, and draws the line of the Drop Target', async () => {
+      mountMovable({ props: { virtual: true } })
+      await nextTick()
+      await focusRow('Music')
+      await cut()
+      expect(rows().filter(el => el.closest('[data-dimmed]')).map(el => el.textContent?.trim())).toEqual(['Music', 'Rock'])
+      await pressWith('Escape')
+      expect(document.querySelector('[data-dimmed]')).toBeNull()
+      await focusRow('passwords.txt')
+      await cut()
+      await pressWith('ArrowUp')
+      expect(dropPositions()).toEqual(['after Rock'])
+      const line = document.querySelector<HTMLElement>('.tree-drop-line')!
+      expect(line.style.getPropertyValue('--tree-index')).toBe('5')
+      expect(line.style.getPropertyValue('--tree-level')).toBe('2')
+    })
+
+    it('draws no line for an "on" Drop Target', async () => {
+      mountMovable({ props: { virtual: true } })
+      await nextTick()
+      await focusRow('passwords.txt')
+      await cut()
+      while (!dropPositions()[0]?.startsWith('on')) await pressWith('ArrowUp')
+      expect(document.querySelector('.tree-drop-line')).toBeNull()
+    })
+  })
+})
+
+describe('Tree — virtual', () => {
+  const ROW = 28
+  const VIEW = 280
+
+  beforeEach(() => {
+    // the test DOM has no layout: ten rows are in view
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(VIEW)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  /** 50 root Nodes, `Node 0` to `Node 49`. */
+  function mountLong(props: Record<string, any> = {}) {
+    const items = Array.from({ length: 50 }, (_, index) => ({ id: `n${index}`, label: `Node ${index}` }))
+    const wrapper = mount(defineComponent({
+      render: () => h(Tree as any, { 'aria-label': 'Long', items, 'itemKey': 'id', 'virtual': true, ...props }),
+    }), { attachTo: document.body })
+    mounted.push(wrapper)
+    return document.querySelector<HTMLElement>('[role="tree"]')!
+  }
+
+  async function scrollTo(tree: HTMLElement, top: number) {
+    tree.scrollTop = top
+    tree.dispatchEvent(new Event('scroll'))
+    await nextTick()
+  }
+
+  it('renders the rows in view and four on each side, at their positions', async () => {
+    const tree = mountLong()
+    await nextTick()
+    // 10 rows in view and 4 below; none above the first.
+    expect(labels()).toEqual(Array.from({ length: 14 }, (_, index) => `Node ${index}`))
+    expect(tree.style.getPropertyValue('--tree-height')).toBe(`${50 * ROW}px`)
+    expect(tree.style.getPropertyValue('--tree-row-height')).toBe(`${ROW}px`)
+    expect(row('Node 3').closest('li')!.style.getPropertyValue('--tree-index')).toBe('3')
+    expect(row('Node 3').getAttribute('aria-posinset')).toBe('4')
+    expect(row('Node 3').getAttribute('aria-setsize')).toBe('50')
+  })
+
+  it('renders other rows after a scroll', async () => {
+    const tree = mountLong()
+    await nextTick()
+    await scrollTo(tree, 25 * ROW)
+    // Index 25 is at the top of the view: rows 21 to 38, and Node 0, the row that Tab enters.
+    expect(labels()).toEqual(['Node 0', ...Array.from({ length: 18 }, (_, index) => `Node ${21 + index}`)])
+  })
+
+  it('keeps the row of the Focused Node when it scrolls out of view', async () => {
+    const tree = mountLong()
+    await nextTick()
+    await focusRow('Node 0')
+    await scrollTo(tree, 25 * ROW)
+    expect(labels()[0]).toBe('Node 0')
+    expect(labels()[1]).toBe('Node 21')
+    expect(focusedLabel()).toBe('Node 0')
+  })
+
+  it('scrolls to a row that is not rendered, then focuses it', async () => {
+    const tree = mountLong()
+    await nextTick()
+    await focusRow('Node 0')
+    await press('End')
+    expect(focusedLabel()).toBe('Node 49')
+    expect(tree.scrollTop).toBe(50 * ROW - VIEW)
+    await press('Home')
+    expect(focusedLabel()).toBe('Node 0')
+    expect(tree.scrollTop).toBe(0)
+  })
+
+  it('keeps the row that started a drag', async () => {
+    const tree = mountLong({ draggable: true })
+    await nextTick()
+    const event = new Event('dragstart', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'dataTransfer', { value: { setData: vi.fn(), setDragImage: vi.fn() } })
+    // Not Node 0, which is kept as the row that Tab enters.
+    row('Node 1').dispatchEvent(event)
+    await scrollTo(tree, 25 * ROW)
+    expect(labels().slice(0, 2)).toEqual(['Node 0', 'Node 1'])
+    row('Node 1').dispatchEvent(new Event('dragend', { bubbles: true }))
+    await nextTick()
+    expect(labels().slice(0, 2)).toEqual(['Node 0', 'Node 21'])
+  })
+
+  it('renders flat rows with no nested group', async () => {
+    mountLong({ items: makeItems(), expanded: ['movies'] })
+    await nextTick()
+    expect(document.querySelector('[role="group"]')).toBeNull()
+    expect(labels()).toEqual(['Movies', 'Action', 'Comedy', 'Music', 'passwords.txt'])
+    expect(row('Action').closest('li')!.style.getPropertyValue('--tree-level')).toBe('2')
+  })
+
+  it('keeps the row that Tab enters when it is out of view', async () => {
+    const tree = mountLong()
+    await nextTick()
+    await scrollTo(tree, 25 * ROW)
+    const stops = () => [...tree.querySelectorAll<HTMLElement>('[role="treeitem"][tabindex="0"]')]
+    expect(stops().map(el => el.textContent?.trim())).toEqual(['Node 0'])
+  })
+
+  it('keeps the row of the Selected Node for Tab after focus leaves', async () => {
+    const tree = mountLong({ itemValue: 'id', modelValue: 'n40' })
+    await nextTick()
+    await focusRow('Node 0')
+    ;(document.activeElement as HTMLElement).blur()
+    await nextTick()
+    const stops = [...tree.querySelectorAll<HTMLElement>('[role="treeitem"][tabindex="0"]')]
+    expect(stops.map(el => el.textContent?.trim())).toEqual(['Node 40'])
+  })
+
+  it('keeps the row that has focus until the row of the new Focused Node takes focus', async () => {
+    mountLong()
+    await nextTick()
+    await focusRow('Node 0')
+    const holder = row('Node 0')
+    const original = HTMLElement.prototype.focus
+    const holderConnected: boolean[] = []
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options) {
+      holderConnected.push(holder.isConnected)
+      original.call(this, options)
+    })
+    await press('End')
+    expect(focusedLabel()).toBe('Node 49')
+    // Without the Kept Row of the focus holder, focus would go to `<body>` before `Node 49` mounts.
+    expect(holderConnected).toEqual([true])
+    await nextTick()
+    expect(holder.isConnected).toBe(false)
+  })
+
+  it('scrolls to a Drop Target of a keyboard Move whose row is not rendered', async () => {
+    const tree = mountLong({ draggable: true })
+    await nextTick()
+    await focusRow('Node 0')
+    await scrollTo(tree, 25 * ROW)
+    expect(labels()).not.toContain('Node 1')
+    ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'x',
+      bubbles: true,
+      cancelable: true,
+      ...(isApplePlatform() ? { metaKey: true } : { ctrlKey: true }),
+    }))
+    await nextTick()
+    await press('ArrowDown')
+    // The Drop Target is after `Node 1`, at index 1.
+    expect(document.querySelector('[data-drop-position="after"]')!.textContent!.trim()).toBe('Node 1')
+    expect(tree.scrollTop).toBe(1 * ROW)
+    expect(focusedLabel()).toBe('Node 0')
   })
 })

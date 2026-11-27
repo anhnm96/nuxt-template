@@ -35,8 +35,8 @@ Here the `li` is `role="none"`, the row is the treeitem, and the `group` is a si
 row.
 
 The cost is that the browser cannot compute the level and the position from the nesting, so
-each row sets `aria-level`, `aria-posinset` and `aria-setsize`. The same attributes are what a
-virtual mode would need, because a flat list of rows has no nesting at all.
+each row sets `aria-level`, `aria-posinset` and `aria-setsize`. Virtual mode needs the same
+attributes, because its flat rows have no nesting at all.
 
 ## It does not share the Select listbox
 
@@ -310,14 +310,97 @@ next one. A later build that brings the Key back does not bring the Drop Target 
 parent of the Tree and `suspendScrollAnchoring`, because a hover expansion changes the height
 of the list during the drag.
 
+## Virtual mode
+
+`virtual` makes the Tree a Virtual List: only the Rendered Rows are in the document. The target is
+a Tree of about 100,000 Nodes whose Items are all in memory. `useVirtualTreeRows.ts` chooses the
+Rendered Rows. Terms in Title Case are defined in CONTEXT.md.
+
+### It is opt-in, and its rows are flat
+
+A nested `ul role="group"` cannot render a slice of the Visible Nodes: the rows of one slice
+belong to many groups, each inside the `li` of its parent. So a virtual Tree renders the Visible
+Nodes as one flat list, and `TreeRow` does not render children. The indentation and the guide
+lines come from `--tree-level` on the `li`, with the same offsets as a nested `tree-group`.
+
+The cost is the expand animation, which needs the children inside one element. A Tree without
+`virtual` keeps the nested markup and the animation, so a small Tree loses nothing.
+
+### One fixed height
+
+Every row has the height `rowHeight`, and the row of the Visible Node at index `i` is at
+`i × rowHeight`. The scrollbar has its final length from the first render, a jump to a far Node
+(`End`, Typeahead) is exact, and the row under the pointer is a division. Measured heights would
+change the scrollbar while rows are measured, and the test DOM cannot cover them. See also
+"Fixed heights" in `base/listbox/DESIGN.md`.
+
+The rows are absolutely positioned, and the `::before` of the root has the height of all rows.
+Listbox uses spacers before and after its rows. A spacer cannot put a Kept Row far from the
+others at its own position; an absolute row needs only its index.
+
+### The Focused Node keeps its row
+
+The Tree roves real DOM focus. A row that scrolls out of view and leaves the document would take
+focus to `<body>`. So the row of the Focused Node is a Kept Row: it stays in the document at its
+own position, wherever the view is.
+
+The row with `tabindex="0"` is a Kept Row too. While focus is outside the Tree, the tab stop is
+the first Selected Node or the first Visible Node, and its row can be far from the view. Without
+that row, no row would have `tabindex="0"`, and Tab would go past the Tree.
+
+`aria-activedescendant` is the other answer, and `Select` uses it (ADR-0001). It would give a
+virtual Tree a second focus model: the focus on the root, a style for the active row, and a
+branch at each place that focuses a row today. A Kept Row is one more index in the set of
+Rendered Rows, and every focus rule stays as it is.
+
+A key that focuses a Node whose row is not rendered first scrolls the smallest distance from the
+layout. The row takes focus when it mounts (`pendingFocusKey`), so no timing is assumed. Until
+then DOM focus stays on the row of the previous Focused Node, so the Tree keeps that row too
+(`focusHolderKey`). Otherwise a long jump, such as `End`, would remove the row that has focus,
+and `focusout` would end a keyboard Move.
+
+### Moves
+
+The row that started a pointer Move is a Kept Row until `dragend`, also after a drop, because a
+browser can stop the drag events of a source that leaves the document.
+
+`useTreeMove` reads the rows through a `TreeRowLayout` (`rowLayout.ts`). A nested Tree reads
+the boxes from the document, and finds the row under the pointer with a binary search. A virtual
+Tree computes the boxes from the layout, because the row under the pointer, and the rows of its
+ancestors that `pointerTarget` reads, can be rows that are not rendered. Its row under the
+pointer is a division.
+
+The line of a Drop Target is on the `li` in a nested Tree, so that "after" an Expanded Parent
+Node is below its children. Flat rows have no such `li`. A virtual Tree draws one
+`.tree-drop-line` below the last descendant of the Node that is a Visible Node, at its level. The rows and the
+line get only `--tree-index` and `--tree-level`; `tree.css` computes their places from
+`--tree-row-height` and `--tree-indent`. Each row at or below a Moved Node dims on its own
+(`data-dimmed`), because no `li` holds the rows of a subtree.
+
+### Shared with Listbox
+
+`composables/useVirtualListScroll.ts` reads the scroll position and the view height, and
+scrolls the smallest distance to a row. It also has the overscan, `VIRTUAL_LIST_OVERSCAN`.
+`Listbox` adds its Groups on top, and the Tree adds Kept Rows.
+
+### The model is not incremental
+
+`useTree` builds a Node for every Item when `items` changes, and walks the Visible Nodes when a
+Node expands. In the playground, with 101,000 Nodes in headless Chromium, the build and the
+first render take about 400 ms, expanding every Parent Node takes about 25 ms, and a jump to any
+scroll position renders in the next frame with about 22 rows in the document. The DOM was the
+cost, so the model stays simple.
+
 ## Known limitations
 
 - **Screen readers are not tested.** The roles and attributes follow APG. How NVDA, JAWS and
   VoiceOver announce a treeitem whose group is a sibling is not verified.
-- **No virtual mode.** Every Visible Node is in the document. `useVirtualRows` in
-  `base/listbox` can render a flat list of fixed-height rows, and the row attributes are
-  already explicit. The template would have to render the Visible Nodes flat, with the
-  indentation and the guide lines drawn from `level`.
+- **Virtual mode shows only the Rendered Rows to the browser.** The find in page of the browser
+  and the browse mode of a screen reader do not see the other rows.
+- **Virtual mode has no expand animation, and every row has one height.** See "Virtual mode".
+- **Virtual mode ignores the padding of the Tree.** The rows are placed from its padding edge.
+- **A virtual Tree has a maximum length.** Browsers limit the height of an element; Firefox
+  limits it to about 17.9 million pixels, which is about 640,000 rows of 28px.
 - **Focus is lost when `items` becomes empty.** The Tree has no row left to focus, and its
   root is not focusable, so focus goes to `<body>`.
 - **Space does not reach Typeahead.** `useListNavigation` keeps Space for activation, so a
@@ -329,8 +412,9 @@ of the list during the drag.
 - **No drag-image slot and no handle.** One Moved Node uses the image of its row from the browser,
   and more use a built-in chip. Every row that can move is a drag source.
 - **The real drag is covered by Playwright only.** `tests/playwright/e2e/tree-move.spec.ts`
-  covers the hover expansion and a drop. jsdom has no layout and no native drag, so `Tree.spec.ts`
-  gives each row a box and sends synthetic drag events.
+  covers the hover expansion and a drop, and `tree-virtual.spec.ts` covers a drop and the Kept
+  Row of the drag source in a virtual Tree. jsdom has no layout and no native drag, so
+  `Tree.spec.ts` gives each row a box and sends synthetic drag events.
 
 ## Out of scope
 

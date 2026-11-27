@@ -1,8 +1,9 @@
 import type { Ref } from 'vue'
+import type { TreeRowLayout } from './rowLayout'
 import type { TreeDropPosition, TreeDropTarget, TreeMoveEvent } from './treeMove'
 import type { TreeNode, useTree } from './useTree'
 import { upperFirst } from 'lodash-es'
-import { closestElement, dragLeaveTarget, scrollParentOf, suspendScrollAnchoring } from '~/components/base/dnd/context'
+import { closestElement, dragLeaveTarget, suspendScrollAnchoring } from '~/components/base/dnd/context'
 import { readModifiers } from '~/utils/modifiers'
 import { dropTargetSequence, isAtOrBelow, isPossibleTarget, levelAt, ON_EDGE, placementOf, pointerTarget, topmostNodes } from './treeMove'
 import { isParent } from './useTree'
@@ -43,7 +44,8 @@ export interface UseTreeMoveOptions<I> {
   canDrop: () => ((nodes: TreeNode<I>[], target: TreeDropTarget<I>) => boolean) | undefined
   messages: () => TreeMoveMessages<I>
   root: Readonly<Ref<HTMLElement | null>>
-  rowOf: (key: Key) => HTMLElement | undefined
+  /** Read at each use, because the `virtual` prop can change. */
+  layout: () => TreeRowLayout<I>
   keyOfRow: (el: Element) => Key | undefined
   focusNode: (node: TreeNode<I>) => void
   onMove: (event: TreeMoveEvent<I>) => void
@@ -77,6 +79,8 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
   const announcement = ref('')
 
   const movedKeys = computed(() => new Set(activeMove.value?.keys))
+  /** The Node whose row started a pointer Move. A virtual Tree keeps its row: see CONTEXT.md — Kept Row. */
+  const dragSourceKey = shallowRef<Key | null>(null)
 
   function movedNodes() {
     return (activeMove.value?.keys ?? []).map(key => tree.nodeByKey.value.get(key)).filter(isNotNullish)
@@ -226,25 +230,6 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
     return key === undefined ? undefined : tree.nodeByKey.value.get(key)
   }
 
-  /**
-   * The Visible Node whose row holds `y`. The rows are in the order of the Visible Nodes from
-   * top to bottom, so a binary search reads few boxes.
-   */
-  function rowAtY(y: number) {
-    const visible = tree.visibleNodes.value
-    let low = 0
-    let high = visible.length - 1
-    while (low <= high) {
-      const middle = (low + high) >> 1
-      const rect = options.rowOf(visible[middle]!.key)?.getBoundingClientRect()
-      if (!rect) return undefined
-      if (y < rect.top) high = middle - 1
-      else if (y >= rect.bottom) low = middle + 1
-      else return visible[middle]
-    }
-    return undefined
-  }
-
   function onDragstart(event: DragEvent) {
     const node = nodeOfEventTarget(event.target)
     if (!node) return
@@ -260,9 +245,10 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
       event.dataTransfer.setData('text/plain', nodes.map(moved => moved.label).join('\n'))
       if (nodes.length > 1) setChipImage(event.dataTransfer, nodes)
     }
+    dragSourceKey.value = node.key
     isRtl = getComputedStyle(root).direction === 'rtl'
     releaseAnchoring = suspendScrollAnchoring(root)
-    scroller.value = scrollParentOf(root) ?? (document.scrollingElement as HTMLElement | null)
+    scroller.value = options.layout().scroller()
   }
 
   /**
@@ -280,15 +266,16 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
 
   function onDragover(event: DragEvent) {
     if (activeMove.value?.mode !== 'pointer') return
+    const layout = options.layout()
     const rootRect = options.root.value!.getBoundingClientRect()
     /** The distance of `x` from the inline start of the Tree. */
     const fromStart = (x: number) => isRtl ? rootRect.right - x : x - rootRect.left
     // Between rows, in the padding of a group, the event target is no row.
-    const node = nodeOfEventTarget(event.target) ?? rowAtY(event.clientY)
+    const node = nodeOfEventTarget(event.target) ?? layout.nodeAtY(event.clientY)
     let next: TreeDropTarget<I> | null = null
 
     if (node) {
-      const rect = options.rowOf(node.key)!.getBoundingClientRect()
+      const rect = layout.rowRect(node)!
       const fraction = (event.clientY - rect.top) / rect.height
       next = pointerTarget({
         node,
@@ -296,7 +283,7 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
         isExpanded: tree.isExpanded,
         inline: fromStart(event.clientX),
         rowStart: (other) => {
-          const otherRect = options.rowOf(other.key)?.getBoundingClientRect()
+          const otherRect = layout.rowRect(other)
           return otherRect ? fromStart(isRtl ? otherRect.right : otherRect.left) : 0
         },
       })
@@ -361,6 +348,8 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
 
   /** After a drop outside the Tree, or a cancel with Escape. */
   function onDragend() {
+    // Kept until here and not cleared by a drop, because the browser sends `dragend` to the source.
+    dragSourceKey.value = null
     if (activeMove.value?.mode === 'pointer') end()
   }
 
@@ -369,7 +358,7 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
   function chooseTarget(next: TreeDropTarget<I>) {
     setTarget(next)
     announcement.value = options.messages().target(next, levelAt(next))
-    options.rowOf(next.node.key)?.scrollIntoView?.({ block: 'nearest' })
+    options.layout().scrollToNode(next.node)
   }
 
   /**
@@ -490,14 +479,22 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
     return movedKeys.value.has(node.key)
   }
 
+  /** The Node is a Moved Node or below one. */
+  function isInsideMove(node: TreeNode<I>) {
+    return movedKeys.value.size > 0 && isAtOrBelow(node, movedKeys.value)
+  }
+
   function dropPositionOf(node: TreeNode<I>): TreeDropPosition | null {
     return dropTargetKey.value === node.key ? target.value!.position : null
   }
 
   return {
     announcement,
+    dropTarget: readonly(target),
+    dragSourceKey: readonly(dragSourceKey),
     canDrag,
     isMoving,
+    isInsideMove,
     dropPositionOf,
     onDragstart,
     onDragover,

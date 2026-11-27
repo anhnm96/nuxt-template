@@ -20,8 +20,6 @@ export type VirtualProp = boolean | Partial<RowHeights>
 /** The heights that `assets/css/components/select.css` gives a one-line Option and a Group label. */
 export const DEFAULT_HEIGHTS: RowHeights = { optionHeight: 32, groupHeight: 28 }
 
-/** Rows that are rendered outside the view on each side, so a scroll does not show a gap. */
-const OVERSCAN = 4
 /** `max-h-64` of `.select-list`. Used until the element has a height, and where no layout exists. */
 const FALLBACK_VIEW_HEIGHT = 256
 
@@ -138,22 +136,12 @@ export function useVirtualRows<T>(options: {
   /** The element that scrolls. */
   scroller: Readonly<ShallowRef<HTMLElement | null>>
 }) {
-  const { scroller } = options
   const layout = computed(() => layoutRows(toValue(options.groups), toValue(options.heights)))
-
-  const scrollTop = ref(0)
-  const viewHeight = ref(FALLBACK_VIEW_HEIGHT)
-  function readScroller() {
-    const el = scroller.value
-    if (!el) return
-    scrollTop.value = el.scrollTop
-    viewHeight.value = el.clientHeight || FALLBACK_VIEW_HEIGHT
-  }
-  useEventListener(scroller, 'scroll', readScroller, { passive: true })
-  useResizeObserver(scroller, readScroller)
-  // A list of another length, or another element, has another offset, and the browser
-  // does not always send a `scroll` event for it.
-  watch([() => layout.value.total, scroller], readScroller, { flush: 'post' })
+  const { top, viewHeight, scrollToRow } = useVirtualListScroll({
+    scroller: options.scroller,
+    total: () => layout.value.total,
+    fallbackHeight: FALLBACK_VIEW_HEIGHT,
+  })
 
   const rendered = computed<RenderedRows<T>>(() => {
     const groups = toValue(options.groups)
@@ -172,22 +160,17 @@ export function useVirtualRows<T>(options: {
         after: 0,
       }
     }
-    // A shorter list makes the browser decrease `scrollTop`, and the `scroll` event for
-    // that comes after this render.
-    const top = Math.min(scrollTop.value, Math.max(0, layout.value.total - viewHeight.value))
-    const overscan = OVERSCAN * heights.optionHeight
-    return rowsBetween(groups, layout.value, heights, top - overscan, top + viewHeight.value + overscan)
+    const overscan = VIRTUAL_LIST_OVERSCAN * heights.optionHeight
+    return rowsBetween(groups, layout.value, heights, top.value - overscan, top.value + viewHeight.value + overscan)
   })
 
   /**
-   * Scrolls the smallest distance that shows the Option, as `scrollIntoView({ block: 'nearest' })`
-   * does. The Option can be a Row that is not rendered, so the position is from the layout.
+   * Scrolls the smallest distance that shows the Option.
    * @param index index within Visible Options
    */
   function scrollToIndex(index: number) {
-    const el = scroller.value
     const heights = toValue(options.heights)
-    if (!el || !heights) return
+    if (!heights) return
     const groups = toValue(options.groups)
     const { offsets, tops } = layout.value
     const groupIndex = lastAtMost(offsets, index)
@@ -195,18 +178,7 @@ export function useVirtualRows<T>(options: {
     // the sticky label of the Group is above its Options
     const labelHeight = groups[groupIndex].label ? heights.groupHeight : 0
     const top = tops[groupIndex]! + labelHeight + (index - offsets[groupIndex]!) * heights.optionHeight
-    // the Rows start after the padding of the element
-    const style = getComputedStyle(el)
-    const paddingTop = pixels(style.paddingTop)
-    // a sticky label is at the padding and not at the edge, so it covers the two
-    const covered = labelHeight ? labelHeight + paddingTop : 0
-    // the element can have no height yet when the popup opens
-    const height = el.clientHeight || FALLBACK_VIEW_HEIGHT
-    if (top + paddingTop - covered < el.scrollTop) el.scrollTop = top - labelHeight
-    else if (top + paddingTop + heights.optionHeight > el.scrollTop + height)
-      el.scrollTop = top + paddingTop + heights.optionHeight + pixels(style.paddingBottom) - height
-    // the `scroll` event is later than the render that follows this call
-    readScroller()
+    scrollToRow(top, heights.optionHeight, labelHeight)
   }
 
   return { rendered, scrollToIndex }

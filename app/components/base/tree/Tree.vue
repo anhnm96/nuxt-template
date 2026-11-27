@@ -4,23 +4,27 @@ import type { TreeDropTarget, TreeMoveEvent } from './treeMove'
 import type { TreeAccessors, TreeNode } from './useTree'
 import type { TreeMoveMessages } from './useTreeMove'
 import type { TreeSelectionBehavior } from './useTreeSelection'
+import type { TreeVirtualProp } from './useVirtualTreeRows'
 import type { OptionAccessor, OptionValueOf } from '~/composables/useOptionList'
 import type { GestureModifiers } from '~/utils/modifiers'
 import { camelize } from 'vue'
 import { readAccessor } from '~/composables/useOptionList'
 import { readModifiers } from '~/utils/modifiers'
 import { provideTreeContext } from './context'
+import { documentRowLayout } from './rowLayout'
 import TreeRow from './TreeRow.vue'
 import { isParent, useTree } from './useTree'
 import { useTreeLoading } from './useTreeLoading'
 import { defaultTreeMoveMessages, useTreeMove } from './useTreeMove'
 import { useTreeSelection } from './useTreeSelection'
+import { toRowHeight, useVirtualTreeRows } from './useVirtualTreeRows'
 
 export type { TreeSlotProps } from './context'
 export type { TreeDropPosition, TreeDropTarget, TreeMoveEvent } from './treeMove'
 export { moveTreeItems, parentOf } from './treeMove'
 export type { TreeMoveMessages } from './useTreeMove'
 export type { TreeSelectionBehavior } from './useTreeSelection'
+export type { TreeVirtualProp } from './useVirtualTreeRows'
 
 /** The payload of `row-click` and `expander-click`. Call `event.preventDefault()` to cancel the default. */
 export interface TreeClickPayload<I> {
@@ -133,6 +137,15 @@ export interface TreeProps<
   canDrop?: (nodes: TreeNode<I>[], target: TreeDropTarget<I>) => boolean
   /** The live-region text of a keyboard Move, and the drag image of several Nodes. */
   moveMessages?: Partial<TreeMoveMessages<I>>
+  /**
+   * Renders only the rows in view, for a Tree with many Visible Nodes. See CONTEXT.md — Virtual
+   * List, and README, "Virtual mode".
+   *
+   * - Every row has the same height: `rowHeight` in pixels, 28 by default.
+   * - The Tree scrolls. Give it a height, for example with a class.
+   * - The rows have no expand animation, and long Labels truncate.
+   */
+  virtual?: TreeVirtualProp
   /** Removes the Tree from the tab order and ignores every interaction. */
   disabled?: boolean
 }
@@ -238,13 +251,23 @@ if (import.meta.dev) {
 // -------------------------------------------------------------------------- focus
 
 const rootRef = useTemplateRef<HTMLElement>('root')
+/** `undefined` in a Tree that is not virtual. */
+const rowHeight = computed(() => toRowHeight(props.virtual))
+const isVirtual = computed(() => rowHeight.value !== undefined)
 const rows = new Map<Key, HTMLElement>()
 /** A drag event gives an element, and a Move needs its Node. */
 const keyByRow = new WeakMap<Element, Key>()
 
+/** The Key of a Node that `focusNode` focuses when its row mounts. Only a virtual Tree sets it. */
+let pendingFocusKey: Key | null = null
+
 function registerRow(key: Key, el: HTMLElement) {
   rows.set(key, el)
   keyByRow.set(el, key)
+  if (key === pendingFocusKey) {
+    pendingFocusKey = null
+    el.focus()
+  }
 }
 
 /**
@@ -261,6 +284,11 @@ function unregisterRow(key: Key, el: HTMLElement) {
  * leaves the Visible Nodes or its Item leaves `items`. Read `focused` instead: this can be hidden.
  */
 const focusedNode = shallowRef<TreeNode<I> | null>(null)
+/**
+ * The Key of the row that has DOM focus. It differs from the Focused Node only while focus moves
+ * to a row that is not rendered yet; a virtual Tree keeps both rows until the move ends.
+ */
+const focusHolderKey = shallowRef<Key | null>(null)
 
 /**
  * `focusedNode` resolved to a Visible Node of the current build: itself, or its nearest ancestor
@@ -279,7 +307,13 @@ const tabStopKey = computed<Key | undefined>(() => {
 
 function focusNode(node: TreeNode<I>) {
   focusedNode.value = node
-  rows.get(node.key)?.focus()
+  // Not the layout of a Move: in a nested Tree `focus()` scrolls the row, and this does nothing.
+  virtualRows.layout.scrollToNode(node)
+  // A virtual Tree renders the row of the Focused Node later, and the row takes focus when it
+  // mounts. See DESIGN.md, "Virtual mode".
+  const row = rows.get(node.key)
+  pendingFocusKey = !row && isVirtual.value ? node.key : null
+  row?.focus()
 }
 
 function onFocusout(event: FocusEvent) {
@@ -287,6 +321,8 @@ function onFocusout(event: FocusEvent) {
   move.onFocusLeave()
   // Focus that returns to the Tree enters at the Selected Node again, as APG specifies.
   focusedNode.value = null
+  focusHolderKey.value = null
+  pendingFocusKey = null
 }
 
 /**
@@ -464,10 +500,46 @@ const move = useTreeMove<I>({
   canDrop: () => props.canDrop,
   messages: () => ({ ...defaultTreeMoveMessages, ...props.moveMessages }),
   root: rootRef,
-  rowOf: key => rows.get(key),
+  layout: () => isVirtual.value ? virtualRows.layout : documentRows,
   keyOfRow: el => keyByRow.get(el),
   focusNode,
   onMove: event => emit('move', event),
+})
+
+// ------------------------------------------------------------------------ virtual
+
+const documentRows = documentRowLayout<I>({ tree, root: rootRef, rows })
+
+/** See CONTEXT.md — Kept Row. */
+const virtualRows = useVirtualTreeRows<I>({
+  tree,
+  rowHeight: () => rowHeight.value,
+  root: rootRef,
+  keptKeys: (): (Key | null | undefined)[] => [tabStopKey.value, focused.value?.key, focusHolderKey.value, move.dragSourceKey.value],
+})
+
+const rootStyle = computed(() => isVirtual.value
+  ? { '--tree-height': `${virtualRows.total.value}px`, '--tree-row-height': `${rowHeight.value}px` }
+  : undefined)
+
+/**
+ * The line of a "before" or "after" Drop Target in a virtual Tree. The rows are flat, so the line
+ * of "after" an Expanded Parent Node is below the last of its descendants that is a Visible
+ * Node, at its level.
+ */
+const dropLineStyle = computed(() => {
+  const target = move.dropTarget.value
+  if (!target || !isVirtual.value || target.position === 'on') return undefined
+  const node = tree.nodeByKey.value.get(target.key)
+  const index = tree.visibleIndex.value.get(target.key)
+  if (!node || index === undefined) return undefined
+  let row = index
+  if (target.position === 'after') {
+    const visible = tree.visibleNodes.value
+    row += 1
+    while (row < visible.length && visible[row]!.level > node.level) row += 1
+  }
+  return { '--tree-index': row, '--tree-level': node.level }
 })
 
 // ------------------------------------------------------------------------- context
@@ -484,6 +556,7 @@ provideTreeContext({
   isNodeDisabled,
   canDrag: move.canDrag,
   isMoving: move.isMoving,
+  isInsideMove: move.isInsideMove,
   dropPositionOf: move.dropPositionOf,
   showCheckboxes,
   isCascade,
@@ -497,6 +570,7 @@ provideTreeContext({
   },
   onRowFocus: (node) => {
     focusedNode.value = node
+    focusHolderKey.value = node.key
   },
   registerRow,
   unregisterRow,
@@ -519,6 +593,8 @@ if (import.meta.dev) {
     class="tree"
     :aria-multiselectable="(hasModel && isMultiple) || undefined"
     :aria-disabled="disabled || undefined"
+    :data-virtual="isVirtual ? '' : undefined"
+    :style="rootStyle"
     data-slot="tree"
     v-bind="$attrs"
     @keydown="onKeydown"
@@ -531,7 +607,23 @@ if (import.meta.dev) {
     @drop="move.onDrop"
     @dragend="move.onDragend"
   >
-    <TreeRow v-for="node in tree.roots.value" :key="node.key" :node="node" />
+    <template v-if="isVirtual">
+      <TreeRow
+        v-for="{ node, index } in virtualRows.rendered.value"
+        :key="node.key"
+        :node="node"
+        :index="index"
+      />
+      <!-- drop line -->
+      <li
+        v-if="dropLineStyle"
+        role="none"
+        aria-hidden="true"
+        class="tree-drop-line"
+        :style="dropLineStyle"
+      />
+    </template>
+    <TreeRow v-for="node in tree.roots.value" v-else :key="node.key" :node="node" />
   </ul>
   <!-- live region -->
   <div v-if="draggable" role="status" aria-live="polite" class="sr-only">

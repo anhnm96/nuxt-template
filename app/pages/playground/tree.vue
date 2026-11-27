@@ -204,30 +204,95 @@ async function loadArchive(node: TreeNode<ProjectEntry>) {
   node.item.children = [{ id: 'archive/old.txt', label: 'old.txt' }]
 }
 
-// --- Navigation only -------------------------------------------------------------
-// No `v-model`: the Tree has no Selected Node and no `aria-selected`.
+// --- Virtual mode ----------------------------------------------------------------
+// 100 roots × 10 folders × 100 files: about 101,000 Nodes. A `shallowRef`, so that Vue does not
+// make 101,000 proxies; a Move replaces the root array, so that the Tree builds its Nodes again.
+
+interface BigEntry {
+  id: string
+  label: string
+  children?: BigEntry[]
+}
+
+function buildBigTree(): BigEntry[] {
+  return Array.from({ length: 100 }, (_, r) => ({
+    id: `r${r}`,
+    label: `Folder ${r}`,
+    children: Array.from({ length: 10 }, (_, f) => ({
+      id: `r${r}/f${f}`,
+      label: `Folder ${r}.${f}`,
+      children: Array.from({ length: 100 }, (_, n) => ({ id: `r${r}/f${f}/n${n}`, label: `File ${r}.${f}.${n}.txt` })),
+    })),
+  }))
+}
+
+const bigItems = shallowRef<BigEntry[]>([])
+const bigExpanded = ref<Key[]>([])
+const bigSelected = ref<string[]>([])
+const bigTimings = ref<string[]>([])
+
+/** The time from `run` to the next frame after the render, in milliseconds. */
+async function measure(label: string, run: () => void) {
+  const start = performance.now()
+  run()
+  await nextTick()
+  await new Promise(resolve => requestAnimationFrame(resolve))
+  bigTimings.value = [...bigTimings.value, `${label}: ${Math.round(performance.now() - start)} ms`]
+}
+
+function bigParentKeys() {
+  return bigItems.value.flatMap(root => [root.id, ...root.children!.map(folder => folder.id)])
+}
+
+function onBigMove(event: TreeMoveEvent<BigEntry>) {
+  moveTreeItems(bigItems.value, event)
+  bigItems.value = [...bigItems.value]
+}
+
+onMounted(() => measure('build 101,000 Nodes', () => {
+  bigItems.value = buildBigTree()
+}))
+
+// --- Navigation only, with derived totals -----------------------------------------
+// No `v-model`: the Tree has no Selected Node and no `aria-selected`. Only a team without
+// sub-teams has a `headcount`; a department shows the sum of its teams, so a Move updates
+// the totals of both the old and the new parent.
 
 interface Department {
   code: string
   name: string
-  headcount: number
+  headcount?: number
   teams?: Department[]
 }
 
-const org: Department[] = [
+const org = ref<Department[]>([
   {
     code: 'eng',
     name: 'Engineering',
-    headcount: 42,
     teams: [
       { code: 'eng-web', name: 'Web', headcount: 12 },
-      { code: 'eng-platform', name: 'Platform', headcount: 18, teams: [{ code: 'eng-sre', name: 'SRE', headcount: 6 }] },
+      { code: 'eng-platform', name: 'Platform', teams: [{ code: 'eng-sre', name: 'SRE', headcount: 6 }, { code: 'eng-infra', name: 'Infra', headcount: 12 }] },
       { code: 'eng-mobile', name: 'Mobile', headcount: 12 },
     ],
   },
-  { code: 'design', name: 'Design', headcount: 8, teams: [{ code: 'design-brand', name: 'Brand', headcount: 3 }] },
+  { code: 'design', name: 'Design', teams: [{ code: 'design-brand', name: 'Brand', headcount: 3 }, { code: 'design-product', name: 'Product', headcount: 5 }] },
+  { code: 'support', name: 'Support', teams: [] },
   { code: 'sales', name: 'Sales', headcount: 15 },
-]
+])
+const lastOrgMove = ref('')
+
+function headcountOf(department: Department): number {
+  return department.teams
+    ? department.teams.reduce((sum, team) => sum + headcountOf(team), 0)
+    : department.headcount ?? 0
+}
+
+const totalHeadcount = computed(() => org.value.reduce((sum, department) => sum + headcountOf(department), 0))
+
+function onOrgMove(event: TreeMoveEvent<Department>) {
+  lastOrgMove.value = `${event.nodes.map(node => node.label).join(', ')} → ${event.parent?.label ?? 'root'}, index ${event.index}`
+  moveTreeItems(org.value, event, department => department.teams)
+}
 </script>
 
 <template>
@@ -388,20 +453,50 @@ const org: Department[] = [
 
     <section class="flex flex-col gap-2">
       <h2 class="font-medium">
-        Navigation only, with a trailing slot
+        Virtual mode, 101,000 Nodes
       </h2>
+      <div class="flex gap-2">
+        <Button class="btn-outline btn-sm" label="Expand all" @click="measure('expand all', () => { bigExpanded = bigParentKeys() })" />
+        <Button class="btn-outline btn-sm" label="Collapse all" @click="measure('collapse all', () => { bigExpanded = [] })" />
+      </div>
+      <Tree
+        v-model="bigSelected"
+        v-model:expanded="bigExpanded"
+        :items="bigItems"
+        item-value="id"
+        virtual
+        draggable
+        multiple
+        aria-label="Large tree"
+        class="h-96 w-72 overscroll-contain rounded-md border border-elevated"
+        @move="onBigMove"
+      />
+      <code class="text-xs">{{ bigTimings.join(' · ') }}</code>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <h2 class="font-medium">
+        Navigation only, with a dynamic trailing slot
+      </h2>
+      <p class="text-xs text-muted">
+        Drag a team into another department. Each department shows the sum of its teams.
+      </p>
       <Tree
         :items="org"
         item-key="code"
         item-label="name"
         item-children="teams"
+        draggable
         aria-label="Departments"
         class="w-64 rounded-md border border-elevated p-1"
+        @move="onOrgMove"
       >
         <template #item-trailing="{ item }">
-          <span class="text-xs text-muted tabular-nums">{{ item.headcount }}</span>
+          <span class="text-xs text-muted tabular-nums">{{ headcountOf(item) }}</span>
         </template>
       </Tree>
+      <code class="text-xs">total: {{ totalHeadcount }}</code>
+      <code class="text-xs">last move: {{ lastOrgMove }}</code>
     </section>
   </div>
 </template>

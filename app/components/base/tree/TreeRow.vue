@@ -22,13 +22,18 @@ SlotOutlet.props = ['render', 'slotProps']
 
 <script setup lang="ts">
 /**
- * One Node of a `Tree`: its row, and its children when it is Expanded. Internal to `Tree`.
+ * One Node of a `Tree`: its row, and its children when it is Expanded. Internal to `Tree`. In a
+ * virtual Tree the row is flat: it has an `index`, and the Tree renders the children.
  *
  * Each state below is a boolean computed. A focus move or a selection change runs the computed
  * of every row, which is a comparison, but re-renders only a row whose boolean changed. See
  * DESIGN.md, "A row is a component".
  */
-const props = defineProps<{ node: TreeNode<any> }>()
+const props = defineProps<{
+  node: TreeNode<any>
+  /** The index within Visible Nodes. Only a virtual Tree sets it. */
+  index?: number
+}>()
 
 const ctx = injectTreeContext()
 
@@ -43,6 +48,11 @@ const isLoading = computed(() => ctx.isLoading(props.node))
 const canDrag = computed(() => ctx.canDrag(props.node))
 const isMoving = computed(() => ctx.isMoving(props.node))
 const dropPosition = computed(() => ctx.dropPositionOf(props.node))
+/** Only a virtual Tree sets `index`, and its rows are flat. */
+const isVirtual = computed(() => props.index !== undefined)
+const isDimmed = computed(() => isVirtual.value && ctx.isInsideMove(props.node))
+/** `tree.css` places a flat row, and draws its indentation and guide lines, from these. */
+const flatStyle = computed(() => isVirtual.value ? { '--tree-index': props.index, '--tree-level': props.node.level } : undefined)
 /** A disabled Tree has no tab stop, and then no row takes focus, not even from a click. */
 const isRoving = computed(() => ctx.tabStopKey.value !== undefined)
 
@@ -87,7 +97,12 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
     Labels of its children. `aria-level`, `aria-posinset` and `aria-setsize` are set because the
     group is not inside the treeitem.
   -->
-  <li role="none" class="tree-node">
+  <li
+    role="none"
+    class="tree-node"
+    :style="flatStyle"
+    :data-dimmed="isDimmed || undefined"
+  >
     <!-- row -->
     <div
       ref="row"
@@ -172,7 +187,7 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
       children, or with children that still load, gets no empty `group`.
     -->
     <!-- children -->
-    <Transition v-if="isParent(node)" name="tree-expand">
+    <Transition v-if="isParent(node) && !isVirtual" name="tree-expand">
       <div v-if="isExpanded && node.children.length" class="tree-children">
         <ul role="group" class="tree-group" data-slot="tree-group">
           <TreeRow v-for="child in node.children" :key="child.key" :node="child" />
