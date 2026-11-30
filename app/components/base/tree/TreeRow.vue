@@ -48,6 +48,10 @@ const isLoading = computed(() => ctx.isLoading(props.node))
 const canDrag = computed(() => ctx.canDrag(props.node))
 const isMoving = computed(() => ctx.isMoving(props.node))
 const dropPosition = computed(() => ctx.dropPositionOf(props.node))
+const isMatch = computed(() => ctx.isMatch(props.node))
+/** `tree.css` mutes the label. */
+const isContextNode = computed(() => ctx.isContextNode(props.node))
+const children = computed(() => ctx.searchedChildren(props.node))
 /** Only a virtual Tree sets `index`, and its rows are flat. */
 const isVirtual = computed(() => props.index !== undefined)
 const isDimmed = computed(() => isVirtual.value && ctx.isInsideMove(props.node))
@@ -81,6 +85,7 @@ const slotProps = computed<TreeSlotProps<any>>(() => ({
   disabled: isDisabled.value,
   loading: isLoading.value,
   moving: isMoving.value,
+  matched: isMatch.value,
   dropPosition: dropPosition.value,
   toggleExpanded,
   toggleSelected,
@@ -120,6 +125,7 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
       :draggable="canDrag || undefined"
       :data-moving="isMoving || undefined"
       :data-drop-position="dropPosition"
+      :data-context-node="isContextNode || undefined"
       data-slot="tree-row"
       @click="ctx.onRowClick(node, $event)"
       @focus="ctx.onRowFocus(node)"
@@ -188,9 +194,9 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
     -->
     <!-- children -->
     <Transition v-if="isParent(node) && !isVirtual" name="tree-expand">
-      <div v-if="isExpanded && node.children.length" class="tree-children">
+      <div v-if="isExpanded && children.length" class="tree-children">
         <ul role="group" class="tree-group" data-slot="tree-group">
-          <TreeRow v-for="child in node.children" :key="child.key" :node="child" />
+          <TreeRow v-for="child in children" :key="child.key" :node="child" />
         </ul>
       </div>
     </Transition>

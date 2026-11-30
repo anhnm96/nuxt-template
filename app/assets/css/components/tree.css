@@ -148,6 +148,20 @@
   @apply outline-2 -outline-offset-2 outline-solid outline-primary bg-primary/10;
 }
 
+/* A Context Node. See CONTEXT.md. */
+.tree-row[data-context-node] [data-slot="tree-label"] {
+  @apply text-muted;
+}
+
+/* The root takes focus while there are no Visible Nodes, so that a screen reader reads the empty state. */
+.tree:focus-visible {
+  @apply rounded outline-2 outline-solid outline-primary/60;
+}
+
+.tree-empty {
+  @apply px-1 py-1 text-muted;
+}
+
 /*
  * The Moved Nodes stay in the layout, so that no row moves under the pointer. The `li` dims, so
  * that the Nodes that go with a Moved Node dim too.

@@ -332,6 +332,70 @@ which returns the children array of an Item.
 Under `cascade` with `selectParents`, a Node moved into a Parent Node that the model holds shows
 as selected: a Parent Node in the model counts as every enabled leaf below it.
 
+## Search
+
+`searchQuery` shows only the Matching Nodes and their ancestors. The Tree has no search field:
+render one outside it.
+
+```vue
+<script setup lang="ts">
+import Tree from '~/components/base/tree/Tree.vue'
+
+const files = [{ id: 'src', label: 'src', children: [{ id: 'src/main.ts', label: 'main.ts' }] }]
+const query = ref('')
+const tree = useTemplateRef<{ matchCount: number }>('tree')
+</script>
+
+<template>
+  <input v-model="query" type="search" aria-label="Search files" aria-controls="files">
+  <Tree
+    id="files"
+    ref="tree"
+    :items="files"
+    item-value="id"
+    :search-query="query"
+    aria-label="Files"
+  >
+    <template #empty="{ query: text }">
+      No file matches “{{ text }}”.
+    </template>
+  </Tree>
+  <p role="status" class="sr-only">
+    {{ query.trim() ? `${tree?.matchCount ?? 0} matching nodes` : '' }}
+  </p>
+</template>
+```
+
+- **Matching.** The Tree trims the Search Query, and a blank one shows every Node. By default, a
+  Node matches when its Label contains the Search Query, in any case. `filterFn(item, query)`
+  replaces this rule. Define it in `<script setup>`: a new function searches again.
+- **Only loaded Nodes match.** The Tree does not call `loadChildren` to search. For a server
+  search, change `items` and leave `searchQuery` empty.
+- **Expansion.** Every ancestor of a Matching Node starts Expanded. The user can collapse and
+  expand Nodes during the search, but `expanded` does not change. The Tree discards these
+  changes when the Search Query changes, and shows the user's own expansion again when it is
+  blank. A load that fails during the search also removes its Node from `expanded`, so that the
+  end of the search does not load it again.
+- **A Matching Node with no Matching Node below it** starts collapsed. When it expands, it shows
+  all its children, so that the user can look inside a matching Parent Node.
+- **Selection.** A Selected Node that the search hides stays selected. A Cascade on a Parent
+  Node also reaches the Nodes below it that the search hides. Keyboard navigation, Typeahead and
+  a Range use only the Visible Nodes.
+- **No Move.** During a search, no row is draggable and `Ctrl+X` does nothing, because a Drop
+  Position can be next to a hidden Node. A search that starts during a keyboard Move cancels it.
+- **Focus and scroll.** When the search hides the Focused Node, focus moves to its nearest
+  ancestor that is a Visible Node, else to the first Visible Node. A new Search Query scrolls the
+  Tree to the top.
+- **No Matching Nodes.** With no Visible Nodes, the Tree renders the `empty` slot, and the root
+  takes `tabindex="0"`, so that Tab still reaches the Tree and its message. An empty `items`
+  without a search does the same.
+- **Count.** The Tree announces nothing. `matchCount` on the component instance is the number
+  of Matching Nodes. Announce it in a polite live region, as above.
+- **Highlight.** A row that the search shows only because a Matching Node is below it has
+  `[data-context-node]` and a muted label. The Tree does not mark the matched text, because a
+  `filterFn` can match on something other than the Label. Use the `matched` slot prop and the
+  `item-label` slot. `pages/playground/tree.vue` has an example.
+
 ## Virtual mode
 
 `virtual` renders only the rows in view, and a few on each side. Use it for a Tree with
@@ -386,6 +450,8 @@ example after `moveTreeItems`.
 | `canDrop` | `(nodes, target) => boolean` | — | Return `false` to refuse a Drop Target. The Tree calls it many times, also for each Drop Target that an arrow key passes, so keep it fast. `parentOf(target)` gives the new parent. |
 | `moveMessages` | `Partial<TreeMoveMessages<I>>` | English | The live-region text of a keyboard Move, and the drag image of several Nodes. Pass `$t()` output to translate. |
 | `virtual` | `boolean \| { rowHeight?: number }` | `false` | Renders only the rows in view. See [Virtual mode](#virtual-mode). |
+| `searchQuery` | `string` | — | Shows only the Matching Nodes and their ancestors. See [Search](#search). |
+| `filterFn` | `(item, query) => boolean` | Label contains, in any case | Matches an Item against the trimmed Search Query. See [Search](#search). |
 | `disabled` | `boolean` | `false` | Removes the Tree from the tab order and ignores every interaction. |
 | `modelValue` | `V \| null`, or `V[]` with `multiple` | — | The selection. See [Selection](#selection). |
 | `expanded` | `Key[]` | `[]` | The Keys of the Expanded Parent Nodes. |
@@ -402,7 +468,7 @@ example after `moveTreeItems`.
 
 ## Slots
 
-Every slot receives the same props:
+Every row slot receives the same props:
 
 | Prop | Type | Meaning |
 | --- | --- | --- |
@@ -417,6 +483,7 @@ Every slot receives the same props:
 | `loading` | `boolean` | `loadChildren` runs for the Node. |
 | `moving` | `boolean` | The Node is one of the Moved Nodes. |
 | `dropPosition` | `'before' \| 'after' \| 'on' \| null` | The Drop Position when the Drop Target is on this Node. |
+| `matched` | `boolean` | The Node is a Matching Node. Always `false` without a search. |
 | `toggleExpanded` | `() => void` | Expands or collapses the Node. |
 | `toggleSelected` | `() => void` | Adds or removes this one Node and keeps the others, under both Selection Behaviors. Under `cascade`, also the Nodes below it. Sets the Anchor Node. |
 
@@ -430,6 +497,7 @@ your handler, or the row receives it too.
 | `item-leading` | Before the label, for example an icon. Empty by default. |
 | `item-label` | The label. Defaults to the Label. |
 | `item-trailing` | At the end of the row, for example a count. |
+| `empty` | Shown when there are no Visible Nodes. It receives `{ query }`, the trimmed Search Query. See [Search](#search). |
 
 The Expander is not part of any slot, so a custom row keeps its expand affordance.
 
@@ -521,12 +589,13 @@ and the result.
   `selectParents` says. A screen reader then announces "checked" and not "selected".
 - **Focus.** The Tree roves real DOM focus. It is one tab stop: Tab enters at the Selected
   Node, or at the nearest ancestor of a hidden Selected Node that is a Visible Node, or at the
-  first Node. In `multiple`, the first Selected Node in tree order counts. A Selected Node
+  first Visible Node. In `multiple`, the first Selected Node in tree order counts. A Selected Node
   without `aria-selected` does not count. Under `cascade`, a Partly Selected Node does not
   count.
-- When the Focused Node stops being visible (its parent collapses, or its Item leaves
-  `items`), focus moves to its nearest ancestor that is a Visible Node, and does not go to
-  `<body>`.
+- When the Focused Node stops being visible (its parent collapses, its Item leaves `items`, or
+  a search hides it), focus moves to its nearest ancestor that is a Visible Node, else to the
+  first Visible Node. With no Visible Node, focus moves to the root, which then has
+  `tabindex="0"`. Focus does not go to `<body>`.
 - **Virtual mode.** Only the rendered rows are in the document. `aria-level`, `aria-posinset`
   and `aria-setsize` still give the true place of each row, but the browse mode of a screen
   reader and the find in page of the browser see only the rendered rows.
@@ -552,6 +621,8 @@ Expander stop under `prefers-reduced-motion: reduce`.
 | `data-slot="tree-group"` | A child list with its guide line. |
 | `[data-moving]` on a row | A Moved Node, during a Move. Its `li` dims, with the Nodes below it. In a virtual Tree, each `li` at or below a Moved Node has `[data-dimmed]`. |
 | `[data-drop-position]` on a row | `before`, `after` or `on`, on the row of the Drop Target. The Tree draws the line for before and after, and an outline for on. |
+| `[data-context-node]` on a row | The row of a Context Node: a search shows it only because a Matching Node is below it. Its label is muted. |
+| `data-slot="tree-empty"` | The `empty` slot, inside the root. |
 | `.tree-drop-line` | The line of a before or after Drop Target in a virtual Tree. |
 | `.tree-drag-chip` | The drag image of several Moved Nodes. |
 

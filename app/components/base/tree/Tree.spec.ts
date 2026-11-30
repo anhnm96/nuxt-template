@@ -362,6 +362,18 @@ describe('Tree — focus', () => {
     expect(focusedLabel()).toBe('Music')
   })
 
+  it('keeps focus on a control in a row slot when `items` changes', async () => {
+    const props = reactive<Record<string, any>>({})
+    mountTree({ props, slots: { 'item-trailing': () => h('button', { type: 'button' }, 'act') } })
+    await focusRow('passwords.txt')
+    const button = row('passwords.txt').querySelector('button')!
+    button.focus()
+    props.items = makeItems()
+    await nextTick()
+    await nextTick()
+    expect(document.activeElement).toBe(button)
+  })
+
   it('takes no focus when the Tree is disabled', () => {
     mountTree({ props: { disabled: true } })
     // No `tabindex` at all, so a click does not focus a row either.
@@ -1113,12 +1125,16 @@ describe('Tree — Unloaded Parent Nodes', () => {
       loads.push(load)
       return load.promise
     })
+    const searchQuery = ref('')
     const mounted = mountTree({
       ...options,
       props: {
-        // A getter, so that each render reads the current array.
+        // Getters, so that each render reads the current values.
         get items() {
           return items.value
+        },
+        get searchQuery() {
+          return searchQuery.value
         },
         itemHasChildren: 'hasChildren',
         loadChildren,
@@ -1135,7 +1151,7 @@ describe('Tree — Unloaded Parent Nodes', () => {
       loads.at(-1)!.reject(new Error('offline'))
       await flushPromises()
     }
-    return { ...mounted, items, loadChildren, finish, fail }
+    return { ...mounted, items, searchQuery, loadChildren, finish, fail }
   }
 
   function expander(label: string) {
@@ -1194,6 +1210,52 @@ describe('Tree — Unloaded Parent Nodes', () => {
     expect(row('Remote').hasAttribute('aria-busy')).toBe(false)
     await click(expander('Remote'))
     expect(loadChildren).toHaveBeenCalledTimes(2)
+  })
+
+  it('collapses in `expanded` when the load fails during a search, so that the end of the search does not load again', async () => {
+    const { loadChildren, fail, searchQuery, expanded } = mountRemote()
+    await click(expander('Remote'))
+    searchQuery.value = 'local'
+    await nextTick()
+    await fail()
+    expect(expanded.value).toEqual([])
+    searchQuery.value = ''
+    await flushPromises()
+    expect(row('Remote').getAttribute('aria-expanded')).toBe('false')
+    expect(loadChildren).toHaveBeenCalledOnce()
+  })
+
+  it('emits `update:expanded` one time when a load fails without a search', async () => {
+    const { fail, wrapper } = mountRemote()
+    await click(expander('Remote'))
+    const emitted = () => wrapper.findComponent(Tree).emitted('update:expanded') ?? []
+    const before = emitted().length
+    await fail()
+    expect(emitted().length - before).toBe(1)
+  })
+
+  it('does not load again at the end of a search when the load wrote no children', async () => {
+    const { loadChildren, finish, searchQuery } = mountRemote()
+    await click(expander('Remote'))
+    await finish(undefined)
+    searchQuery.value = 'local'
+    await flushPromises()
+    searchQuery.value = ''
+    await flushPromises()
+    expect(row('Remote').getAttribute('aria-expanded')).toBe('true')
+    expect(loadChildren).toHaveBeenCalledOnce()
+  })
+
+  it('loads at the end of a search a Node that entered `expanded` during the search', async () => {
+    const { loadChildren, searchQuery, expanded } = mountRemote()
+    searchQuery.value = 'local'
+    await flushPromises()
+    expanded.value = ['remote']
+    await flushPromises()
+    expect(loadChildren).not.toHaveBeenCalled()
+    searchQuery.value = ''
+    await flushPromises()
+    expect(loadChildren).toHaveBeenCalledOnce()
   })
 
   it('becomes an empty Parent Node when the load writes an empty array', async () => {
@@ -1381,6 +1443,20 @@ describe('Tree — Move', () => {
     .map(el => `${el.dataset.dropPosition} ${el.querySelector('[data-slot="tree-label"]')!.textContent!.trim()}`)
 
   describe('keyboard', () => {
+    it('cancels a keyboard Move when a search starts', async () => {
+      const props = reactive<Record<string, any>>({})
+      const { onMove } = mountMovable({ props })
+      await focusRow('Rock')
+      await cut()
+      expect(moving()).toEqual(['Rock'])
+      props.searchQuery = 'rock'
+      await nextTick()
+      await nextTick()
+      expect(moving()).toEqual([])
+      await pressWith('Enter')
+      expect(onMove).not.toHaveBeenCalled()
+    })
+
     it('starts with Ctrl+X, steps with the arrow keys and drops with Enter', async () => {
       const { onMove, items } = mountMovable()
       await focusRow('Rock')
@@ -2002,6 +2078,8 @@ describe('Tree — virtual', () => {
     await nextTick()
     await focusRow('Node 0')
     ;(document.activeElement as HTMLElement).blur()
+    // A `focusout` without `relatedTarget` takes effect after the next update.
+    await nextTick()
     await nextTick()
     const stops = [...tree.querySelectorAll<HTMLElement>('[role="treeitem"][tabindex="0"]')]
     expect(stops.map(el => el.textContent?.trim())).toEqual(['Node 40'])
@@ -2044,5 +2122,198 @@ describe('Tree — virtual', () => {
     expect(document.querySelector('[data-drop-position="after"]')!.textContent!.trim()).toBe('Node 1')
     expect(tree.scrollTop).toBe(1 * ROW)
     expect(focusedLabel()).toBe('Node 0')
+  })
+})
+
+describe('Tree — search', () => {
+  /** `props` is reactive, so that a test can change the Search Query. */
+  function mountSearch(searchQuery: string, options: HostOptions = {}) {
+    const props = reactive<Record<string, any>>({ searchQuery, ...options.props })
+    return { props, ...mountTree({ ...options, props }) }
+  }
+
+  async function settle() {
+    await nextTick()
+    await nextTick()
+  }
+
+  it('shows the Matching Nodes and their ancestors, Expanded, and does not write `expanded`', () => {
+    const { expanded } = mountSearch('glad')
+    expect(labels()).toEqual(['Movies', 'Action', '2000s', 'Gladiator'])
+    expect(row('Movies').getAttribute('aria-expanded')).toBe('true')
+    expect(expanded.value).toEqual([])
+  })
+
+  it('trims the Search Query and matches the Label in any case', () => {
+    mountSearch('  GLAD ')
+    expect(labels()).toEqual(['Movies', 'Action', '2000s', 'Gladiator'])
+  })
+
+  it('shows every Node for a blank Search Query', () => {
+    mountSearch('   ')
+    expect(labels()).toEqual(['Movies', 'Music', 'passwords.txt'])
+  })
+
+  it('matches with `filterFn`, which gets the Item and the trimmed Search Query', () => {
+    const filterFn = vi.fn((item: Entry, query: string) => item.id === query)
+    mountSearch(' rock ', { props: { filterFn } })
+    expect(labels()).toEqual(['Music', 'Rock'])
+    expect(filterFn).toHaveBeenCalledWith(expect.objectContaining({ id: 'movies' }), 'rock')
+  })
+
+  it('shows every child of a Matching Node with no Matching Node below it, after it expands', async () => {
+    mountSearch('action')
+    expect(labels()).toEqual(['Movies', 'Action'])
+    expect(row('Action').getAttribute('aria-expanded')).toBe('false')
+    await focusRow('Action')
+    await press('ArrowRight')
+    expect(labels()).toEqual(['Movies', 'Action', '2000s', '2010s'])
+    // A Node in that subtree starts collapsed.
+    expect(row('2000s').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('keeps an expansion during a search apart from `expanded`, and starts again for a new Search Query', async () => {
+    const { props, expanded } = mountSearch('glad', { expanded: ['music'] })
+    expect(labels()).toEqual(['Movies', 'Action', '2000s', 'Gladiator'])
+    await focusRow('Action')
+    await press('ArrowLeft')
+    expect(labels()).toEqual(['Movies', 'Action'])
+    expect(expanded.value).toEqual(['music'])
+
+    props.searchQuery = 'gladi'
+    await settle()
+    expect(labels()).toEqual(['Movies', 'Action', '2000s', 'Gladiator'])
+
+    props.searchQuery = ''
+    await settle()
+    expect(labels()).toEqual(['Movies', 'Music', 'Rock', 'passwords.txt'])
+  })
+
+  it('discards the expansion during a search when the Search Query returns to an earlier one', async () => {
+    const { props } = mountSearch('glad')
+    await focusRow('Action')
+    await press('ArrowLeft')
+    expect(labels()).toEqual(['Movies', 'Action'])
+    props.searchQuery = 'gladi'
+    await settle()
+    props.searchQuery = 'glad'
+    await settle()
+    expect(labels()).toEqual(['Movies', 'Action', '2000s', 'Gladiator'])
+  })
+
+  it('marks the rows that only lead to a Matching Node, and gives `matched` to the slots', () => {
+    mountSearch('glad', {
+      slots: { 'item-trailing': ({ matched }: { matched: boolean }) => (matched ? 'match' : '') },
+    })
+    expect(row('Movies').hasAttribute('data-context-node')).toBe(true)
+    expect(row('Gladiator').hasAttribute('data-context-node')).toBe(false)
+    expect(row('Gladiator').textContent).toContain('match')
+    expect(row('Action').textContent).not.toContain('match')
+  })
+
+  it('does not mark the Nodes below a Matching Node with no Matching Node below it', async () => {
+    mountSearch('action')
+    await focusRow('Action')
+    await press('ArrowRight')
+    expect(row('2000s').hasAttribute('data-context-node')).toBe(false)
+  })
+
+  it('shows the `empty` slot and puts the Tree in the tab order when nothing matches', () => {
+    mountSearch(' zzz ', { slots: { empty: ({ query }: { query: string }) => `No results for ${query}` } })
+    const tree = document.querySelector<HTMLElement>('[role="tree"]')!
+    expect(rows()).toEqual([])
+    expect(tree.textContent).toContain('No results for zzz')
+    expect(tree.getAttribute('tabindex')).toBe('0')
+  })
+
+  it('takes the root out of the tab order while a row is the tab stop', () => {
+    mountSearch('glad', { slots: { empty: () => 'No results' } })
+    const tree = document.querySelector<HTMLElement>('[role="tree"]')!
+    expect(tree.hasAttribute('tabindex')).toBe(false)
+    expect(tree.textContent).not.toContain('No results')
+  })
+
+  it('exposes the number of Matching Nodes', async () => {
+    const { props, wrapper } = mountSearch('2000s')
+    const tree = wrapper.findComponent(Tree).vm as unknown as { matchCount: number }
+    expect(tree.matchCount).toBe(1)
+    props.searchQuery = 'o'
+    await settle()
+    // Movies, Action, Comedy, Gladiator, Rock and passwords.txt.
+    expect(tree.matchCount).toBe(6)
+    props.searchQuery = ''
+    await settle()
+    expect(tree.matchCount).toBe(0)
+  })
+
+  it('moves to the first child that the search leaves on ArrowRight when the search hides the first child', async () => {
+    mountSearch('comedy')
+    expect(labels()).toEqual(['Movies', 'Comedy'])
+    await focusRow('Movies')
+    await press('ArrowRight')
+    expect(focusedLabel()).toBe('Comedy')
+  })
+
+  it('starts no Move', () => {
+    mountSearch('glad', { props: { draggable: true } })
+    expect(rows().some(el => el.hasAttribute('draggable'))).toBe(false)
+  })
+
+  it('moves focus to the first Visible Node when a search hides the Focused Node and its ancestors', async () => {
+    const { props } = mountSearch('')
+    await focusRow('passwords.txt')
+    props.searchQuery = 'glad'
+    await settle()
+    expect(focusedLabel()).toBe('Movies')
+  })
+
+  it('moves focus to the root when a search hides every Node, and back to a row after', async () => {
+    const { props } = mountSearch('')
+    await focusRow('passwords.txt')
+    props.searchQuery = 'zzz'
+    await settle()
+    expect(document.activeElement).toBe(document.querySelector('[role="tree"]'))
+    props.searchQuery = 'glad'
+    await settle()
+    expect(focusedLabel()).toBe('Movies')
+  })
+
+  it('moves focus from the root to the tab stop when Tab reached the empty root and rows come back', async () => {
+    const { props } = mountSearch('zzz', { model: { id: 'rock', label: 'Rock' } })
+    document.querySelector<HTMLElement>('[role="tree"]')!.focus()
+    props.searchQuery = 'r'
+    await settle()
+    expect(focusedLabel()).toBe('Rock')
+  })
+
+  it('makes the first Visible Node the tab stop when a search hides the Selected Node', () => {
+    mountSearch('glad', { model: { id: 'rock', label: 'Rock' } })
+    expect(row('Movies').getAttribute('tabindex')).toBe('0')
+  })
+
+  it('keeps a Selected Node that the search hides, and a Cascade reaches it', async () => {
+    const { model } = mountSearch('music', { model: [], props: { multiple: true, checkboxes: true, cascade: true } })
+    expect(labels()).toEqual(['Music'])
+    await click(row('Music').querySelector<HTMLElement>('[data-slot="tree-checkbox"]')!)
+    expect(ids(model)).toEqual(['music', 'rock'])
+  })
+
+  it('scrolls a virtual Tree to the top when the Search Query changes', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(280)
+    const items = Array.from({ length: 50 }, (_, index) => ({ id: `n${index}`, label: `Node ${index}` }))
+    const props = reactive({ searchQuery: '' })
+    mounted.push(mount(defineComponent({
+      render: () => h(Tree as any, { 'aria-label': 'Long', items, 'itemKey': 'id', 'virtual': true, ...props }),
+    }), { attachTo: document.body }))
+    const tree = document.querySelector<HTMLElement>('[role="tree"]')!
+    tree.scrollTop = 25 * 28
+    tree.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    props.searchQuery = 'Node 4'
+    await settle()
+    expect(tree.scrollTop).toBe(0)
+    // Node 4, and Node 40 to Node 49.
+    expect(labels()).toHaveLength(11)
+    vi.restoreAllMocks()
   })
 })

@@ -146,6 +146,20 @@ export interface TreeProps<
    * - The rows have no expand animation, and long Labels truncate.
    */
   virtual?: TreeVirtualProp
+  /**
+   * Shows only the Matching Nodes and their ancestors. Render the search field outside the Tree.
+   * See CONTEXT.md — Search Query, and README, "Search".
+   *
+   * - The Tree searches only the loaded Nodes. For a server search, change `items`.
+   * - During a search, no Move starts. The `expanded` model does not change, except that a load
+   *   that fails collapses its Node there too.
+   */
+  searchQuery?: string
+  /**
+   * Matches an Item against the trimmed Search Query. By default, the Label contains the Search
+   * Query, in any case.
+   */
+  filterFn?: (item: I, query: string) => boolean
   /** Removes the Tree from the tab order and ignores every interaction. */
   disabled?: boolean
 }
@@ -211,6 +225,8 @@ const tree = useTree<I>({
   hasModel,
   selectParents: () => props.selectParents,
   cascade: isCascade,
+  searchQuery: () => props.searchQuery,
+  filterFn: () => props.filterFn,
 })
 
 // ---------------------------------------------------------------------- selection
@@ -231,7 +247,6 @@ function isNodeDisabled(node: TreeNode<I>) {
 
 const loading = useTreeLoading<I>({
   tree,
-  expanded,
   loadChildren: () => props.loadChildren,
 })
 
@@ -296,14 +311,15 @@ const focusHolderKey = shallowRef<Key | null>(null)
  */
 const focused = computed(() => focusedNode.value && tree.nearestVisible(focusedNode.value))
 
-/** The one row with `tabindex="0"`. See README, "Accessibility". */
-const tabStopKey = computed<Key | undefined>(() => {
+/** The Node of the one row with `tabindex="0"`. See README, "Accessibility". */
+const tabStopNode = computed<TreeNode<I> | undefined>(() => {
   if (props.disabled) return undefined
-  if (focused.value) return focused.value.key
+  if (focused.value) return focused.value
   const selected = tree.firstSelected.value
-  if (selected) return tree.nearestVisible(selected)?.key
-  return tree.visibleNodes.value[0]?.key
+  // A search can hide the Selected Node and all its ancestors.
+  return (selected && tree.nearestVisible(selected)) ?? tree.visibleNodes.value[0]
 })
+const tabStopKey = computed(() => tabStopNode.value?.key)
 
 function focusNode(node: TreeNode<I>) {
   focusedNode.value = node
@@ -318,6 +334,16 @@ function focusNode(node: TreeNode<I>) {
 
 function onFocusout(event: FocusEvent) {
   if (isNodeInside(rootRef.value, event.relatedTarget)) return
+  if (event.relatedTarget) leave()
+  // Chrome sends `focusout` without `relatedTarget` when it removes the focused row, during a
+  // render. The watch below moves focus back into the Tree after that render, before this check.
+  // In a virtual Tree the target row can mount later, and `pendingFocusKey` then waits for it.
+  else nextTick(() => {
+    if (pendingFocusKey === null && !isNodeInside(rootRef.value, document.activeElement)) leave()
+  })
+}
+
+function leave() {
   move.onFocusLeave()
   // Focus that returns to the Tree enters at the Selected Node again, as APG specifies.
   focusedNode.value = null
@@ -325,25 +351,30 @@ function onFocusout(event: FocusEvent) {
   pendingFocusKey = null
 }
 
+/** No Visible Nodes: no row can take focus, so the root takes it. See README, "Search". */
+const isEmpty = computed(() => tree.visibleNodes.value.length === 0)
+
 /**
- * The Focused Node can leave the Visible Nodes while it has focus: its Parent Node collapses,
- * or its Item leaves `items`. `focused` then names its nearest ancestor that is a Visible Node,
- * and focus moves there after the DOM update, so that it does not go to `<body>`.
+ * Keeps DOM focus where `focused` says while focus is in the Tree. The Focused Node can leave the
+ * Visible Nodes: its Parent Node collapses, its Item leaves `items`, or a search hides it.
+ * `focused` then names its nearest ancestor that is a Visible Node, and focus moves there, so that
+ * it does not go to `<body>`. Without such an ancestor, focus moves to the first Visible Node, or
+ * to the root when there is none. When rows come back, focus moves from the root to a row,
+ * because the root loses `tabindex`. Tab can also reach the empty root, and then no Node had
+ * focus: focus moves to the tab stop.
+ *
+ * After the render, so that the row of the target exists. Focus inside the row stays where it is,
+ * so that a control in a row slot keeps focus when `items` changes.
  */
-watch(focused, (node) => {
+watch([focused, isEmpty], ([node]) => {
   const stored = focusedNode.value
-  if (!stored) return
-  if (node?.key === stored.key) {
-    // A new build of the same Node. The old one would keep the old Nodes in memory.
-    if (node !== stored) focusedNode.value = node
-    return
-  }
-  const target = node ?? tree.visibleNodes.value[0]
-  nextTick(() => {
-    // Focus can leave the Tree before this runs, and `onFocusout` then clears `focusedNode`.
-    if (target && focusedNode.value) focusNode(target)
-  })
-})
+  if (!stored && document.activeElement !== rootRef.value) return
+  // A new build of the same Node. The old one would keep the old Nodes in memory.
+  if (stored && node?.key === stored.key && node !== stored) focusedNode.value = node
+  const target = node ?? (stored ? tree.visibleNodes.value[0] : tabStopNode.value)
+  if (!target) rootRef.value?.focus()
+  else if (!rows.get(target.key)?.contains(document.activeElement)) focusNode(target)
+}, { flush: 'post' })
 
 // ----------------------------------------------------------------------- keyboard
 
@@ -401,11 +432,14 @@ function onKeydown(event: KeyboardEvent) {
   if (!mods || !node) return
 
   switch (event.key) {
-    case 'ArrowRight':
+    case 'ArrowRight': {
       if (!isParent(node)) break
+      // During a search, the first child can be hidden.
+      const first = tree.searchedChildren(node)[0]
       if (!tree.isExpanded(node)) tree.setExpanded([node], true)
-      else if (node.children[0]) moveFocus(node, node.children[0], mods)
+      else if (first) moveFocus(node, first, mods)
       break
+    }
     case 'ArrowLeft':
       if (tree.isExpanded(node)) tree.setExpanded([node], false)
       else if (node.parent) moveFocus(node, node.parent, mods)
@@ -495,7 +529,8 @@ function onExpanderClick(node: TreeNode<I>, event: MouseEvent) {
 
 const move = useTreeMove<I>({
   tree,
-  enabled: () => !!props.draggable && !props.disabled,
+  // A Drop Position can be next to a Node that a search hides. See DESIGN.md, "Search".
+  enabled: () => !!props.draggable && !props.disabled && !tree.isSearching.value,
   canMove: node => !!readAccessor(node.item, props.itemDraggable, true),
   canDrop: () => props.canDrop,
   messages: () => ({ ...defaultTreeMoveMessages, ...props.moveMessages }),
@@ -542,6 +577,19 @@ const dropLineStyle = computed(() => {
   return { '--tree-index': row, '--tree-level': node.level }
 })
 
+// -------------------------------------------------------------------------- search
+
+// A new Search Query shows its first Matching Nodes. A Tree that is not virtual scrolls only when
+// the consumer limits its height, and otherwise this does nothing.
+watch(tree.query, () => {
+  if (rootRef.value) rootRef.value.scrollTop = 0
+})
+
+defineExpose({
+  /** The number of Matching Nodes. 0 without a search. */
+  matchCount: tree.matchCount,
+})
+
 // ------------------------------------------------------------------------- context
 
 provideTreeContext({
@@ -552,6 +600,9 @@ provideTreeContext({
   isSelected: tree.isSelected,
   isPartlySelected: tree.isPartlySelected,
   hasSelectionState: tree.hasSelectionState,
+  isMatch: tree.isMatch,
+  isContextNode: tree.isContextNode,
+  searchedChildren: tree.searchedChildren,
   isLoading: loading.isLoading,
   isNodeDisabled,
   canDrag: move.canDrag,
@@ -594,6 +645,7 @@ if (import.meta.dev) {
     :aria-multiselectable="(hasModel && isMultiple) || undefined"
     :aria-disabled="disabled || undefined"
     :data-virtual="isVirtual ? '' : undefined"
+    :tabindex="isEmpty && !disabled ? 0 : undefined"
     :style="rootStyle"
     data-slot="tree"
     v-bind="$attrs"
@@ -623,7 +675,11 @@ if (import.meta.dev) {
         :style="dropLineStyle"
       />
     </template>
-    <TreeRow v-for="node in tree.roots.value" v-else :key="node.key" :node="node" />
+    <TreeRow v-for="node in tree.searchedChildren(null)" v-else :key="node.key" :node="node" />
+    <!-- empty -->
+    <li v-if="isEmpty && $slots.empty" role="none" class="tree-empty" data-slot="tree-empty">
+      <slot name="empty" :query="tree.query.value" />
+    </li>
   </ul>
   <!-- live region -->
   <div v-if="draggable" role="status" aria-live="polite" class="sr-only">

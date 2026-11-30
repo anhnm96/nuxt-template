@@ -310,6 +310,72 @@ next one. A later build that brings the Key back does not bring the Drop Target 
 parent of the Tree and `suspendScrollAnchoring`, because a hover expansion changes the height
 of the list during the drag.
 
+## Search
+
+`searchQuery` narrows the Visible Nodes. Terms in Title Case are defined in CONTEXT.md: Search
+Query, Matching Node, Expanded.
+
+### The Tree searches, and the consumer renders the field
+
+The consumer could narrow `items` and pass a smaller Tree. That breaks three things that need
+the whole Tree: a Cascade computes the state of a Parent Node from the children it sees, a Move
+computes the index of a drop from the siblings it sees, and the ancestors of a match must be
+written into `expanded` and are then mixed with the user's own expansion. So the Tree searches
+its own Nodes, and `filterFn` has the shape of the one in `Select`.
+
+The Tree renders no search field. A text field inside `role="tree"` is not a treeitem, and the
+Tree would need rules for focus between the field and the rows, and for Typeahead. The consumer
+puts the field before the Tree and keeps the Tree one widget.
+
+### Strict, with a way into a matching Parent Node
+
+A search shows the Matching Nodes and their ancestors, as react-arborist does. PrimeVue's
+default, `lenient`, also shows every Node below a matching Parent Node, so a short query in a
+large Tree shows thousands of rows.
+
+Strict hides the children of a Matching Node that has no Matching Node below it, and its
+Expander would then show nothing. So such a Node starts collapsed, and when it expands it shows
+all its children. A Matching Node with a Matching Node below it stays strict. This applies to
+the Nodes as they are now: when such a Node loads children and one of them matches, it shows only
+that child.
+
+### A separate expansion
+
+The ancestors of the Matching Nodes start Expanded. The user can collapse and expand Nodes, and
+`useTree` keeps these changes apart (`searchToggles`) and discards them at each change of the
+Search Query, also a return to an earlier one. A new Search Query starts again from the
+ancestors, and a blank one shows `expanded` again. `useTreeLoading` reads the expansion from
+`useTree`, so a Node that the user expands during a search loads its children too. The end of a
+search compares the expansion with the one from before the search, and not with the search
+expansion. A Node whose load wrote no children then does not load again, and a Node that entered
+`expanded` during the search loads.
+
+A search writes `expanded` in one case: a load fails. A load that started before the search
+keeps its Node in `expanded`. Without the write, the end of the search would expand the Node
+again, and it would load again without a user action (ADR-0020).
+
+### What a search does not hide
+
+A Cascade, the model and `firstSelected` use every Node, so a Selected Node that a search hides
+stays selected, and a Cascade still reaches it. A Cascade over only the Matching Nodes would make
+the state of a Parent Node disagree with its data. Keyboard navigation, Typeahead and a Range
+already use the Visible Nodes, so they need no change.
+
+### No Move
+
+A Drop Position is chosen between rows on the screen. With Nodes hidden, "after Node X" can put
+the Moved Nodes before a sibling that the user does not see. So `canDrag` is false during a
+search, as react-arborist refuses a drop during one. A search that starts during a keyboard Move
+cancels it, because Enter would drop at such a position.
+
+### No Matching Nodes, and the count
+
+With no Visible Nodes, no row has `tabindex="0"`, and Tab would go past the Tree. The root then
+takes `tabindex="0"` and renders the `empty` slot, and focus that a search leaves without a row
+goes to the root. An empty `items` gets the same root and slot, because it has the same problem.
+The Tree announces no count, as `Select` does not. It exposes `matchCount`,
+because the consumer would otherwise run `filterFn` over every Node a second time.
+
 ## Virtual mode
 
 `virtual` makes the Tree a Virtual List: only the Rendered Rows are in the document. The target is
@@ -401,8 +467,9 @@ cost, so the model stays simple.
 - **Virtual mode ignores the padding of the Tree.** The rows are placed from its padding edge.
 - **A virtual Tree has a maximum length.** Browsers limit the height of an element; Firefox
   limits it to about 17.9 million pixels, which is about 640,000 rows of 28px.
-- **Focus is lost when `items` becomes empty.** The Tree has no row left to focus, and its
-  root is not focusable, so focus goes to `<body>`.
+- **A search counts every sibling in `aria-posinset` and `aria-setsize`.** A screen reader can
+  announce "2 of 50" for a row with one other Visible Node among its siblings.
+- **A search does not load children.** Only loaded Nodes can be Matching Nodes.
 - **Space does not reach Typeahead.** `useListNavigation` keeps Space for activation, so a
   Label with a space cannot be matched past the space. `Select` and `Menu` have the same rule.
 - **A load cannot be cancelled.** `loadChildren` receives no `AbortSignal`, so a collapse or an

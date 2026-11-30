@@ -230,6 +230,27 @@ const bigItems = shallowRef<BigEntry[]>([])
 const bigExpanded = ref<Key[]>([])
 const bigSelected = ref<string[]>([])
 const bigTimings = ref<string[]>([])
+const bigQuery = ref('')
+const bigTree = useTemplateRef<{ matchCount: number }>('bigTree')
+
+/**
+ * The Label in parts, so that the template marks each part that matches the query. The Tree
+ * cannot mark it: a `filterFn` can match on something other than the Label.
+ */
+function highlight(label: string, matched: boolean) {
+  const query = bigQuery.value.trim().toLowerCase()
+  if (!matched || !query) return [{ text: label, match: false }]
+  const parts: { text: string, match: boolean }[] = []
+  const lower = label.toLowerCase()
+  let start = 0
+  for (let at = lower.indexOf(query); at !== -1; at = lower.indexOf(query, start)) {
+    if (at > start) parts.push({ text: label.slice(start, at), match: false })
+    parts.push({ text: label.slice(at, at + query.length), match: true })
+    start = at + query.length
+  }
+  if (start < label.length) parts.push({ text: label.slice(start), match: false })
+  return parts
+}
 
 /** The time from `run` to the next frame after the render, in milliseconds. */
 async function measure(label: string, run: () => void) {
@@ -455,14 +476,25 @@ function onOrgMove(event: TreeMoveEvent<Department>) {
       <h2 class="font-medium">
         Virtual mode, 101,000 Nodes
       </h2>
+      <input
+        v-model="bigQuery"
+        type="search"
+        class="inputtext w-72"
+        placeholder="Search"
+        aria-label="Search the large tree"
+        aria-controls="big-tree"
+      >
       <div class="flex gap-2">
         <Button class="btn-outline btn-sm" label="Expand all" @click="measure('expand all', () => { bigExpanded = bigParentKeys() })" />
         <Button class="btn-outline btn-sm" label="Collapse all" @click="measure('collapse all', () => { bigExpanded = [] })" />
       </div>
       <Tree
+        id="big-tree"
+        ref="bigTree"
         v-model="bigSelected"
         v-model:expanded="bigExpanded"
         :items="bigItems"
+        :search-query="bigQuery"
         item-value="id"
         virtual
         draggable
@@ -470,7 +502,21 @@ function onOrgMove(event: TreeMoveEvent<Department>) {
         aria-label="Large tree"
         class="h-96 w-72 overscroll-contain rounded-md border border-elevated"
         @move="onBigMove"
-      />
+      >
+        <template #item-label="{ node, matched }">
+          <template v-for="(part, index) in highlight(node.label, matched)" :key="index">
+            <mark v-if="part.match" class="rounded-xs bg-primary/20 text-inherit">{{ part.text }}</mark>
+            <span v-else>{{ part.text }}</span>
+          </template>
+        </template>
+        <template #empty="{ query }">
+          No file or folder matches “{{ query }}”.
+        </template>
+      </Tree>
+      <!-- match count -->
+      <p role="status" class="sr-only">
+        {{ bigQuery.trim() ? `${bigTree?.matchCount ?? 0} matching nodes` : '' }}
+      </p>
       <code class="text-xs">{{ bigTimings.join(' · ') }}</code>
     </section>
 

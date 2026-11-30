@@ -203,6 +203,22 @@ export function objectKeyWarning(componentName: string, key: Key): string | null
 }
 
 /**
+ * The match rule of a query, which `Select`, `Autocomplete` and `Tree` share: `filterFn` with the
+ * trimmed query, else a Label that contains the query in any case. `null` for a blank query.
+ */
+export function createQueryMatcher<T>(
+  query: string,
+  filterFn: ((item: T, query: string) => boolean) | undefined,
+): ((item: T, label: string) => boolean) | null {
+  const q = query.trim()
+  if (!q) return null
+  if (filterFn) return item => filterFn(item, q)
+  // Folded one time, not for each Item.
+  const needle = q.toLowerCase()
+  return (_item, label) => label.toLowerCase().includes(needle)
+}
+
+/**
  * Maps each Value to its Key, for `resolveKeyOfValue`. A Map compares as `===` does. The first
  * entry with a Value wins, as a scan in order would find it.
  */
@@ -284,13 +300,9 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
   })
 
   const matchedOptions = computed(() => {
-    const q = (toValue(options.query) ?? '').trim()
-    if (!q || toValue(options.skipFilter)) return allOptions.value
-    const fn = toValue(options.filterFn)
-    if (fn) return allOptions.value.filter(o => fn(o.item, q))
-    // Default: case-insensitive substring over the Label, folded once rather than per Option.
-    const needle = q.toLowerCase()
-    return allOptions.value.filter(o => o.label.toLowerCase().includes(needle))
+    if (toValue(options.skipFilter)) return allOptions.value
+    const matches = createQueryMatcher(toValue(options.query) ?? '', toValue(options.filterFn))
+    return matches ? allOptions.value.filter(o => matches(o.item, o.label)) : allOptions.value
   })
 
   /**

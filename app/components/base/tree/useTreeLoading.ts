@@ -1,10 +1,8 @@
-import type { MaybeRefOrGetter, Ref } from 'vue'
+import type { MaybeRefOrGetter } from 'vue'
 import type { TreeNode, useTree } from './useTree'
 
 export interface UseTreeLoadingOptions<I> {
   tree: ReturnType<typeof useTree<I>>
-  /** The Keys of the Expanded Parent Nodes, as `useTree` reads them. */
-  expanded: Ref<Key[] | undefined>
   loadChildren: MaybeRefOrGetter<((node: TreeNode<I>) => Promise<void>) | undefined>
 }
 
@@ -43,7 +41,7 @@ export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
     } catch {
       // The consumer reports the error from `loadChildren`. The Node collapses, so that the
       // next expansion loads again.
-      if (isActive) tree.setExpanded([node], false)
+      if (isActive) tree.collapseAfterFailedLoad(node)
     } finally {
       // After an unmount, nothing reads the Set.
       loadingKeys.delete(node.key)
@@ -58,15 +56,22 @@ export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
    * no retry: the Key enters the list while the load runs, and the guard on `loadingKeys`
    * skips it.
    */
-  const expandedUnloaded = computed(() => (options.expanded.value ?? [])
+  const expandedUnloaded = computed(() => [...tree.expandedKeys.value]
     .map(key => tree.nodeByKey.value.get(key))
     .filter((node): node is TreeNode<I> => !!node?.unloaded))
 
   // After mount, so that a server render does not call `loadChildren`, and the first client
   // render matches the server HTML. The watch stops when the component unmounts.
+  // The list from before the search. The end of a search compares with it, and not with the
+  // search expansion. A Key that a load left in the list then does not load again, and a Key
+  // that entered `expanded` during the search loads.
+  let beforeSearch: Set<Key> | undefined
+
   onMounted(() => {
-    watch(expandedUnloaded, (nodes, previous) => {
-      const before = new Set(previous?.map(node => node.key))
+    watch([expandedUnloaded, tree.isSearching], ([nodes, isSearching], [previous, wasSearching]) => {
+      let before = new Set(previous?.map(node => node.key))
+      if (isSearching && !wasSearching) beforeSearch = before
+      else if (!isSearching && wasSearching && beforeSearch) before = beforeSearch
       for (const node of nodes) {
         if (!before.has(node.key) && !loadingKeys.has(node.key)) load(node)
       }

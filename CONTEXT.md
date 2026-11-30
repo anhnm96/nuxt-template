@@ -156,9 +156,10 @@ still loading, or because the Value is genuinely dangling. Not the same as no Va
 _Avoid_: Missing value, orphan value
 
 **Search Query**:
-The text entered in the Select's search field, used to derive Visible Options. Distinct
-from Typeahead. Resets when the popup closes.
-_Avoid_: Filter, filter text
+The text that narrows a list. In the Select, it is the text in the search field, and it
+derives the Visible Options; it resets when the popup closes. In the Tree, the consumer gives
+it, and it derives the Visible Nodes. Distinct from Typeahead.
+_Avoid_: Filter, filter text, search term
 
 **Typeahead**:
 Jumping the Active Option to the next Visible Option whose Label starts with recently
@@ -481,14 +482,30 @@ _Avoid_: Toggle (that is a Selection Behavior and a verb), chevron, caret, twist
 
 **Expanded**:
 The state of a Parent Node whose children are shown. Expansion is view state that the
-consumer can hold. It is never a property of the Item.
+consumer can hold. It is never a property of the Item. During a search, the Tree holds a
+separate expansion that starts with every ancestor of a Matching Node Expanded. The Tree
+discards it when the Search Query changes or the search ends. The consumer's expansion does not
+change, except that a load that fails collapses its Node there too.
 _Avoid_: Open, unfolded
 
 **Visible Nodes**:
-The Nodes whose ancestors are all Expanded, in the order the Tree shows them. Keyboard
-navigation and Typeahead operate over Visible Nodes only. A Node inside a collapsed Parent
-Node is not a Visible Node.
+The Nodes whose ancestors are all Expanded, in the order the Tree shows them. During a search,
+only Matching Nodes, their ancestors, and the Nodes below a Matching Node that has no Matching
+Node below it can be Visible Nodes. Keyboard navigation, Typeahead
+and a Range operate over Visible Nodes only. A Node inside a collapsed Parent Node is not a
+Visible Node.
 _Avoid_: Flattened nodes, shown nodes
+
+**Matching Node**:
+A Node that the Search Query matches. Only a loaded Node can be a Matching Node. A Node that
+a search hides keeps its selection, and a Cascade still reaches it.
+_Avoid_: Filtered node, search result, hit
+
+**Context Node**:
+A Node that a search shows only because a Matching Node is below it. A Matching Node is not a
+Context Node. A Node below a Matching Node with no Matching Node below it is not a Context Node
+either: the user expanded that Matching Node to see it.
+_Avoid_: Search context, match ancestor
 
 **Focused Node**:
 The Node where the keyboard is. A Tree roves `tabindex`, so its row holds real DOM focus. There
@@ -553,7 +570,8 @@ the ARIA value), half-selected
 
 **Move**:
 A change of place of one or more Nodes inside one Tree, made with the pointer or the keyboard.
-The Tree only says where the Nodes go. The consumer changes the Items.
+The Tree only says where the Nodes go. The consumer changes the Items. No Move starts or ends
+during a search, because a Drop Position can be next to a hidden Node.
 _Avoid_: Reorder (a Move can also change the parent), sort, transfer
 
 **Moved Nodes**:

@@ -16,6 +16,8 @@ export interface TreeSlotProps<I> {
   loading: boolean
   /** The Node is one of the Moved Nodes of a Move. See CONTEXT.md — Moved Nodes. */
   moving: boolean
+  /** The Node is a Matching Node. Always `false` without a search. See CONTEXT.md — Matching Node. */
+  matched: boolean
   /** The Drop Position when the Drop Target is on this Node, else `null`. */
   dropPosition: TreeDropPosition | null
   /** Expands or collapses the Node. Does nothing on a Leaf Node or in a disabled Tree. */
@@ -35,6 +37,8 @@ export interface TreeSlots<I> {
   'item-leading'?: (props: TreeSlotProps<I>) => any
   'item-label'?: (props: TreeSlotProps<I>) => any
   'item-trailing'?: (props: TreeSlotProps<I>) => any
+  /** Shown when there are no Visible Nodes, for example when no Node matches the Search Query. */
+  'empty'?: (props: { query: string }) => any
 }
 
 /**
@@ -53,6 +57,11 @@ export interface TreeContext {
   isPartlySelected: (node: TreeNode<any>) => boolean
   /** The Node takes `aria-selected`, or `aria-checked` under a Cascade. Not the same as "not disabled". */
   hasSelectionState: (node: TreeNode<any>) => boolean
+  isMatch: (node: TreeNode<any>) => boolean
+  /** A search shows the Node only because a Matching Node is below it. */
+  isContextNode: (node: TreeNode<any>) => boolean
+  /** The children that a row renders: during a search, only the ones that can be Visible Nodes. */
+  searchedChildren: (parent: TreeNode<any>) => TreeNode<any>[]
   /** The Node or the whole Tree is disabled. */
   isNodeDisabled: (node: TreeNode<any>) => boolean
   isLoading: (node: TreeNode<any>) => boolean

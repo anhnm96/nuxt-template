@@ -217,6 +217,12 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
     target.value = null
   })
 
+  // A running Move cannot end after the Tree stops it: a search starts, or `draggable` or
+  // `disabled` changes.
+  watch(() => !!activeMove.value && !options.enabled(), (stopped) => {
+    if (stopped) cancel()
+  })
+
   onScopeDispose(end)
 
   // ----------------------------------------------------------------- pointer

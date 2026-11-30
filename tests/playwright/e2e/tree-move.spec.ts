@@ -60,6 +60,8 @@ test('a drop that `canDrop` refuses changes nothing', async ({ page, goto }) => 
   await expect(treeRow(tree, 'Read-only')).not.toHaveAttribute('data-drop-position')
   await page.mouse.up()
 
-  await expect(page.getByText('last move:', { exact: true })).toBeVisible()
+  // The playground has another "last move:" for its Departments Tree.
+  const section = page.locator('section').filter({ has: tree })
+  await expect(section.getByText('last move:', { exact: true })).toBeVisible()
   await expect(treeRow(tree, 'README.md')).toHaveAttribute('aria-level', '1')
 })

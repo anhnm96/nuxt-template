@@ -1,6 +1,6 @@
 import type { MaybeRefOrGetter, Ref } from 'vue'
 import type { OptionAccessor, OptionAccessors } from '~/composables/useOptionList'
-import { createWarnOnce, mapKeyByValue, objectKeyWarning, readAccessor, readKey, resolveKeyOfValue } from '~/composables/useOptionList'
+import { createQueryMatcher, createWarnOnce, mapKeyByValue, objectKeyWarning, readAccessor, readKey, resolveKeyOfValue } from '~/composables/useOptionList'
 
 /**
  * The Tree model: Items normalised into Nodes, the Expanded state, the Visible Nodes and the
@@ -66,6 +66,22 @@ export interface UseTreeOptions<I> {
   selectParents: MaybeRefOrGetter<boolean>
   /** See CONTEXT.md — Cascade. The caller checks the prerequisites, such as `multiple`. */
   cascade?: MaybeRefOrGetter<boolean>
+  /** See CONTEXT.md — Search Query. Blank means no search. */
+  searchQuery?: MaybeRefOrGetter<string | undefined>
+  /** Matches an Item against the trimmed Search Query. By default, the Label contains it, in any case. */
+  filterFn?: MaybeRefOrGetter<((item: I, query: string) => boolean) | undefined>
+}
+
+/** The Nodes that a search shows. See CONTEXT.md — Matching Node, and DESIGN.md, "Search". */
+interface TreeSearch<I> {
+  matchKeys: Set<Key>
+  /** The Parent Nodes with a Matching Node below them. They start Expanded. */
+  ancestorKeys: Set<Key>
+  /**
+   * The children that the search leaves, by the Key of a Parent Node in `ancestorKeys`, and the
+   * roots by `null`. A Parent Node without an entry keeps all its children. See `searchedChildren`.
+   */
+  childrenByKey: Map<Key | null, TreeNode<I>[]>
 }
 
 /** The selection state of a Node. Only a Cascade makes a Node `partly` selected. */
@@ -132,33 +148,146 @@ export function useTree<I>(options: UseTreeOptions<I>) {
   /** Built only when `itemKey` and `itemValue` are both given: only then does a lookup need it. */
   const keyByValue = computed(() => mapKeyByValue(allNodes.value))
 
+  // ------------------------------------------------------------------ search
+
+  const query = computed(() => (toValue(options.searchQuery) ?? '').trim())
+
+  /** `null` when there is no search. A change of the Search Query, `filterFn` or `items` builds it again. */
+  const search = computed<TreeSearch<I> | null>(() => {
+    const matcher = createQueryMatcher(query.value, toValue(options.filterFn))
+    if (!matcher) return null
+    // A function declaration below does not keep the narrowing of `matcher`.
+    const matches = matcher
+    const result: TreeSearch<I> = { matchKeys: new Set(), ancestorKeys: new Set(), childrenByKey: new Map() }
+
+    /** The Nodes of `nodes` that are Matching Nodes or have one below them. */
+    function narrow(nodes: TreeNode<I>[]): TreeNode<I>[] | undefined {
+      let narrowed: TreeNode<I>[] | undefined
+      for (const node of nodes) {
+        if (walk(node)) (narrowed ??= []).push(node)
+      }
+      return narrowed
+    }
+
+    /** Returns `true` when `node` or a Node below it is a Matching Node. */
+    function walk(node: TreeNode<I>): boolean {
+      const matched = matches(node.item, node.label)
+      if (matched) result.matchKeys.add(node.key)
+      const narrowed = node.children && narrow(node.children)
+      if (!narrowed) return matched
+      result.ancestorKeys.add(node.key)
+      result.childrenByKey.set(node.key, narrowed)
+      return true
+    }
+
+    result.childrenByKey.set(null, narrow(roots.value) ?? [])
+    return result
+  })
+
+  const isSearching = computed(() => search.value !== null)
+  const matchCount = computed(() => search.value?.matchKeys.size ?? 0)
+
+  /** See CONTEXT.md — Matching Node. Always `false` without a search. */
+  function isMatch(node: TreeNode<I>) {
+    return !!search.value?.matchKeys.has(node.key)
+  }
+
+  /**
+   * See CONTEXT.md — Context Node. Not true for a Node below a Matching Node with no Matching Node
+   * below it, which the user expanded to see.
+   */
+  function isContextNode(node: TreeNode<I>) {
+    const result = search.value
+    return !!result && result.ancestorKeys.has(node.key) && !result.matchKeys.has(node.key)
+  }
+
+  const noNodes: TreeNode<I>[] = []
+
+  /**
+   * The children of `parent` that the search leaves, or the roots for `null`. Without a search,
+   * all of them. Expansion does not change the result.
+   *
+   * During a search, a Parent Node with no entry in `childrenByKey` is a Matching Node with no
+   * Matching Node below it, or a Node below one. It shows all its children when it is Expanded,
+   * so that its Expander is not empty. See DESIGN.md, "Search".
+   */
+  function searchedChildren(parent: TreeNode<I> | null): TreeNode<I>[] {
+    if (!parent) return search.value?.childrenByKey.get(null) ?? roots.value
+    return search.value?.childrenByKey.get(parent.key) ?? parent.children ?? noNodes
+  }
+
   // ------------------------------------------------------------------ expansion
 
-  const expandedKeys = computed(() => new Set(options.expanded.value ?? []))
+  /**
+   * The expansions and collapses that the user made during a search. The `expanded` model does
+   * not change during a search, except after a failed load. See CONTEXT.md — Expanded.
+   */
+  const searchToggles = shallowRef(new Map<Key, boolean>())
+
+  // Each change of the Search Query starts again from `ancestorKeys`, also a return to an earlier
+  // one. Synchronous, so that no read of `expandedKeys` sees the old toggles with the new query.
+  watch(query, () => {
+    if (searchToggles.value.size) searchToggles.value = new Map()
+  }, { flush: 'sync' })
+
+  /** A copy of `keys`, with each Key added when its toggle is `true` and removed otherwise. */
+  function applyToggles(keys: Set<Key>, toggles: Iterable<readonly [Key, boolean]>) {
+    const next = new Set(keys)
+    for (const [key, expand] of toggles) {
+      if (expand) next.add(key)
+      else next.delete(key)
+    }
+    return next
+  }
+
+  /** The Keys of the Expanded Parent Nodes, during a search too. */
+  const expandedKeys = computed(() => {
+    const result = search.value
+    if (!result) return new Set(options.expanded.value ?? [])
+    const toggles = searchToggles.value
+    return toggles.size ? applyToggles(result.ancestorKeys, toggles) : result.ancestorKeys
+  })
 
   function isExpanded(node: TreeNode<I>) {
     return isParent(node) && expandedKeys.value.has(node.key)
   }
 
   function setExpanded(nodes: TreeNode<I>[], expand: boolean) {
-    const next = new Set(expandedKeys.value)
-    let changed = false
-    for (const node of nodes) {
-      if (!isParent(node) || next.has(node.key) === expand) continue
-      if (expand) next.add(node.key)
-      else next.delete(node.key)
-      changed = true
+    const changes = nodes.filter(node => isParent(node) && expandedKeys.value.has(node.key) !== expand)
+    if (!changes.length) return
+    if (isSearching.value) {
+      const toggles = new Map(searchToggles.value)
+      for (const node of changes) toggles.set(node.key, expand)
+      searchToggles.value = toggles
+      return
     }
-    if (changed) options.expanded.value = [...next]
+    options.expanded.value = [...applyToggles(expandedKeys.value, changes.map(node => [node.key, expand] as const))]
+  }
+
+  /**
+   * Collapses `node` after its load fails. During a search, it collapses in the search expansion
+   * and in the `expanded` model. The model can still hold the Node, and the end of the search
+   * would then expand it again and load it again without a user action. See ADR-0020.
+   */
+  function collapseAfterFailedLoad(node: TreeNode<I>) {
+    // Without a search, `setExpanded` writes the model. A second write would emit
+    // `update:expanded` again, because the model updates only after the parent renders.
+    setExpanded([node], false)
+    if (!isSearching.value) return
+    const model = options.expanded.value ?? []
+    if (model.includes(node.key)) options.expanded.value = model.filter(key => key !== node.key)
   }
 
   function toggle(node: TreeNode<I>) {
     setExpanded([node], !isExpanded(node))
   }
 
-  /** The `*` key: expands every Parent Node among the siblings of `node`, and `node` too. */
+  /**
+   * The `*` key: expands every Parent Node among the siblings of `node` that the search leaves,
+   * and `node` too.
+   */
   function expandSiblings(node: TreeNode<I>) {
-    setExpanded(node.parent?.children ?? roots.value, true)
+    setExpanded(searchedChildren(node.parent), true)
   }
 
   /** See CONTEXT.md — Visible Nodes. */
@@ -167,10 +296,10 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     function walk(nodes: TreeNode<I>[]) {
       for (const node of nodes) {
         result.push(node)
-        if (isExpanded(node)) walk(node.children!)
+        if (isExpanded(node)) walk(searchedChildren(node))
       }
     }
-    walk(roots.value)
+    walk(searchedChildren(null))
     return result
   })
 
@@ -178,8 +307,9 @@ export function useTree<I>(options: UseTreeOptions<I>) {
   const visibleIndex = computed(() => new Map(visibleNodes.value.map((node, index) => [node.key, index])))
 
   /**
-   * `node` when it is a Visible Node, else its nearest ancestor that is one. A root Node is
-   * always visible, so this returns a Node for every Node of the current Tree.
+   * `node` when it is a Visible Node, else its nearest ancestor that is one. Without a search, a
+   * root Node is always visible, so this returns a Node for every Node of the current Tree. A
+   * search can hide all the ancestors, and this then returns `undefined`.
    *
    * `node` can come from an earlier build. Its ancestors then resolve by Key against the
    * current Visible Nodes, which is what lets focus survive an `items` change.
@@ -403,8 +533,16 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     visibleIndex,
     nodeByKey,
     nearestVisible,
+    query,
+    isSearching,
+    matchCount,
+    isMatch,
+    isContextNode,
+    searchedChildren,
+    expandedKeys,
     isExpanded,
     setExpanded,
+    collapseAfterFailedLoad,
     toggle,
     expandSiblings,
     keyOfValue,
