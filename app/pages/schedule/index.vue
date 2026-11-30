@@ -230,7 +230,7 @@ function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, start: n
           </Tabs>
           <div class="min-w-btn" />
         </div>
-        <div class="mt-4 flex items-center">
+        <div class="mt-4 flex flex-wrap items-center">
           <button class="btn btn-outline" @click="goToToday">
             Today
           </button>

@@ -33,6 +33,7 @@
   "sort_list": "Sort",
   "download": "Download",
   "select_all": "Select All",
+  "select_all_in": "Select all in {name}",
   "export": "Export",
 
   "add_country": "Add country",

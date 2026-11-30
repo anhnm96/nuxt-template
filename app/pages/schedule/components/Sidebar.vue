@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import type { Dayjs } from 'dayjs/esm'
 import type { CalendarGroup } from '~/services/schedule'
-import AccordionContent from '~/components/base/accordion/AccordionContent.vue'
-import AccordionHeader from '~/components/base/accordion/AccordionHeader.vue'
-import AccordionPanel from '~/components/base/accordion/AccordionPanel.vue'
+import CalendarGroupSection from './CalendarGroupSection.vue'
 
 defineProps<{
   calendars: CalendarGroup[]
@@ -66,28 +64,13 @@ const currentLanguage = computed(() => {
     </div>
 
     <div class="w-(--sidebar-width-open) px-4">
-      <AccordionPanel
+      <CalendarGroupSection
         v-for="group in calendars"
         :key="group.id"
-        expanded
+        v-model:selected="selectedCalendarIds"
+        :group
         class="not-first:mt-6"
-      >
-        <AccordionHeader class="text-base font-medium">
-          {{ group.title }}
-        </AccordionHeader>
-        <AccordionContent>
-          <div class="flex flex-col gap-1">
-            <Checkbox
-              v-for="item in group.children" :key="item.id"
-              v-model="selectedCalendarIds"
-              label-props="p-1"
-              :style="{ '--background': item.color }"
-              :label="item.title"
-              :value="item.id"
-            />
-          </div>
-        </AccordionContent>
-      </AccordionPanel>
+      />
     </div>
   </aside>
 </template>

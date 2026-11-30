@@ -110,7 +110,7 @@ const {
   selectedItems,
   isAllSelected,
   canSelectAllItems,
-  hasSelectedItem,
+  isSomeSelected,
   toggleSelectAll,
   isItemChecked,
   selectItem,
@@ -304,7 +304,7 @@ provideProductsRootContext({
                 <th>
                   <div class="flex justify-center">
                     <Checkbox
-                      :indeterminate="hasSelectedItem && !isAllSelected"
+                      :indeterminate="isSomeSelected"
                       :model-value="isAllSelected"
                       :disabled="!canSelectAllItems"
                       @change="toggleSelectAll"

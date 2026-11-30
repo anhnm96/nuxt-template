@@ -8,13 +8,13 @@ Tracks which rows of a list are checked: single toggles, shift-click ranges and 
 
 ```ts
 // No adapter: selectedItems holds the items themselves.
-function useCheckbox<T>(options: UseCheckboxOptions<T>): UseCheckboxReturn<T, T>
+function useCheckbox<T>(options: UseCheckboxOptions<T, undefined, T>): UseCheckboxReturn<T, T>
 
 // A key of T: selectedItems holds that property of each item.
-function useCheckbox<T, K extends keyof T>(options: UseCheckboxOptions<T, K>): UseCheckboxReturn<T, T[K]>
+function useCheckbox<T, K extends keyof T>(options: UseCheckboxOptions<T, K, T[K]>): UseCheckboxReturn<T, T[K]>
 
 // A function: selectedItems holds whatever it returns.
-function useCheckbox<T, R>(options: UseCheckboxOptions<T, (item: T) => R>): UseCheckboxReturn<T, R>
+function useCheckbox<T, R>(options: UseCheckboxOptions<T, (item: T) => R, R>): UseCheckboxReturn<T, R>
 ```
 
 The overloads are deliberate. One generic adapter parameter constrained to `keyof T | ((item: T) => unknown)` reads better, but TypeScript then gives a bare `row => row.id` no contextual type. TypeScript reports the parameter as implicit `any`, and the value type uses its default.
@@ -26,15 +26,17 @@ The overloads are deliberate. One generic adapter parameter constrained to `keyo
 | `items` | `MaybeRefOrGetter<readonly T[]>` | required | The rows, in the order they appear. A shift range uses the order of this list. |
 | `valueAdapter` | `keyof T \| (item: T) => R` | the item itself | Reads the checked value from a row. A string reads that property. |
 | `canSelectItemFn` | `(item: T) => boolean` | `() => true` | Which rows a click, select-all and a shift range can check. |
-| `initialItems` | `readonly T[]` | `[]` | Rows that start checked. Each row goes through `valueAdapter`. |
+| `initialItems` | `readonly T[]` | `[]` | Rows that start checked. Each row goes through `valueAdapter`. Ignored in controlled mode. |
+| `selectedItems` | `Ref<V[]>` | none | Turns on controlled mode. See the notes. |
 
 ### Return value
 
 | Name | Type | What it is |
 | --- | --- | --- |
-| `selectedItems` | `ShallowRef<V[]>` | The checked values, not the rows. |
-| `hasSelectedItem` | `ComputedRef<boolean>` | At least one value is checked. |
+| `selectedItems` | `Ref<V[]>` | The checked values, not the rows. |
+| `hasSelectedItem` | `ComputedRef<boolean>` | At least one value is checked. Use it for bulk actions. In controlled mode it includes values of other lists. |
 | `isAllSelected` | `ComputedRef<boolean>` | Every selectable row is checked. `false` when no row is selectable. |
+| `isSomeSelected` | `ComputedRef<boolean>` | Some, but not all, selectable rows are checked. Use it for the indeterminate state. |
 | `canSelectAllItems` | `ComputedRef<boolean>` | At least one row is selectable. |
 | `toggleSelectAll` | `() => void` | Checks every selectable row, or unchecks them when all are already checked. |
 | `isItemChecked` | `(item: T) => boolean` | Whether a row's value is checked. |
@@ -51,7 +53,7 @@ const {
   selectedItems,
   isAllSelected,
   canSelectAllItems,
-  hasSelectedItem,
+  isSomeSelected,
   toggleSelectAll,
   isItemChecked,
   selectItem,
@@ -66,14 +68,14 @@ const {
 <template>
   <input
     type="checkbox"
-    :indeterminate="hasSelectedItem && !isAllSelected"
+    :indeterminate="isSomeSelected"
     :checked="isAllSelected"
     :disabled="!canSelectAllItems"
     @change="toggleSelectAll"
   >
   <!-- OR -->
   <Checkbox
-    :indeterminate="hasSelectedItem && !isAllSelected"
+    :indeterminate="isSomeSelected"
     :model-value="isAllSelected"
     :disabled="!canSelectAllItems"
     @change="toggleSelectAll"
@@ -106,3 +108,4 @@ Pass the click `event`. It carries `shiftKey`, which is what turns a click into 
 
 - `clearSelectedItems()` drops every checked value whose row is selectable or no longer in `items`. It keeps the value of a row that is still present but unselectable. `clearSelectedItems(true)` empties the list. Both reset the range anchor.
 - `selectedItems` is a `shallowRef`, so object values stay raw and identity matching works. Assign a new array to change it from outside; Vue does not track a `push`.
+- **Controlled mode.** Pass your own ref as the `selectedItems` option, and the composable reads and writes that ref. Several instances can share one ref, for example one for each group over a single id list. Each instance computes `isAllSelected`, `isSomeSelected` and select-all from its own rows only. Use a `shallowRef` when the values are objects. A `defineModel` ref is also valid.

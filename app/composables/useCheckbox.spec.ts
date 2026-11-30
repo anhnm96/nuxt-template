@@ -96,3 +96,83 @@ describe('useCheckbox', () => {
     expect(selectedItems.value).toEqual([])
   })
 })
+
+describe('useCheckbox controlled mode', () => {
+  // Two groups write to one shared id list, as the schedule sidebar does.
+  function setupGroups() {
+    const shared = shallowRef<number[]>([])
+    const groupA = ref<Row[]>([{ id: 1, name: 'a' }, { id: 2, name: 'b' }])
+    const groupB = ref<Row[]>([{ id: 3, name: 'c' }, { id: 4, name: 'd' }])
+    const a = useCheckbox({ items: groupA, valueAdapter: r => r.id, selectedItems: shared })
+    const b = useCheckbox({ items: groupB, valueAdapter: r => r.id, selectedItems: shared })
+    return { shared, groupA, groupB, a, b }
+  }
+
+  it('reads and writes the ref it receives', () => {
+    const { shared, groupA, a } = setupGroups()
+    expect(a.selectedItems).toBe(shared)
+    a.selectItem(groupA.value[0]!)
+    expect(shared.value).toEqual([1])
+  })
+
+  it('keeps the state of one group apart from the other', () => {
+    const { groupA, a, b } = setupGroups()
+    a.selectItem(groupA.value[0]!)
+    expect(a.isSomeSelected.value).toBe(true)
+    expect(a.isAllSelected.value).toBe(false)
+    expect(b.isSomeSelected.value).toBe(false)
+    expect(b.isAllSelected.value).toBe(false)
+  })
+
+  it('toggles only its own rows with select-all', () => {
+    const { shared, a, b } = setupGroups()
+    b.toggleSelectAll()
+    a.toggleSelectAll()
+    expect(shared.value).toEqual([3, 4, 1, 2])
+    expect(a.isAllSelected.value).toBe(true)
+    expect(a.isSomeSelected.value).toBe(false)
+    a.toggleSelectAll()
+    expect(shared.value).toEqual([3, 4])
+    expect(b.isAllSelected.value).toBe(true)
+  })
+
+  it('completes an indeterminate group when select-all runs', () => {
+    const { groupA, a } = setupGroups()
+    a.selectItem(groupA.value[0]!)
+    a.toggleSelectAll()
+    expect(a.isAllSelected.value).toBe(true)
+  })
+
+  it('ignores a checked locked row in the group state', () => {
+    const shared = shallowRef<number[]>([2])
+    const items = ref(rows())
+    const box = useCheckbox({ items, valueAdapter: r => r.id, canSelectItemFn: r => r.id !== 2, selectedItems: shared })
+    expect(box.isSomeSelected.value).toBe(false)
+    box.toggleSelectAll()
+    expect(box.isAllSelected.value).toBe(true)
+    expect(box.isSomeSelected.value).toBe(false)
+  })
+
+  it('reports no state for an empty list', () => {
+    const empty = useCheckbox<Row>({ items: [], selectedItems: shallowRef<Row[]>([]) })
+    expect(empty.canSelectAllItems.value).toBe(false)
+    expect(empty.isAllSelected.value).toBe(false)
+    expect(empty.isSomeSelected.value).toBe(false)
+  })
+
+  it('ignores initialItems', () => {
+    const shared = shallowRef<number[]>([])
+    const items = ref(rows())
+    useCheckbox({ items, valueAdapter: r => r.id, selectedItems: shared, initialItems: [items.value[0]!] })
+    expect(shared.value).toEqual([])
+  })
+
+  it('selects a shift range within one group', () => {
+    const shared = shallowRef<number[]>([])
+    const items = ref(rows())
+    const box = useCheckbox({ items, valueAdapter: r => r.id, selectedItems: shared })
+    box.selectItem(items.value[0]!)
+    box.selectItem(items.value[2]!, { shiftKey: true })
+    expect(shared.value).toEqual([1, 2, 3])
+  })
+})

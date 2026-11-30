@@ -28,6 +28,7 @@
   "sort_list": "順序管理",
   "download": "ダウンロード",
   "select_all": "全選択",
+  "select_all_in": "{name}をすべて選択",
   "add_country": "国を追加",
   "export": "エクスポート",
   "region_select": "基本地域",
