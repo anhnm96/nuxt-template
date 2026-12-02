@@ -17,7 +17,20 @@ list. A drag moves the event in the query cache at once and restores it if the
 write fails.
 
 The backend is an MSW mock (`app/msw/schedule-handlers.ts`). It holds the events
-in memory, and a page reload seeds them again from `events.mock.json`.
+in memory, and a page reload seeds them again around today's date
+(`app/msw/mocks/schedule/seed.ts`):
+
+- The series have fixed start dates in 2024, so their occurrences do not move with
+  today. Their exceptions do: a moved standup this week, a cancelled standup next
+  week and a longer next sprint review.
+- Each week within `WEEKS_AROUND` of the current week gets one-off events. Most
+  come from a stable pseudo-random draw. The draw uses the week number, so a week keeps its
+  events on every reload and when today moves to another week.
+- The current week always gets the layout edge cases: overlapping events, an event
+  that ends after midnight, a timed event longer than 24 hours and a multi-day
+  all-day event. They also move with today.
+
+The calendars come from `calendars.mock.json`.
 
 ## Repeating events
 

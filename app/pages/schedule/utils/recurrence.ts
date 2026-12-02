@@ -3,7 +3,7 @@ import type { EditScope, Recurrence, ScheduleEvent, ScheduleEventInput } from '~
 import dayjs from 'dayjs/esm'
 import { API_DATE_FORMAT, EDIT_SCOPE, MONTHLY_BY, RECURRENCE_FREQ } from '~/services/schedule'
 
-const DAY_FORMAT = 'YYYY-MM-DD'
+export const DAY_FORMAT = 'YYYY-MM-DD'
 
 /**
  * Stops a rule that can never produce a date, for example "every 50 years on Feb 29".
@@ -37,6 +37,11 @@ function mondayIndex(weekday: number) {
   return (weekday + 6) % 7
 }
 
+/** The Monday of the week that contains `day`, at the same time of day. */
+export function mondayOf(day: Dayjs) {
+  return day.subtract(mondayIndex(day.day()), 'day')
+}
+
 function* candidateDates(first: Dayjs, rule: Recurrence): Generator<Dayjs> {
   const interval = Math.max(1, rule.interval)
 
@@ -48,7 +53,7 @@ function* candidateDates(first: Dayjs, rule: Recurrence): Generator<Dayjs> {
       case RECURRENCE_FREQ.WEEKLY: {
         const weekdays = rule.weekdays?.length ? rule.weekdays : [first.day()]
         const sorted = [...new Set(weekdays)].sort((a, b) => mondayIndex(a) - mondayIndex(b))
-        const monday = first.subtract(mondayIndex(first.day()), 'day').add(k * interval, 'week')
+        const monday = mondayOf(first).add(k * interval, 'week')
         for (const weekday of sorted) {
           const date = monday.add(mondayIndex(weekday), 'day')
           if (!date.isBefore(first, 'day')) yield date

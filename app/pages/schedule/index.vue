@@ -216,7 +216,7 @@ async function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, st
       recurrence: source.recurrence,
     },
   }).catch(() => {
-    // The mutation shows the error and puts the event back.
+    // The mutation shows the error and restores the event.
   })
 }
 </script>

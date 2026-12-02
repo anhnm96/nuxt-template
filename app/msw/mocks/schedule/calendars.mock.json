@@ -1,0 +1,18 @@
+[
+  {
+    "id": "owned-calendars",
+    "title": "Owned Calendars",
+    "children": [
+      { "id": "personal", "title": "Personal", "color": "var(--color-blue-500)" },
+      { "id": "learning", "title": "Learning", "color": "var(--color-green-500)" }
+    ]
+  },
+  {
+    "id": "other-calendars",
+    "title": "Other Calendars",
+    "children": [
+      { "id": "product-team", "title": "Product Team", "color": "var(--color-purple-500)" },
+      { "id": "support", "title": "Support", "color": "var(--color-red-500)" }
+    ]
+  }
+]

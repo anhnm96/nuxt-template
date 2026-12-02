@@ -1,5 +1,6 @@
 import type { StoredEvent } from '~/pages/schedule/utils/recurrence'
 import type { CalendarGroup, EditScope, ScheduleEventInput } from '~/services/schedule'
+import dayjs from 'dayjs/esm'
 import { delay, http, HttpResponse } from 'msw'
 import { deleteFromEvent, editEvent, expandEvent } from '~/pages/schedule/utils/recurrence'
 
@@ -9,16 +10,19 @@ const WRITE_DELAY_MS = 300
 interface Store { calendars: CalendarGroup[], events: StoredEvent[] }
 
 /**
- * The in-memory backend. A page reload seeds it again from the JSON file,
- * so every session starts from the same data.
+ * The in-memory backend. A page reload seeds it again around today's date,
+ * so the current weeks always have events.
  */
 let store: Store | undefined
 let nextId = 1
 
 async function getStore() {
   if (!store) {
-    const mock = await import('./mocks/schedule/events.mock.json')
-    store = structuredClone(mock.default.data) as Store
+    const [calendars, { seedEvents }] = await Promise.all([
+      import('./mocks/schedule/calendars.mock.json'),
+      import('./mocks/schedule/seed'),
+    ])
+    store = { calendars: structuredClone(calendars.default), events: seedEvents(dayjs()) }
   }
   return store
 }
