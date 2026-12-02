@@ -21,6 +21,7 @@ function harness(labels: string[], options: { loop?: boolean, disabled?: number[
   return {
     nav,
     press: (key: string) => nav.handleKeydown(new KeyboardEvent('keydown', { key })),
+    resetTypeahead: () => nav.resetTypeahead(),
     at: () => labels[cursor],
   }
 }
@@ -147,11 +148,42 @@ describe('useListNavigation — typeahead', () => {
     expect(h.at()).toBe('Duplicate')
   })
 
-  it('does not treat Space as a typeahead character', () => {
+  it('does not start a Typeahead with Space', () => {
     // Space activates the row in every consumer, so the composable must leave it alone.
     const h = harness(['a', 'b'], { from: 0 })
+    expect(h.nav.isTyping()).toBe(false)
     expect(h.press(' ')).toBe(false)
     expect(h.at()).toBe('a')
+  })
+
+  it('takes Space inside a buffer, so a two-word Label matches past its gap', () => {
+    // Each keystroke searches from the row after the cursor, so `new` lands on Newark first.
+    const h = harness(['Newark', 'New Jersey', 'New York'], { from: 0 })
+    for (const key of 'new') h.press(key)
+    expect(h.at()).toBe('Newark')
+    expect(h.nav.isTyping()).toBe(true)
+    expect(h.press(' ')).toBe(true)
+    expect(h.at()).toBe('New Jersey')
+    h.press('y')
+    expect(h.at()).toBe('New York')
+  })
+
+  it('gives Space back to the host once a dead end drops the buffer', () => {
+    const h = harness(['Copy', 'Delete'], { from: 0 })
+    h.press('z')
+    expect(h.nav.isTyping()).toBe(false)
+    expect(h.press(' ')).toBe(false)
+  })
+
+  it('ignores accents in the Label and in the typed key', () => {
+    const h = harness(['Apple', 'Édition', 'Zoom'], { from: 0 })
+    h.press('e')
+    expect(h.at()).toBe('Édition')
+    h.resetTypeahead()
+    h.press('z')
+    h.resetTypeahead()
+    h.press('é')
+    expect(h.at()).toBe('Édition')
   })
 
   it('can be switched off', () => {

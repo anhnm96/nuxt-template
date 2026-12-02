@@ -102,7 +102,7 @@ export interface UseOptionListOptions<T> {
    * popup closes, an Autocomplete models it and keeps it. See CONTEXT.md — Search Query, Query.
    */
   query?: MaybeRefOrGetter<string>
-  /** How a Label is matched. Defaults to a case-insensitive substring match. */
+  /** How a Label is matched. Defaults to a substring match that ignores case and accents. */
   filterFn?: MaybeRefOrGetter<((item: T, query: string) => boolean) | undefined>
   /**
    * Render every Option untouched, whatever the Query holds. Both hosts pass `externalFilter`
@@ -204,7 +204,8 @@ export function objectKeyWarning(componentName: string, key: Key): string | null
 
 /**
  * The match rule of a query, which `Select`, `Autocomplete` and `Tree` share: `filterFn` with the
- * trimmed query, else a Label that contains the query in any case. `null` for a blank query.
+ * trimmed query, else a Label that contains the query in any case and with any accents (see
+ * `foldText`). `null` for a blank query.
  */
 export function createQueryMatcher<T>(
   query: string,
@@ -214,8 +215,8 @@ export function createQueryMatcher<T>(
   if (!q) return null
   if (filterFn) return item => filterFn(item, q)
   // Folded one time, not for each Item.
-  const needle = q.toLowerCase()
-  return (_item, label) => label.toLowerCase().includes(needle)
+  const needle = foldText(q)
+  return (_item, label) => foldText(label).includes(needle)
 }
 
 /**

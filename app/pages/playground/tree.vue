@@ -238,12 +238,13 @@ const bigTree = useTemplateRef<{ matchCount: number }>('bigTree')
  * cannot mark it: a `filterFn` can match on something other than the Label.
  */
 function highlight(label: string, matched: boolean) {
-  const query = bigQuery.value.trim().toLowerCase()
+  const query = foldText(bigQuery.value.trim())
   if (!matched || !query) return [{ text: label, match: false }]
   const parts: { text: string, match: boolean }[] = []
-  const lower = label.toLowerCase()
+  // `foldText` keeps the length, so an index into `folded` is an index into `label`.
+  const folded = foldText(label)
   let start = 0
-  for (let at = lower.indexOf(query); at !== -1; at = lower.indexOf(query, start)) {
+  for (let at = folded.indexOf(query); at !== -1; at = folded.indexOf(query, start)) {
     if (at > start) parts.push({ text: label.slice(start, at), match: false })
     parts.push({ text: label.slice(at, at + query.length), match: true })
     start = at + query.length

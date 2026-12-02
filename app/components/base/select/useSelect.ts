@@ -24,7 +24,7 @@ export interface UseSelectOptions<T> {
   id: MaybeRefOrGetter<string>
   isOpen: Ref<boolean>
   searchable?: MaybeRefOrGetter<boolean | undefined>
-  /** How a Label is matched. Defaults to a case-insensitive substring match. */
+  /** How a Label is matched. Defaults to a substring match that ignores case and accents. */
   filterFn?: MaybeRefOrGetter<((item: T, query: string) => boolean) | undefined>
   /** The parent narrows `items` itself (server-side search); render them untouched. */
   externalFilter?: MaybeRefOrGetter<boolean | undefined>
@@ -157,6 +157,8 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
         // When searchable, Space must type a space — otherwise searching "call of duty"
         // selects something mid-word.
         if (searchable) return
+        // Inside a Typeahead buffer, Space is part of the typed text. The shared keymap takes it.
+        if (nav.isTyping()) break
         event.preventDefault()
         return selectActive()
       case 'Tab':

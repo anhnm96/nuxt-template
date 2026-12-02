@@ -172,8 +172,8 @@ goes round the whole Menu.
 | `ArrowDown` / `ArrowUp` | ±1, **wrapping** at the ends |
 | `Home` / `End` | First / last enabled item |
 | `PageDown` / `PageUp` | ±10, clamped at the ends |
-| `Enter` / `Space` | Activate the Focused Item, then dismiss the Host |
-| printable character | Typeahead to the next matching Label. Repeating one character walks the rows starting with it |
+| `Enter` / `Space` | Activate the Focused Item, then dismiss the Host. Inside a Typeahead buffer, Space is part of the typed text |
+| printable character | Typeahead to the next matching Label, ignoring case and accents. Repeating one character walks the rows starting with it |
 | `Tab` | Dismiss the Host, activate nothing |
 | `Shift`+`F10`, context-menu key | Swallowed. A Menu is already a context menu, and the browser's own would open on top of it |
 | `Escape` | The Host dismisses. The Menu does not handle it. |

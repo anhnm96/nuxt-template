@@ -7,7 +7,7 @@ import type { MaybeRefOrGetter } from 'vue'
 export interface NavigableEntry {
   /** Skipped by movement and by Typeahead. */
   disabled: boolean
-  /** Matched by Typeahead, case-insensitively. */
+  /** Matched by Typeahead, ignoring case and accents. */
   label: string
 }
 
@@ -40,12 +40,12 @@ const TYPEAHEAD_RESET_MS = 500
 const PAGE_SIZE = 10
 
 /**
- * Space never reaches Typeahead: it activates the row under the cursor in every widget that
- * uses this, and a Typeahead buffer cannot usefully start with one. A space *inside* a
- * buffer is lost with it, which costs the second word of a two-word Label.
+ * Space reaches Typeahead only inside a buffer. Space activates the row under the cursor in
+ * every widget that uses this, and a buffer cannot usefully start with one. Inside a buffer,
+ * it is the gap in a two-word Label. See base/menu/DESIGN.md — "Space inside a Typeahead".
  */
-function isTypeaheadKey(event: KeyboardEvent) {
-  return event.key.length === 1 && event.key !== ' '
+function isTypeaheadKey(event: KeyboardEvent, typing: boolean) {
+  return event.key.length === 1 && (event.key !== ' ' || typing)
     && !event.ctrlKey && !event.metaKey && !event.altKey
 }
 
@@ -131,6 +131,13 @@ export function useListNavigation(options: UseListNavigationOptions) {
   }
 
   /**
+   * Whether a Typeahead buffer is active. While it is, `handleKeydown` takes Space as part of
+   * the buffer. A host that activates on Space must call this first. If it returns `true`, the
+   * host must send Space to `handleKeydown` and must not activate.
+   */
+  const isTyping = () => typeaheadBuffer !== ''
+
+  /**
    * The first enabled row whose Label starts with `query`, scanning from `start` and
    * wrapping once. `-1` when none matches.
    */
@@ -138,7 +145,7 @@ export function useListNavigation(options: UseListNavigationOptions) {
     for (let step = 0; step < list.length; step++) {
       const index = (start + step) % list.length
       const entry = list[index]!
-      if (!entry.disabled && entry.label.toLowerCase().startsWith(query)) return index
+      if (!entry.disabled && foldText(entry.label).startsWith(query)) return index
     }
     return -1
   }
@@ -152,7 +159,7 @@ export function useListNavigation(options: UseListNavigationOptions) {
    */
   function typeahead(char: string) {
     clearTimeout(typeaheadTimer)
-    typeaheadBuffer += char.toLowerCase()
+    typeaheadBuffer += foldText(char)
     typeaheadTimer = setTimeout(resetTypeahead, TYPEAHEAD_RESET_MS)
 
     const list = options.entries()
@@ -191,7 +198,8 @@ export function useListNavigation(options: UseListNavigationOptions) {
   /**
    * Handles the movement keys only, and returns whether it consumed the event. A key it
    * consumed is already `preventDefault`ed; anything else is the host's to deal with —
-   * notably `Enter`, `Space`, `Escape` and `Tab`, which commit or dismiss rather than move.
+   * notably `Enter`, `Escape`, `Tab`, and `Space` outside a Typeahead buffer, which commit or
+   * dismiss rather than move.
    */
   function handleKeydown(event: KeyboardEvent): boolean {
     switch (event.key) {
@@ -214,7 +222,7 @@ export function useListNavigation(options: UseListNavigationOptions) {
         move(-PAGE_SIZE, false)
         break
       default:
-        if (!(toValue(options.typeahead) ?? true) || !isTypeaheadKey(event)) return false
+        if (!(toValue(options.typeahead) ?? true) || !isTypeaheadKey(event, isTyping())) return false
         typeahead(event.key)
     }
     event.preventDefault()
@@ -235,6 +243,7 @@ export function useListNavigation(options: UseListNavigationOptions) {
     lastEnabled,
     typeahead,
     resetTypeahead,
+    isTyping,
     handleKeydown,
   }
 }

@@ -50,7 +50,7 @@ Press Enter to commit the active row. The host handles Enter and decides what to
 ```ts
 interface NavigableEntry {
   disabled: boolean // skipped by movement and by Typeahead
-  label: string // matched by Typeahead, case-insensitively
+  label: string // matched by Typeahead, ignoring case and accents
 }
 
 function useListNavigation(options: UseListNavigationOptions): {
@@ -61,6 +61,7 @@ function useListNavigation(options: UseListNavigationOptions): {
   lastEnabled: () => number
   typeahead: (char: string) => void
   resetTypeahead: () => void
+  isTyping: () => boolean
   handleKeydown: (event: KeyboardEvent) => boolean
 }
 ```
@@ -81,12 +82,12 @@ function useListNavigation(options: UseListNavigationOptions): {
 - **`Home`, `End`, `PageUp` and `PageDown`** always clamp, because they name an absolute place rather than a step. The page keys move by a flat 10 rows, not a measured viewport.
 - **From nowhere** (`index() === -1`) a downward step enters at the top and an upward step enters at the bottom.
 - **Disabled rows** are skipped. Without wrapping, a move that lands on a run of disabled rows at the end of the list settles on the last enabled row instead of giving up. `-1` comes back only when every row is disabled.
-- **Typeahead** matches the start of a Label, case-insensitively, scanning from the row after the cursor and wrapping once. The buffer clears after 500 ms without a keystroke, and at once when nothing matches.
+- **Typeahead** matches the start of a Label, ignoring case and accents, scanning from the row after the cursor and wrapping once. The buffer clears after 500 ms without a keystroke, and at once when nothing matches.
 - **A repeated letter** walks the rows that start with it, but only after the buffer as typed has matched nothing. A list that holds `Aardvark` answers a second `a` with that row. This follows the order of the APG select-only combobox.
 
 ## Notes
 
-- `Space` never reaches Typeahead, because it activates the row under the cursor in every host. A space inside a buffer is lost, which costs the second word of a two-word Label.
+- `Space` does not start a Typeahead buffer, because it activates the row under the cursor in every host. Inside a buffer, `Space` is part of the typed text, so "new y" reaches "New York". While `isTyping()` is `true`, `handleKeydown` takes `Space`. A host that activates on `Space` must check `isTyping()` first and send `Space` to `handleKeydown` instead.
 - Typeahead ignores keys held with `Ctrl`, `Meta` or `Alt`.
 - `firstEnabled` and `lastEnabled` return positions without moving the cursor. Use them to place a popup on open, or to re-seat a cursor the list no longer holds. They return `-1` for an all-disabled list, and a host can act on that.
 - The Typeahead timer is cleared when the owning scope is disposed.

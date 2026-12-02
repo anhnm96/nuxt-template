@@ -245,14 +245,20 @@ the old code did, once per site.
 
 The injection carries a no-op fallback, so a Menu rendered outside any popover still works.
 
-## Space is not a Typeahead character
+## Space inside a Typeahead
 
-`useListNavigation` excludes `' '` from Typeahead. Space activates the Focused Item in every
-widget that uses the composable, and a Typeahead buffer cannot usefully start with one.
+Space starts no Typeahead. It activates the Focused Item in every widget that uses
+`useListNavigation`, and a Typeahead buffer cannot usefully start with one.
 
-The cost is real and accepted: a space *inside* a buffer is lost with it, so typing
-"new y" to reach "New York" does not work. `Select` makes the same trade for the same
-reason, and solves the long-label case with a search field instead.
+Inside a buffer, Space is part of the typed text, so typing "new y" reaches "New York". While
+`nav.isTyping()` is true, `handleKeydown` takes Space. A host that activates on Space must
+check `isTyping()` first and send Space to `handleKeydown` instead. Here, `MenuItem` reads it through the Menu
+context and does not activate; the Space then bubbles to the Menu. `Select` and `Tree` do the
+same in their own keymaps. A buffer that matches nothing is dropped at once, so after a typo
+Space activates again. ui-sdk's `createListbox` uses the same rule.
+
+Typeahead also ignores case and accents: it matches through `foldText`, so `e` reaches
+"Édition".
 
 ## Typeahead follows APG's order
 

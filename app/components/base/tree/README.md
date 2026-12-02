@@ -367,7 +367,7 @@ const tree = useTemplateRef<{ matchCount: number }>('tree')
 ```
 
 - **Matching.** The Tree trims the Search Query, and a blank one shows every Node. By default, a
-  Node matches when its Label contains the Search Query, in any case. `filterFn(item, query)`
+  Node matches when its Label contains the Search Query, ignoring case and accents. `filterFn(item, query)`
   replaces this rule. Define it in `<script setup>`: a new function searches again.
 - **Only loaded Nodes match.** The Tree does not call `loadChildren` to search. For a server
   search, change `items` and leave `searchQuery` empty.
@@ -451,7 +451,7 @@ example after `moveTreeItems`.
 | `moveMessages` | `Partial<TreeMoveMessages<I>>` | English | The live-region text of a keyboard Move, and the drag image of several Nodes. Pass `$t()` output to translate. |
 | `virtual` | `boolean \| { rowHeight?: number }` | `false` | Renders only the rows in view. See [Virtual mode](#virtual-mode). |
 | `searchQuery` | `string` | — | Shows only the Matching Nodes and their ancestors. See [Search](#search). |
-| `filterFn` | `(item, query) => boolean` | Label contains, in any case | Matches an Item against the trimmed Search Query. See [Search](#search). |
+| `filterFn` | `(item, query) => boolean` | Label contains, ignoring case and accents | Matches an Item against the trimmed Search Query. See [Search](#search). |
 | `disabled` | `boolean` | `false` | Removes the Tree from the tab order and ignores every interaction. |
 | `modelValue` | `V \| null`, or `V[]` with `multiple` | — | The selection. See [Selection](#selection). |
 | `expanded` | `Key[]` | `[]` | The Keys of the Expanded Parent Nodes. |
@@ -533,7 +533,7 @@ are all Expanded.
 | `Home` / `End` | Moves to the first or last Visible Node. |
 | `Enter` / `Space` | Selects the Node, as a click does. On a Node that cannot be selected, toggles a Parent Node. |
 | `*` | Expands every Parent Node among the siblings of the Focused Node. |
-| Printable characters | Typeahead: moves to the next Visible Node whose Label starts with the typed text. |
+| Printable characters | Typeahead: moves to the next Visible Node whose Label starts with the typed text, ignoring case and accents. Inside a Typeahead buffer, Space is part of the typed text and does not select. |
 
 Disabled Nodes are not skipped. `PageUp` and `PageDown` are not Tree keys. The browser uses
 them to scroll the nearest element that scrolls: the virtual Tree itself, or else the page. They

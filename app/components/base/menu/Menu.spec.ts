@@ -460,8 +460,20 @@ describe('menu — activation', () => {
     expect(onSelect).toHaveBeenCalledOnce()
   })
 
+  it('takes Space inside a Typeahead buffer as part of the typed text, and does not activate', async () => {
+    const onSelect = vi.fn()
+    mountMenu(() => [
+      h(MenuItem, { onSelect }, () => 'New file'),
+      h(MenuItem, { onSelect }, () => 'New window'),
+    ])
+    items()[0]!.focus()
+    for (const key of 'new w') await press(key)
+    expect(focusedLabel()).toBe('New window')
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
   it('activates on Space rather than starting a Typeahead', async () => {
-    // `useListNavigation` excludes Space from Typeahead precisely so this works.
+    // `useListNavigation` does not start a Typeahead with Space precisely so this works.
     const onSelect = vi.fn()
     mountMenu(() => [h(MenuItem, { onSelect }, () => 'Add')])
     items()[0]!.focus()

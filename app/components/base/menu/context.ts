@@ -5,6 +5,11 @@ export interface MenuContext {
    * the Host is.
    */
   onItemActivate: () => void
+  /**
+   * Whether a Typeahead buffer is active. A Menu Item does not activate on Space while it is,
+   * and the Space bubbles to the Menu, which adds it to the buffer.
+   */
+  isTyping: () => boolean
 }
 
 export const [provideMenuContext, injectMenuContext] = createContext<MenuContext>('MenuContext')

@@ -159,11 +159,13 @@ function handleKeydown(event: KeyboardEvent) {
   }
 
   // `Enter` and `Space` belong to the item that has focus; `Escape` belongs to the Host.
+  // A Space inside a Typeahead buffer is the exception: the item ignores it, and it bubbles to here.
   nav.handleKeydown(event)
 }
 
 provideMenuContext({
   onItemActivate: () => host.dismiss(),
+  isTyping: nav.isTyping,
 })
 
 if (import.meta.dev) {

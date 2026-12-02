@@ -58,7 +58,7 @@ export interface AutocompleteProps<
    * Guarded by the `autoHighlight` cases in `AutocompleteState.spec.ts`.
    */
   autoHighlight?: boolean
-  /** How a Label is matched against the Query. Defaults to a case-insensitive substring. */
+  /** How a Label is matched against the Query. Defaults to a substring match that ignores case and accents. */
   filterFn?: (item: OptionTypeOf<I, CK>, query: string) => boolean
   /**
    * The parent narrows `items` itself (server-side search); render them untouched. Debouncing

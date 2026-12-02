@@ -157,7 +157,7 @@ export interface TreeProps<
   searchQuery?: string
   /**
    * Matches an Item against the trimmed Search Query. By default, the Label contains the Search
-   * Query, in any case.
+   * Query, ignoring case and accents.
    */
   filterFn?: (item: I, query: string) => boolean
   /** Removes the Tree from the tab order and ignores every interaction. */
@@ -431,6 +431,10 @@ function onKeydown(event: KeyboardEvent) {
   const node = focused.value
   if (!mods || !node) return
 
+  // Inside a Typeahead buffer, Space is part of the typed text and does not select. Shift is
+  // cleared as `keyModifiers` clears it for a letter: a Typeahead move never extends a Range.
+  if (event.key === ' ' && nav.isTyping() && navigate(event, node, { ...mods, shift: false })) return
+
   switch (event.key) {
     case 'ArrowRight': {
       if (!isParent(node)) break
@@ -457,14 +461,19 @@ function onKeydown(event: KeyboardEvent) {
     case 'PageDown':
       // APG defines no page keys for a tree, so the browser keeps them to scroll the page.
       return
-    default: {
-      if (!nav.handleKeydown(event)) return
-      // `onMove` sets the Focused Node synchronously.
-      if (focused.value) selection.followFocus(node, focused.value, mods)
+    default:
+      navigate(event, node, mods)
       return
-    }
   }
   event.preventDefault()
+}
+
+/** The arrows, the page keys and Typeahead. Returns whether `useListNavigation` took the key. */
+function navigate(event: KeyboardEvent, from: TreeNode<I>, mods: GestureModifiers): boolean {
+  if (!nav.handleKeydown(event)) return false
+  // `onMove` sets the Focused Node synchronously.
+  if (focused.value) selection.followFocus(from, focused.value, mods)
+  return true
 }
 
 // -------------------------------------------------------------------------- pointer

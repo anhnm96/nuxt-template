@@ -27,7 +27,7 @@ export interface UseAutocompleteOptions<T> {
    * Select's Search Query it survives the popup closing. See CONTEXT.md — Query.
    */
   query: Ref<string>
-  /** How a Label is matched. Defaults to a case-insensitive substring match. */
+  /** How a Label is matched. Defaults to a substring match that ignores case and accents. */
   filterFn?: MaybeRefOrGetter<((item: T, query: string) => boolean) | undefined>
   /** The parent narrows `items` itself (server-side search); render them untouched. */
   externalFilter?: MaybeRefOrGetter<boolean | undefined>
@@ -191,9 +191,9 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
       activeKey.value = null
       return
     }
-    const q = query.value.trim().toLowerCase()
+    const q = foldText(query.value.trim())
     const first = visibleOptions.value.find(o => !o.disabled)
-    if (!q || !first || !first.label.toLowerCase().startsWith(q)) {
+    if (!q || !first || !foldText(first.label).startsWith(q)) {
       activeKey.value = null
       return
     }

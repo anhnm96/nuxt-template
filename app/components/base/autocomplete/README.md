@@ -108,7 +108,7 @@ Label of what you chose, not a search — so clicking into a filled field shows 
 and the field stays browsable. Opening a filled field also selects its text, so typing replaces
 the Label instead of appending to it.
 
-- `filterFn` — how a Label is matched. Defaults to a case-insensitive substring.
+- `filterFn` — how a Label is matched. Defaults to a substring match that ignores case and accents.
 - `externalFilter` — you narrow `items` yourself; render them untouched.
 
 There is no `minQueryLength`. A minimum Query is the consumer's, together with the debounce —

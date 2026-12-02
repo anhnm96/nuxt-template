@@ -147,7 +147,7 @@ slot hands you the ref, and you re-declare the field and its ARIA wiring:
 | `placeholder` | `string` | `'Select an option'` / `'Select options'` | Shown when nothing resolves. |
 | `searchable` | `boolean` | `false` | Renders the search field. Independent of who filters. |
 | `searchPlaceholder` | `string` | `'Search…'` | |
-| `filterFn` | `(item, query) => boolean` | case-insensitive substring | How a Label is matched. |
+| `filterFn` | `(item, query) => boolean` | substring, ignoring case and accents | How a Label is matched. |
 | `externalFilter` | `boolean` | `false` | The parent narrows `items` itself (server-side search); render them untouched. |
 | `emptyText` | `string` | `'No results'` | |
 | `clearable` | `boolean` | `false` | Shows the clear button; enables `Delete`/`Backspace`. |
@@ -215,11 +215,11 @@ listeners) lands on the focusable trigger.
 | `Home` / `End` | First / last enabled Option |
 | `PageUp` / `PageDown` | Move 10 |
 | `Enter` | Select the active Option |
-| `Space` | Select — unless `searchable`, where it types a space |
+| `Space` | Select — unless `searchable`, where it types a space, or inside a Typeahead buffer, where it is part of the typed text |
 | `Tab` | Close **without** committing |
 | `Escape` | Close |
 | `Alt`+`ArrowUp` | Close |
-| any printable char | Typeahead — unless `searchable`, where it types. Buffer clears after 500ms and wraps |
+| any printable char | Typeahead, ignoring case and accents — unless `searchable`, where it types. Buffer clears after 500ms and wraps |
 
 Disabled Options are skipped, never landed on.
 

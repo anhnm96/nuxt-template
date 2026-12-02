@@ -228,6 +228,15 @@ describe('select — typeahead', () => {
     expect(active()).toBe('Chrome')
   })
 
+  it('takes Space inside a buffer as part of the typed text, and does not select', async () => {
+    const twoWords = ['New Jersey', 'Newark', 'New York'].map((name, i) => ({ id: `n${i}`, name }))
+    const wrapper = await open(twoWords)
+    for (const key of 'new y') await press(wrapper, key)
+    expect(active()).toBe('New York')
+    expect(isOpen()).toBe(true)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
   it('does not run while searchable — the character belongs to the query', async () => {
     const wrapper = await open(rows, { searchable: true })
     await press(wrapper, 'd')

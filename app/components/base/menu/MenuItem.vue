@@ -69,7 +69,7 @@ function handleMouseMove(event: MouseEvent) {
     data-slot="menu-item"
     @click="activate"
     @keydown.enter.prevent="activate"
-    @keydown.space.prevent="activate"
+    @keydown.space.prevent="!menu.isTyping() && activate()"
     @mousemove="handleMouseMove"
     @mousedown.prevent
   >

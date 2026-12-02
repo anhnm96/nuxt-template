@@ -470,8 +470,6 @@ cost, so the model stays simple.
 - **A search counts every sibling in `aria-posinset` and `aria-setsize`.** A screen reader can
   announce "2 of 50" for a row with one other Visible Node among its siblings.
 - **A search does not load children.** Only loaded Nodes can be Matching Nodes.
-- **Space does not reach Typeahead.** `useListNavigation` keeps Space for activation, so a
-  Label with a space cannot be matched past the space. `Select` and `Menu` have the same rule.
 - **A load cannot be cancelled.** `loadChildren` receives no `AbortSignal`, so a collapse or an
   unmount does not stop the request. The Tree ignores the result after an unmount.
 - **Touch is not tested.** A pointer Move uses the native drag of the browser, which some mobile

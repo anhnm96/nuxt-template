@@ -213,7 +213,9 @@ Movement is over Visible Options, skipping disabled entries.
 Deliberate choices, so they don't get "fixed":
 
 - **`Space` is conditional.** When `searchable`, Space types a space — otherwise searching
-  "call of duty" selects something mid-word. The keymap is intentionally non-uniform.
+  "call of duty" selects something mid-word. The keymap is intentionally non-uniform. When
+  not `searchable`, Space inside a Typeahead buffer is part of the typed text and does not select.
+  See `base/menu/DESIGN.md`, "Space inside a Typeahead".
 - **Clamp, not wrap.** APG doesn't require wrapping and it's disorienting in long lists. Add
   a `loop` prop only if asked. This is a listbox rule rather than a repo rule: `base/menu`
   wraps, because the APG menu pattern does

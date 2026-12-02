@@ -235,6 +235,15 @@ describe('Tree — keyboard', () => {
     expect(focusedLabel()).toBe('Rock')
   })
 
+  it('does not select on Space inside a Typeahead buffer', async () => {
+    const { model } = mountTree({ model: null })
+    await focusRow('Movies')
+    await press('m')
+    expect(focusedLabel()).toBe('Music')
+    await press(' ')
+    expect(model.value).toBeNull()
+  })
+
   it('leaves PageDown and PageUp to the browser', async () => {
     mountTree()
     await focusRow('Movies')
