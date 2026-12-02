@@ -14,6 +14,7 @@ function group(label: string, first: number, count: number): ListGroup<number> {
       key: first + i,
       value: first + i,
       label: `Option ${first + i}`,
+      keywords: [],
       disabled: false,
       id: `opt-${first + i}`,
       group: label,

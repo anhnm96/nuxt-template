@@ -62,6 +62,7 @@ function useListNavigation(options: UseListNavigationOptions): {
   typeahead: (char: string) => void
   resetTypeahead: () => void
   isTyping: () => boolean
+  edgeOf: (event: KeyboardEvent) => 'first' | 'last' | undefined
   handleKeydown: (event: KeyboardEvent) => boolean
 }
 ```
@@ -75,6 +76,7 @@ function useListNavigation(options: UseListNavigationOptions): {
 | `onMove` | `(index: number) => void` | required | Moves the cursor. The host decides what "here" means. |
 | `loop` | `MaybeRefOrGetter<boolean \| undefined>` | `false` | Arrow keys come round at the ends. A menu loops; a listbox clamps. |
 | `typeahead` | `MaybeRefOrGetter<boolean \| undefined>` | `true` | Printable characters move the cursor to the next matching Label. |
+| `platformKeys` | `MaybeRefOrGetter<boolean \| undefined>` | `true` | On an Apple platform, ⌘+arrow moves to the first or last row and Ctrl+`P`/`N` moves one row. Set it to `false` when ⌘+arrow has another meaning in the host, as in `Tree`. |
 
 ## Behaviour
 
@@ -89,5 +91,7 @@ function useListNavigation(options: UseListNavigationOptions): {
 
 - `Space` does not start a Typeahead buffer, because it activates the row under the cursor in every host. Inside a buffer, `Space` is part of the typed text, so "new y" reaches "New York". While `isTyping()` is `true`, `handleKeydown` takes `Space`. A host that activates on `Space` must check `isTyping()` first and send `Space` to `handleKeydown` instead.
 - Typeahead ignores keys held with `Ctrl`, `Meta` or `Alt`.
+- `edgeOf` names the edge for `Home`, `End`, and ⌘+arrow on an Apple platform. A host with its own rule for an edge reads the key through it. `Select` does, so that every edge key clears its Active Option when every row is disabled.
+- On an Apple platform, `handleKeydown` leaves every other ⌘ key to the host. For example, ⌘+Shift+arrow selects text in a field.
 - `firstEnabled` and `lastEnabled` return positions without moving the cursor. Use them to place a popup on open, or to re-seat a cursor the list no longer holds. They return `-1` for an all-disabled list, and a host can act on that.
 - The Typeahead timer is cleared when the owning scope is disposed.

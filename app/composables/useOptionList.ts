@@ -15,6 +15,18 @@ import type { MaybeRefOrGetter } from 'vue'
 /** How an Item's Label / Value / Key / disabled state is read. Mirrors `useCheckbox`'s `valueAdapter`. */
 export type OptionAccessor<T, R> = keyof T | ((item: T) => R)
 
+/**
+ * Decides whether an Item matches the trimmed Query.
+ *
+ * Return `true` to keep the Item, or `false` to hide it. To rank the Items, return a score
+ * instead. A score above 0 keeps the Item, and a higher score puts it nearer the top. A score
+ * of 0 or less hides the Item. Items with equal scores keep the order of `items`.
+ */
+export type FilterFn<T> = (item: T, query: string) => boolean | number
+
+/** Keywords that an Option does not have. One array, so that no Option allocates its own. */
+const NO_KEYWORDS: readonly string[] = Object.freeze([])
+
 type ElementOf<A> = A extends (infer U)[] ? U : never
 
 type ChildrenOf<I, CK>
@@ -57,6 +69,8 @@ export interface ListOption<T> {
   /** What the model emits. May be the whole Item. */
   value: any
   label: string
+  /** Matched by the default filter as well as the Label. Never rendered. */
+  keywords: readonly string[]
   disabled: boolean
   /** `${id}-opt-${index}`, for `aria-activedescendant`. See `toOptionId`. */
   id: string
@@ -80,6 +94,8 @@ export interface OptionAccessors<T> {
   itemValue?: OptionAccessor<T, any>
   itemKey?: OptionAccessor<T, Key>
   itemDisabled?: OptionAccessor<T, boolean>
+  /** Other words that the default filter matches, such as `['US', 'USA']` for "United States". */
+  itemKeywords?: OptionAccessor<T, string[]>
   /**
    * The Group label, read from an element of `items` — the Option itself when flat, the
    * Group object when nested. Omit for an ungrouped list.
@@ -102,8 +118,11 @@ export interface UseOptionListOptions<T> {
    * popup closes, an Autocomplete models it and keeps it. See CONTEXT.md — Search Query, Query.
    */
   query?: MaybeRefOrGetter<string>
-  /** How a Label is matched. Defaults to a substring match that ignores case and accents. */
-  filterFn?: MaybeRefOrGetter<((item: T, query: string) => boolean) | undefined>
+  /**
+   * How an Option is matched, and optionally ranked. See `FilterFn`. Defaults to a substring
+   * match on the Label or a Keyword that ignores case and accents, in the order of `items`.
+   */
+  filterFn?: MaybeRefOrGetter<FilterFn<T> | undefined>
   /**
    * Render every Option untouched, whatever the Query holds. Both hosts pass `externalFilter`
    * through it; an Autocomplete also passes "the Query is an echo of the selected Label, not a
@@ -203,20 +222,46 @@ export function objectKeyWarning(componentName: string, key: Key): string | null
 }
 
 /**
- * The match rule of a query, which `Select`, `Autocomplete` and `Tree` share: `filterFn` with the
- * trimmed query, else a Label that contains the query in any case and with any accents (see
- * `foldText`). `null` for a blank query.
+ * The match rule of a query, which `Select`, `Autocomplete` and `Tree` share. It returns a score:
+ * an Item matches when the score is above 0. `filterFn` gets the trimmed query, and `true` scores
+ * 1. Without `filterFn`, a Label or a keyword that contains the query matches, ignoring case and
+ * accents (see `foldText`), and every match scores 1. `null` for a blank query.
  */
 export function createQueryMatcher<T>(
   query: string,
-  filterFn: ((item: T, query: string) => boolean) | undefined,
-): ((item: T, label: string) => boolean) | null {
+  filterFn: FilterFn<T> | undefined,
+): ((item: T, label: string, keywords?: readonly string[]) => number) | null {
   const q = query.trim()
   if (!q) return null
-  if (filterFn) return item => filterFn(item, q)
+  if (filterFn) return item => Number(filterFn(item, q))
   // Folded one time, not for each Item.
   const needle = foldText(q)
-  return (_item, label) => foldText(label).includes(needle)
+  return (_item, label, keywords = NO_KEYWORDS) =>
+    foldText(label).includes(needle) || keywords.some(word => foldText(word).includes(needle)) ? 1 : 0
+}
+
+/**
+ * The Options that `matches` scores above 0, best first. A sort runs only when the scores are out
+ * of order, and it is stable. A filter that returns only `true` or `false` therefore keeps the
+ * order of `items`.
+ */
+function rankMatches<T>(
+  options: readonly ListOption<T>[],
+  matches: (item: T, label: string, keywords: readonly string[]) => number,
+): ListOption<T>[] {
+  const scored: { option: ListOption<T>, score: number }[] = []
+  let ordered = true
+  let previous = Infinity
+  for (const option of options) {
+    const score = matches(option.item, option.label, option.keywords)
+    // `> 0` is false for `NaN`, so a broken score hides the Option.
+    if (!(score > 0)) continue
+    if (score > previous) ordered = false
+    previous = score
+    scored.push({ option, score })
+  }
+  if (!ordered) scored.sort((a, b) => b.score - a.score)
+  return scored.map(entry => entry.option)
 }
 
 /**
@@ -262,6 +307,7 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
       // Omitting `itemValue` makes the whole Item the Value, which is what the fallback is.
       value: readAccessor<T, any>(item, acc.itemValue, item),
       label: String(readAccessor<T, any>(item, acc.itemLabel, item)),
+      keywords: readAccessor<T, string[] | undefined>(item, acc.itemKeywords, undefined) ?? NO_KEYWORDS,
       disabled: readAccessor(item, acc.itemDisabled, false),
       group,
       id: toOptionId(id, index),
@@ -303,7 +349,7 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
   const matchedOptions = computed(() => {
     if (toValue(options.skipFilter)) return allOptions.value
     const matches = createQueryMatcher(toValue(options.query) ?? '', toValue(options.filterFn))
-    return matches ? allOptions.value.filter(o => matches(o.item, o.label)) : allOptions.value
+    return matches ? rankMatches(allOptions.value, matches) : allOptions.value
   })
 
   /**
@@ -314,6 +360,9 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
    *
    * A Group whose Options are all filtered out disappears entirely — it is built from the
    * matched Options, so an empty Group can never exist.
+   *
+   * With a ranking `filterFn`, the matched Options arrive best first. Each Group then takes the
+   * position of its best Option, and its Options stay best first.
    */
   const groups = computed<ListGroup<T>[]>(() => {
     const byLabel = new Map<string, ListGroup<T>>()

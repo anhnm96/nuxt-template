@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { AutocompleteModel } from './useAutocomplete'
-import type { OptionAccessor, OptionAccessors, OptionTypeOf } from '~/composables/useOptionList'
+import type { FilterFn, OptionAccessor, OptionAccessors, OptionTypeOf } from '~/composables/useOptionList'
 </script>
 
 <script setup lang="ts" generic="I extends Record<string, any>, CK extends keyof I | ((item: I) => any[]) | undefined = undefined, VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined">
@@ -30,6 +30,8 @@ export interface AutocompleteProps<
   /** Identity. Defaults to `itemValue`, which is why the common case needs no Key at all. */
   itemKey?: OptionAccessor<OptionTypeOf<I, CK>, Key>
   itemDisabled?: OptionAccessor<OptionTypeOf<I, CK>, boolean>
+  /** Other words that the default filter matches, such as `['US', 'USA']` for "United States". Never rendered. */
+  itemKeywords?: OptionAccessor<OptionTypeOf<I, CK>, string[]>
   /**
    * The Group label, read from an element of `items`: the Option itself when flat, the Group
    * object when nested. Omit for an ungrouped Autocomplete.
@@ -58,8 +60,12 @@ export interface AutocompleteProps<
    * Guarded by the `autoHighlight` cases in `AutocompleteState.spec.ts`.
    */
   autoHighlight?: boolean
-  /** How a Label is matched against the Query. Defaults to a substring match that ignores case and accents. */
-  filterFn?: (item: OptionTypeOf<I, CK>, query: string) => boolean
+  /**
+   * How an Option is matched against the Query. Return `true` or `false`, or a score: a number
+   * above 0 keeps the Option and ranks it, best first. Defaults to a substring match on the
+   * Label and `itemKeywords` that ignores case and accents, in the order of `items`.
+   */
+  filterFn?: FilterFn<OptionTypeOf<I, CK>>
   /**
    * The parent narrows `items` itself (server-side search); render them untouched. Debouncing
    * belongs to the parent too — see README, "Async".

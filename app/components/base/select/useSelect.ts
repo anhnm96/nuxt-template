@@ -1,5 +1,5 @@
 import type { MaybeRefOrGetter, Ref } from 'vue'
-import type { ListOption, OptionAccessors, OptionValueOf } from '~/composables/useOptionList'
+import type { FilterFn, ListOption, OptionAccessors, OptionValueOf } from '~/composables/useOptionList'
 
 /**
  * The option-list model — Items to Options, filtering, Groups, Visible Options and the Active
@@ -24,8 +24,11 @@ export interface UseSelectOptions<T> {
   id: MaybeRefOrGetter<string>
   isOpen: Ref<boolean>
   searchable?: MaybeRefOrGetter<boolean | undefined>
-  /** How a Label is matched. Defaults to a substring match that ignores case and accents. */
-  filterFn?: MaybeRefOrGetter<((item: T, query: string) => boolean) | undefined>
+  /**
+   * How an Option is matched, and optionally ranked. See `FilterFn`. Defaults to a substring
+   * match on the Label or a Keyword that ignores case and accents, in the order of `items`.
+   */
+  filterFn?: MaybeRefOrGetter<FilterFn<T> | undefined>
   /** The parent narrows `items` itself (server-side search); render them untouched. */
   externalFilter?: MaybeRefOrGetter<boolean | undefined>
   disabled?: MaybeRefOrGetter<boolean | undefined>
@@ -133,6 +136,14 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
   }
 
   function handleOpenKeydown(event: KeyboardEvent, searchable: boolean) {
+    // `Home`, `End` and ⌘+arrow on an Apple platform do not go through the shared keymap, which
+    // ignores an edge it cannot reach. Passing `-1` on to `navigate` is what clears the Active
+    // Option when every Visible Option is disabled.
+    const edge = nav.edgeOf(event)
+    if (edge) {
+      event.preventDefault()
+      return navigate(edge === 'first' ? nav.firstEnabled() : nav.lastEnabled())
+    }
     switch (event.key) {
       case 'ArrowUp':
         // Caught before the shared keymap, which would read the arrow as a move.
@@ -141,15 +152,6 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
           return close()
         }
         break
-      // `Home` and `End` do not go through the shared keymap, which ignores an edge it
-      // cannot reach. Passing `-1` on to `navigate` is what clears the Active Option when
-      // every Visible Option is disabled.
-      case 'Home':
-        event.preventDefault()
-        return navigate(nav.firstEnabled())
-      case 'End':
-        event.preventDefault()
-        return navigate(nav.lastEnabled())
       case 'Enter':
         event.preventDefault()
         return selectActive()

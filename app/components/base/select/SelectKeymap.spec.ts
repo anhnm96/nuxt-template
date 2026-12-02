@@ -244,3 +244,29 @@ describe('select — typeahead', () => {
     expect(active()).toBe('Alpha')
   })
 })
+
+describe('select — Apple list keys', () => {
+  beforeEach(() => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+  })
+
+  it('jumps to the first and last enabled Option with ⌘+arrow', async () => {
+    const wrapper = await open(edgeDisabled)
+    await press(wrapper, 'ArrowDown', { metaKey: true })
+    expect(active()).toBe('Third')
+    await press(wrapper, 'ArrowUp', { metaKey: true })
+    expect(active()).toBe('Second')
+  })
+
+  it.each([
+    ['End', {}],
+    ['ArrowDown', { metaKey: true }],
+  ])('clears the Active Option on %s when every Option is disabled', async (key, init) => {
+    // `End` and ⌘+`ArrowDown` name the same edge, so they must agree.
+    const wrapper = await open()
+    expect(active()).toBe('Alpha')
+    await wrapper.setProps({ items: rows.map(row => ({ ...row, off: true })) })
+    await press(wrapper, key, init)
+    expect(active()).toBeUndefined()
+  })
+})

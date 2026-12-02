@@ -77,6 +77,7 @@ mirroring `useCheckbox`'s `valueAdapter` overloads:
 | `itemValue` | anything | what `v-model` emits; omit ⇒ the whole Item |
 | `itemKey` | primitive | identity; **required** when `itemValue` is omitted |
 | `itemDisabled` | `boolean` | optional |
+| `itemKeywords` | `string[]` | optional; matched by Search, never rendered |
 
 Groups are opt-in via a fifth accessor, `itemGroup`, yielding the Group's display label.
 
@@ -142,7 +143,9 @@ semantics anyway, so an `li` would only force a filler list element that exists 
 Two orthogonal props rather than one conflated `filter`:
 
 - `searchable: boolean` — renders the search field (slot-overridable; default a text input)
-- `filterFn?: (item, query) => boolean` — how a Label is matched; defaults to substring
+- `filterFn?: (item, query) => boolean | number` — how an Option is matched; defaults to a
+  substring of the Label or a keyword. A score ranks the Options, best first. The default does
+  not rank, so a list keeps the order of `items` until a consumer asks for ranking
 - `externalFilter: boolean` — the parent narrows `items` itself; render them untouched
 
 `externalFilter` is the server-side search path, where the parent swaps `items` when its

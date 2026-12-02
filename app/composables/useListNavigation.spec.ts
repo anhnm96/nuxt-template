@@ -6,7 +6,7 @@ import { useListNavigation } from './useListNavigation'
  * of this composable has no coverage through a component. `useSelect` is the caller that
  * will want it (see ADR-0009), and it clamps.
  */
-function harness(labels: string[], options: { loop?: boolean, disabled?: number[], from?: number } = {}) {
+function harness(labels: string[], options: { loop?: boolean, disabled?: number[], from?: number, platformKeys?: boolean } = {}) {
   const disabled = new Set(options.disabled ?? [])
   const entries: NavigableEntry[] = labels.map((label, i) => ({ label, disabled: disabled.has(i) }))
   let cursor = options.from ?? 0
@@ -17,10 +17,11 @@ function harness(labels: string[], options: { loop?: boolean, disabled?: number[
       cursor = i
     },
     loop: options.loop ?? false,
+    platformKeys: options.platformKeys,
   })
   return {
     nav,
-    press: (key: string) => nav.handleKeydown(new KeyboardEvent('keydown', { key })),
+    press: (key: string, init: KeyboardEventInit = {}) => nav.handleKeydown(new KeyboardEvent('keydown', { key, ...init })),
     resetTypeahead: () => nav.resetTypeahead(),
     at: () => labels[cursor],
   }
@@ -226,5 +227,67 @@ describe('useListNavigation — what it refuses', () => {
     const h = harness(['a', 'b', 'c'], { from: -1, disabled: [2] })
     h.press('ArrowUp')
     expect(h.at()).toBe('b')
+  })
+})
+
+describe('useListNavigation — Apple list keys', () => {
+  function onPlatform(platform: string) {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+  }
+
+  it('moves to the first and last enabled row with ⌘+arrow', () => {
+    // A plain arrow would move one row, to `b` and then back to `a`.
+    onPlatform('MacIntel')
+    const h = harness(['x', 'a', 'b', 'c', 'd', 'y'], { from: 1, disabled: [0, 5] })
+    expect(h.press('ArrowDown', { metaKey: true })).toBe(true)
+    expect(h.at()).toBe('d')
+    h.press('ArrowUp', { metaKey: true })
+    expect(h.at()).toBe('a')
+  })
+
+  it('leaves ⌘+Shift+arrow to the host, which selects text in a field', () => {
+    onPlatform('MacIntel')
+    const h = harness(['a', 'b', 'c'], { from: 0 })
+    expect(h.press('ArrowDown', { metaKey: true, shiftKey: true })).toBe(false)
+    expect(h.at()).toBe('a')
+  })
+
+  it('names the edge of `Home`, `End` and ⌘+arrow through `edgeOf`', () => {
+    onPlatform('MacIntel')
+    const { nav } = harness(['a'])
+    const edge = (key: string, init: KeyboardEventInit = {}) => nav.edgeOf(new KeyboardEvent('keydown', { key, ...init }))
+    expect(edge('Home')).toBe('first')
+    expect(edge('End')).toBe('last')
+    expect(edge('ArrowUp', { metaKey: true })).toBe('first')
+    expect(edge('ArrowDown', { metaKey: true })).toBe('last')
+    expect(edge('ArrowDown')).toBeUndefined()
+    expect(edge('ArrowDown', { metaKey: true, shiftKey: true })).toBeUndefined()
+  })
+
+  it('moves one row with Ctrl+N and Ctrl+P, and loops when the list loops', () => {
+    onPlatform('MacIntel')
+    const h = harness(['a', 'b', 'c'], { from: 0, loop: true })
+    h.press('n', { ctrlKey: true })
+    expect(h.at()).toBe('b')
+    h.press('p', { ctrlKey: true })
+    h.press('p', { ctrlKey: true })
+    expect(h.at()).toBe('c')
+  })
+
+  it('leaves Ctrl+N to the browser on other platforms', () => {
+    // Ctrl+N opens a new window there.
+    onPlatform('Win32')
+    const h = harness(['a', 'b'], { from: 0 })
+    expect(h.press('n', { ctrlKey: true })).toBe(false)
+    expect(h.at()).toBe('a')
+  })
+
+  it('reads ⌘+arrow as a plain arrow when `platformKeys` is false', () => {
+    // `Tree` turns them off, because ⌘+arrow there moves the focus without selecting.
+    onPlatform('MacIntel')
+    const h = harness(['a', 'b', 'c'], { from: 0, platformKeys: false })
+    h.press('ArrowDown', { metaKey: true })
+    expect(h.at()).toBe('b')
+    expect(h.press('n', { ctrlKey: true })).toBe(false)
   })
 })

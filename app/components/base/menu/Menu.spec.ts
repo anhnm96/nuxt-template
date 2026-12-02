@@ -518,3 +518,19 @@ describe('menu — activation', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 })
+
+describe('Menu — Apple list keys', () => {
+  it('jumps to the last and first item with ⌘+arrow', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    mountMenu(() => [
+      h(MenuItem, null, () => 'Copy'),
+      h(MenuItem, null, () => 'Paste'),
+      h(MenuItem, null, () => 'Delete'),
+    ])
+    items()[0]!.focus()
+    await press('ArrowDown', { metaKey: true })
+    expect(focusedLabel()).toBe('Delete')
+    await press('ArrowUp', { metaKey: true })
+    expect(focusedLabel()).toBe('Copy')
+  })
+})

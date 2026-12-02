@@ -91,6 +91,11 @@ The string rendered for an Option and matched against by Typeahead and Search. A
 string, never an object.
 _Avoid_: Text, title, display name
 
+**Keywords**:
+Other words for an Option that the Search Query or the Query matches as well as its Label,
+read by `itemKeywords`. Never rendered, and not matched by Typeahead.
+_Avoid_: Aliases, tags
+
 **Value**:
 What `v-model` emits for a selected Option. May be any shape, including the whole Item.
 Not usable for comparison.

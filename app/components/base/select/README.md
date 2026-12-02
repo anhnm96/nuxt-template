@@ -140,6 +140,7 @@ slot hands you the ref, and you re-declare the field and its ARIA wiring:
 | `itemValue` | `keyof I \| (item) => V` | the whole Item | What `v-model` emits. Omit it and the Item itself is the Value — then `itemKey` is required. |
 | `itemKey` | `keyof I \| (item) => Key` | `itemValue` | Stable identity. The common primitive case needs no Key at all. |
 | `itemDisabled` | `keyof I \| (item) => boolean` | — | Which Options can't be picked. |
+| `itemKeywords` | `keyof I \| (item) => string[]` | — | Other words that Search matches, such as `['US', 'USA']` for "United States". Never rendered. |
 | `itemGroup` | `keyof I \| (item) => string` | — | Group heading. Read from the Option when flat, from the Group when nested. |
 | `itemChildren` | `keyof I \| (item) => O[]` | — | Reads a Group's Options. Passing it switches `items` from Options to Groups. |
 | `multiple` | `boolean` | `false` | Several Options selectable; narrows `v-model` to an array. |
@@ -147,7 +148,7 @@ slot hands you the ref, and you re-declare the field and its ARIA wiring:
 | `placeholder` | `string` | `'Select an option'` / `'Select options'` | Shown when nothing resolves. |
 | `searchable` | `boolean` | `false` | Renders the search field. Independent of who filters. |
 | `searchPlaceholder` | `string` | `'Search…'` | |
-| `filterFn` | `(item, query) => boolean` | substring, ignoring case and accents | How a Label is matched. |
+| `filterFn` | `(item, query) => boolean \| number` | substring of the Label or a keyword, ignoring case and accents, in `items` order | How an Option is matched. Return `true`/`false`, or a score: above 0 keeps the Option and ranks it, best first. |
 | `externalFilter` | `boolean` | `false` | The parent narrows `items` itself (server-side search); render them untouched. |
 | `emptyText` | `string` | `'No results'` | |
 | `clearable` | `boolean` | `false` | Shows the clear button; enables `Delete`/`Backspace`. |
@@ -201,7 +202,7 @@ listeners) lands on the focusable trigger.
 
 | Key | Does |
 | --- | --- |
-| `ArrowDown` / `ArrowUp` | Open, highlighting the selection (or first / last) |
+| `ArrowDown` / `ArrowUp` | Open, highlighting the selection (or first / last). With ⌘ on an Apple platform, the same |
 | `Alt`+`ArrowDown` | Open without highlighting anything |
 | `Enter` / `Space` | Open |
 | `Delete` / `Backspace` | Clear, when `clearable` and something is selected |
@@ -214,6 +215,8 @@ listeners) lands on the focusable trigger.
 | `ArrowDown` / `ArrowUp` | Move one row. Clamps at the ends — deliberately does not wrap |
 | `Home` / `End` | First / last enabled Option |
 | `PageUp` / `PageDown` | Move 10 |
+| ⌘+`ArrowUp` / ⌘+`ArrowDown` | First / last enabled Option, on an Apple platform |
+| Ctrl+`P` / Ctrl+`N` | Move one row, on an Apple platform |
 | `Enter` | Select the active Option |
 | `Space` | Select — unless `searchable`, where it types a space, or inside a Typeahead buffer, where it is part of the typed text |
 | `Tab` | Close **without** committing |

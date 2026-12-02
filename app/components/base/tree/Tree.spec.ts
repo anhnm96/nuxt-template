@@ -878,6 +878,16 @@ describe('readModifiers', () => {
     expect(readModifiers(new MouseEvent('click', { metaKey: true }))).toBeNull()
   })
 
+  // `Tree` sets `platformKeys` to `false`, so ⌘+arrow keeps its Tree meaning on an Apple platform.
+  it('moves the focus one row on ⌘+ArrowDown on an Apple platform, and does not select', async () => {
+    stubPlatform('MacIntel')
+    const { model } = mountTree({ model: [], props: { multiple: true } })
+    await focusRow('Movies')
+    await pressWith('ArrowDown', { metaKey: true })
+    expect(focusedLabel()).toBe('Music')
+    expect(ids(model)).toEqual([])
+  })
+
   // macOS keeps ⌘+Space for Spotlight, so ⌘+Enter is the key that toggles one Node there.
   it('toggles one Node on ⌘+Enter under replace on an Apple platform', async () => {
     stubPlatform('MacIntel')

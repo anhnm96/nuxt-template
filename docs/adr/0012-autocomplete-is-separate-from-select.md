@@ -88,6 +88,11 @@ form.
 - **`Home` and `End` move the caret**, not the Active Option. An editable combobox cannot take
   them; `PageUp`/`PageDown` are the only keys that jump the list. This is a deliberate
   divergence from Select's keymap, not an oversight.
+
+  _Amended 2026-12-02:_ on an Apple platform, ⌘+`ArrowUp`/`ArrowDown` also jump the list, and
+  Ctrl+`P`/`N` move it one row, as in macOS lists that a text field controls. The caret keeps a
+  way to each end: ⌘+`ArrowLeft`/`ArrowRight` move it there in a one-line field. ⌘+Shift+arrow
+  still selects text, because the list does not take it.
 - **`autoHighlight` defaults to `!freeform`**, and highlights only on a prefix match of the
   Label. Auto-highlighting in Freeform is how `Enter` commits a suggestion the user was
   ignoring; defaulting it off there removes the trap without removing the feature.

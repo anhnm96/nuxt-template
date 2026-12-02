@@ -254,3 +254,46 @@ describe('autocomplete keymap — disabled', () => {
     expect(isOpen(wrapper)).toBe(false)
   })
 })
+
+describe('autocomplete keymap — Apple list keys', () => {
+  beforeEach(() => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+  })
+
+  async function openList() {
+    const wrapper = mountAutocomplete()
+    ;(input(wrapper).element as HTMLInputElement).focus()
+    await key(wrapper, 'ArrowDown')
+    await nextTick()
+    expect(isOpen(wrapper)).toBe(true)
+    expect(activeLabel(wrapper)).toBe('Alpha Strike')
+    return wrapper
+  }
+
+  it('moves one row with Ctrl+N and Ctrl+P', async () => {
+    const wrapper = await openList()
+    await key(wrapper, 'n', { ctrlKey: true })
+    expect(activeLabel(wrapper)).toBe('Battle Chasm')
+    await key(wrapper, 'p', { ctrlKey: true })
+    expect(activeLabel(wrapper)).toBe('Alpha Strike')
+  })
+
+  it('jumps to the last Option with ⌘+ArrowDown while open', async () => {
+    const wrapper = await openList()
+    await key(wrapper, 'ArrowDown', { metaKey: true })
+    expect(activeLabel(wrapper)).toBe('Echo Valley')
+  })
+
+  it.each([
+    ['⌘+Shift+ArrowDown', { key: 'ArrowDown', metaKey: true, shiftKey: true }],
+    ['Home', { key: 'Home' }],
+  ])('leaves %s to the text field', async (_name, init) => {
+    // ⌘+Shift+arrow selects text, and `Home` moves the caret. See ADR-0012.
+    const wrapper = await openList()
+    const event = new KeyboardEvent('keydown', { cancelable: true, bubbles: true, ...init })
+    input(wrapper).element.dispatchEvent(event)
+    await nextTick()
+    expect(event.defaultPrevented).toBe(false)
+    expect(activeLabel(wrapper)).toBe('Alpha Strike')
+  })
+})

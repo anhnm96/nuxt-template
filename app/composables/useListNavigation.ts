@@ -32,6 +32,14 @@ export interface UseListNavigationOptions {
    * @defaultValue true
    */
   typeahead?: MaybeRefOrGetter<boolean | undefined>
+  /**
+   * The list keys of the platform. On an Apple platform, ⌘+`ArrowUp`/`ArrowDown` move to the
+   * first or last row, and Ctrl+`P`/`N` move one row, as in a macOS text field. Other
+   * platforms have no such keys. Set this to `false` when ⌘+arrow has another meaning in the
+   * host. `Tree` sets it to `false`.
+   * @defaultValue true
+   */
+  platformKeys?: MaybeRefOrGetter<boolean | undefined>
 }
 
 /** How long a Typeahead buffer survives without a keystroke. */
@@ -195,6 +203,34 @@ export function useListNavigation(options: UseListNavigationOptions) {
 
   // ------------------------------------------------------------------ keyboard
 
+  const usesPlatformKeys = () => (toValue(options.platformKeys) ?? true) && isApplePlatform()
+
+  /** Whether `modifier` is the only modifier of the key. Shift counts as a modifier. */
+  function hasOnly(event: KeyboardEvent, modifier: 'ctrlKey' | 'metaKey') {
+    const { ctrlKey, metaKey, altKey, shiftKey } = event
+    return !altKey && !shiftKey && (modifier === 'ctrlKey' ? ctrlKey && !metaKey : metaKey && !ctrlKey)
+  }
+
+  /**
+   * The edge that the key names: `Home` and `End`, and ⌘+arrow on an Apple platform. `undefined`
+   * for any other key. A host that has its own rule for an edge, such as `Select` when every
+   * row is disabled, reads the key through this, so that it knows every edge key.
+   */
+  function edgeOf(event: KeyboardEvent): 'first' | 'last' | undefined {
+    if (event.key === 'Home') return 'first'
+    if (event.key === 'End') return 'last'
+    if (!usesPlatformKeys() || !hasOnly(event, 'metaKey')) return
+    if (event.key === 'ArrowUp') return 'first'
+    if (event.key === 'ArrowDown') return 'last'
+  }
+
+  /** The direction of Ctrl+`N` or Ctrl+`P` on an Apple platform. `undefined` for any other key. */
+  function platformStep(event: KeyboardEvent): 'next' | 'previous' | undefined {
+    if (!usesPlatformKeys() || !hasOnly(event, 'ctrlKey')) return
+    if (event.key === 'n') return 'next'
+    if (event.key === 'p') return 'previous'
+  }
+
   /**
    * Handles the movement keys only, and returns whether it consumed the event. A key it
    * consumed is already `preventDefault`ed; anything else is the host's to deal with —
@@ -202,18 +238,27 @@ export function useListNavigation(options: UseListNavigationOptions) {
    * dismiss rather than move.
    */
   function handleKeydown(event: KeyboardEvent): boolean {
+    const edge = edgeOf(event)
+    // Any other ⌘ key belongs to the host on an Apple platform. For example, ⌘+Shift+arrow
+    // selects text in a field.
+    if (!edge && event.metaKey && usesPlatformKeys()) return false
+    const step = platformStep(event)
+    if (edge === 'first') moveToStart()
+    else if (edge === 'last') moveToEnd()
+    else if (step) move(step === 'next' ? 1 : -1, loops())
+    else if (!handleStep(event)) return false
+    event.preventDefault()
+    return true
+  }
+
+  /** The arrows, the page keys and Typeahead. Returns whether it moved for the key. */
+  function handleStep(event: KeyboardEvent): boolean {
     switch (event.key) {
       case 'ArrowDown':
         move(1, loops())
         break
       case 'ArrowUp':
         move(-1, loops())
-        break
-      case 'Home':
-        moveToStart()
-        break
-      case 'End':
-        moveToEnd()
         break
       case 'PageDown':
         move(PAGE_SIZE, false)
@@ -225,7 +270,6 @@ export function useListNavigation(options: UseListNavigationOptions) {
         if (!(toValue(options.typeahead) ?? true) || !isTypeaheadKey(event, isTyping())) return false
         typeahead(event.key)
     }
-    event.preventDefault()
     return true
   }
 
@@ -244,6 +288,7 @@ export function useListNavigation(options: UseListNavigationOptions) {
     typeahead,
     resetTypeahead,
     isTyping,
+    edgeOf,
     handleKeydown,
   }
 }

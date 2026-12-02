@@ -1,5 +1,5 @@
 import type { MaybeRefOrGetter, Ref } from 'vue'
-import type { ListOption, OptionAccessors, OptionValueOf } from '~/composables/useOptionList'
+import type { FilterFn, ListOption, OptionAccessors, OptionValueOf } from '~/composables/useOptionList'
 
 /**
  * The option-list model — Items to Options, filtering, Groups, Visible Options and the Active
@@ -27,8 +27,11 @@ export interface UseAutocompleteOptions<T> {
    * Select's Search Query it survives the popup closing. See CONTEXT.md — Query.
    */
   query: Ref<string>
-  /** How a Label is matched. Defaults to a substring match that ignores case and accents. */
-  filterFn?: MaybeRefOrGetter<((item: T, query: string) => boolean) | undefined>
+  /**
+   * How an Option is matched, and optionally ranked. See `FilterFn`. Defaults to a substring
+   * match on the Label or a Keyword that ignores case and accents, in the order of `items`.
+   */
+  filterFn?: MaybeRefOrGetter<FilterFn<T> | undefined>
   /** The parent narrows `items` itself (server-side search); render them untouched. */
   externalFilter?: MaybeRefOrGetter<boolean | undefined>
   /** A Dirty Query survives Abandon and stands as the value. See CONTEXT.md — Freeform. */
@@ -46,9 +49,6 @@ export interface UseAutocompleteOptions<T> {
   /** Writes the model. The composable never holds the Value itself. */
   onValueChange: (value: unknown) => void
 }
-
-/** The movement keys this widget forwards. `Home`/`End` are caret keys — see ADR-0012. */
-const NAVIGATION_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'])
 
 export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
   const query = options.query
@@ -344,9 +344,9 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
         close()
         return
     }
-    // Movement only. `Home` and `End` are caret keys in an editable combobox, so they are not
-    // forwarded — `PageUp`/`PageDown` are the only keys that jump the list. See ADR-0012.
-    if (NAVIGATION_KEYS.has(event.key)) nav.handleKeydown(event)
+    // Movement only: Typeahead is off, so the shared keymap takes no printable key. `Home` and
+    // `End` are caret keys in an editable combobox, so they are not forwarded. See ADR-0012.
+    if (event.key !== 'Home' && event.key !== 'End') nav.handleKeydown(event)
   }
 
   function handleKeydown(event: KeyboardEvent) {

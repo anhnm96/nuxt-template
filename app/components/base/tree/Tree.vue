@@ -385,6 +385,8 @@ const nav = useListNavigation({
   entries: () => navEntries.value,
   index: () => (focused.value && tree.visibleIndex.value.get(focused.value.key)) ?? -1,
   onMove: index => focusNode(tree.visibleNodes.value[index]!),
+  // ⌘+arrow is the primary modifier on an Apple platform: it moves the focus without selecting.
+  platformKeys: false,
 })
 
 /**

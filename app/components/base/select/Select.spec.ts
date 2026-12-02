@@ -84,6 +84,26 @@ describe('select — filtering', () => {
     expect(optionLabels()).toEqual(['Battle Chasm', 'Cobalt Drift', 'Dune Racer', 'Echo Valley'])
   })
 
+  it('matches `itemKeywords` and does not render them', async () => {
+    const tagged = games.map(g => ({ ...g, tags: g.gameId === 'g5' ? ['zen'] : [] }))
+    const wrapper = mountSelect({ searchable: true, items: tagged, itemKeywords: 'tags' })
+    await trigger(wrapper).trigger('keydown', { key: 'z' })
+    await nextTick()
+    expect(optionLabels()).toEqual(['Echo Valley'])
+  })
+
+  it('ranks the Options when `filterFn` returns a score', async () => {
+    // A Label that starts with the Query ranks above one that only contains it.
+    const filterFn = (game: Game, q: string) => {
+      const at = game.gameName.toLowerCase().indexOf(q.toLowerCase())
+      return at === -1 ? 0 : at === 0 ? 2 : 1
+    }
+    const wrapper = mountSelect({ searchable: true, filterFn })
+    await trigger(wrapper).trigger('keydown', { key: 'd' })
+    await nextTick()
+    expect(optionLabels()).toEqual(['Dune Racer', 'Cobalt Drift'])
+  })
+
   it('leaves items untouched when the parent owns filtering', async () => {
     const wrapper = mountSelect({ searchable: true, externalFilter: true })
     await trigger(wrapper).trigger('keydown', { key: 'c' })

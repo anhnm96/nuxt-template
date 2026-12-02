@@ -108,7 +108,7 @@ Label of what you chose, not a search — so clicking into a filled field shows 
 and the field stays browsable. Opening a filled field also selects its text, so typing replaces
 the Label instead of appending to it.
 
-- `filterFn` — how a Label is matched. Defaults to a substring match that ignores case and accents.
+- `filterFn` — how an Option is matched. Defaults to a substring match on the Label or a keyword that ignores case and accents, in `items` order. Return `true`/`false`, or a score: above 0 keeps the Option and ranks it, best first.
 - `externalFilter` — you narrow `items` yourself; render them untouched.
 
 There is no `minQueryLength`. A minimum Query is the consumer's, together with the debounce —
@@ -282,12 +282,13 @@ The keyboard, Groups and selection do not change. Four things do:
 | `itemValue` | `keyof T \| ((item: T) => V)` | the whole Item | What `v-model` emits |
 | `itemKey` | `keyof T \| ((item: T) => Key)` | `itemValue` | Identity. Required when `itemValue` is omitted |
 | `itemDisabled` | `keyof T \| ((item: T) => boolean)` | `false` | Marks an Option unselectable |
+| `itemKeywords` | `keyof T \| ((item: T) => string[])` | — | Other words that the Query matches. Never rendered |
 | `itemGroup` | `keyof I \| ((item: I) => string)` | — | The Group label |
 | `id` | `string` | generated | Set on the input |
 | `placeholder` | `string` | `'Search…'` | |
 | `freeform` | `boolean` | `false` | A Query that matches nothing survives and stands as the value |
 | `autoHighlight` | `boolean` | `!freeform` | Typing highlights the first Option whose Label *starts with* the Query, so `Enter` commits it |
-| `filterFn` | `(item: T, query: string) => boolean` | substring | How a Label is matched |
+| `filterFn` | `(item: T, query: string) => boolean \| number` | substring | How an Option is matched. A score above 0 ranks it, best first |
 | `externalFilter` | `boolean` | `false` | You narrow `items`; render them untouched |
 | `emptyText` | `string` | `'No results'` | Shown when there is nothing to list. Bind it when you gate your search — see "Async" |
 | `clearable` | `boolean` | `false` | Renders the clear button |
@@ -333,6 +334,7 @@ The input is a text field first, so the text-editing keys keep their usual meani
 | printable | open, narrow the list, and highlight the first prefix match |
 | `ArrowDown` | open; Active = Selected, else first |
 | `ArrowUp` | open; Active = Selected, else last |
+| ⌘+`ArrowDown` / ⌘+`ArrowUp` | as `ArrowDown` / `ArrowUp`. ⌘ jumps the list only while it is open |
 | `Alt`+`ArrowDown` | open, nothing Active |
 | `Escape` | restore the last chosen Option, if the text was edited |
 | `Home` `End` `Delete` `Backspace` | edit the text |
@@ -342,7 +344,9 @@ The input is a text field first, so the text-editing keys keep their usual meani
 | key | behaviour |
 | --- | --- |
 | `ArrowDown` / `ArrowUp` | ±1, clamped at the ends |
-| `PageDown` / `PageUp` | ±10, clamped. The only keys that jump the list |
+| `PageDown` / `PageUp` | ±10, clamped. With ⌘+arrow, the only keys that jump the list |
+| ⌘+`ArrowUp` / ⌘+`ArrowDown` | First / last enabled Option, on an Apple platform |
+| Ctrl+`P` / Ctrl+`N` | Move one row, on an Apple platform |
 | `Enter` | commit the Active Option and close. With nothing Active the key passes through, so a form still submits |
 | `Escape` | close the popup, leaving the text alone |
 | `Tab` | close without committing |

@@ -87,7 +87,7 @@ function useOptionList<T>(options: UseOptionListOptions<T>): UseOptionListReturn
 | `accessors` | `MaybeRefOrGetter<OptionAccessors<T>>` | How an Item is read. See the next table. A component passes a getter over its own `props`. |
 | `id` | `MaybeRefOrGetter<string>` | Base id for the control. Option ids derive from it. |
 | `query` | `MaybeRefOrGetter<string>` | The text Options are matched against. Owned by the host. |
-| `filterFn` | `MaybeRefOrGetter<((item: T, query: string) => boolean) \| undefined>` | Tests the original item against the query. Defaults to a substring match that ignores case and accents. |
+| `filterFn` | `MaybeRefOrGetter<FilterFn<T> \| undefined>` | Tests the original item against the query. Returns `true`/`false`, or a score: above 0 keeps the Option and ranks it, best first, and equal scores keep `items` order. Defaults to a substring match on the Label or a keyword that ignores case and accents. |
 | `skipFilter` | `MaybeRefOrGetter<boolean \| undefined>` | Render every Option untouched, whatever the Query holds. |
 | `selectedValues` | `MaybeRefOrGetter<unknown[]>` | The selected Values: zero or one for a single select, many for a multiple. |
 | `loop` | `MaybeRefOrGetter<boolean \| undefined>` | Arrow keys come round at the ends. Default `false`. |
@@ -104,6 +104,7 @@ an accessor that changes at runtime stays reactive.
 | `itemValue` | `OptionAccessor<T, any>` | What the model emits. Omit it and the whole Item is the Value. |
 | `itemKey` | `OptionAccessor<T, Key>` | Identity. Defaults to `itemValue`. |
 | `itemDisabled` | `OptionAccessor<T, boolean>` | Which Options cannot be picked. |
+| `itemKeywords` | `OptionAccessor<T, string[]>` | Other words that the default filter matches. Never rendered. |
 | `itemGroup` | `OptionAccessor<any, string>` | The Group label, read from an element of `items`: the Option itself when flat, the Group when nested. |
 
 An `OptionAccessor<T, R>` is either a key of `T` or a function `(item: T) => R`.

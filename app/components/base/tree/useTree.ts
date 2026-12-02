@@ -171,7 +171,9 @@ export function useTree<I>(options: UseTreeOptions<I>) {
 
     /** Returns `true` when `node` or a Node below it is a Matching Node. */
     function walk(node: TreeNode<I>): boolean {
-      const matched = matches(node.item, node.label)
+      // `createQueryMatcher` returns a score. A Tree keeps the order of its Nodes, so it reads
+      // only whether the score is above 0.
+      const matched = matches(node.item, node.label) > 0
       if (matched) result.matchKeys.add(node.key)
       const narrowed = node.children && narrow(node.children)
       if (!narrowed) return matched
