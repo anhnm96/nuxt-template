@@ -79,6 +79,7 @@ const style = computed(() => ({
       },
     ]"
     :style="style"
+    :data-density="density"
     :tabindex="tabbable ? 0 : -1"
     :aria-label="ariaLabel"
     @pointerdown.stop="emit('move', $event)"
@@ -133,24 +134,33 @@ const style = computed(() => ({
   color: color-mix(in oklch, var(--event-color) 50%, var(--color-surface-inverted));
 }
 
-/* Edge resize handle: hidden until the block is hovered or focused. */
+/*
+ * Edge resize handle: hidden until the block is hovered or focused.
+ * It is only as wide as its visible bar, so the rest of the edge still starts a move.
+ * Short blocks would have no body left between two full-height handles, so the
+ * `inline` density uses shorter handles.
+ */
 .resize-handle {
   position: absolute;
-  right: 0;
-  left: 0;
+  left: 50%;
+  width: 40%;
+  min-width: 20px;
   height: 7px;
+  transform: translateX(-50%);
   opacity: 0;
   transition: opacity 0.12s ease;
+}
+
+.week-event[data-density="inline"] .resize-handle {
+  height: 4px;
 }
 
 .resize-handle::before {
   content: "";
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 40%;
+  inset: 50% 0 auto;
   height: 3px;
-  transform: translate(-50%, -50%);
+  transform: translateY(-50%);
   border-radius: 9999px;
   background: var(--event-color);
 }
