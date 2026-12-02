@@ -47,9 +47,10 @@ const timeLabel = computed(() => {
   return `${from.format('HH:mm')} – ${to.format('HH:mm')}`
 })
 
+const { t } = useI18n()
 const ariaLabel = computed(() => {
   const day = dayjs(event.value.start).format('ddd D MMM')
-  const clipped = props.segment.continuesBefore || props.segment.continuesAfter ? ', continues' : ''
+  const clipped = props.segment.continuesBefore || props.segment.continuesAfter ? t('schedule.continues') : ''
   return `${event.value.title}, ${day} ${timeLabel.value}${clipped}`
 })
 

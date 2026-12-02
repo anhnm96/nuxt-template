@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw'
+import { scheduleHandlers } from './schedule-handlers'
 
 export default defineNuxtMswWorkerOption(() => {
   const handlers = [
@@ -41,10 +42,7 @@ export default defineNuxtMswWorkerOption(() => {
       const data = await import('./mocks/inquiries/resolution-rate.mock.json')
       return HttpResponse.json(data.default)
     }),
-    http.get(`/api/schedule/list`, async () => {
-      const data = await import('./mocks/schedule/events.mock.json')
-      return HttpResponse.json(data.default)
-    }),
+    ...scheduleHandlers,
   ]
 
   return {

@@ -1,0 +1,148 @@
+{
+  "schedule": {
+    "view": {
+      "day": "日",
+      "week": "週",
+      "month": "月",
+      "timeline": "タイムライン"
+    },
+    "today": "今日",
+    "previous": "前へ",
+    "next": "次へ",
+    "toggle_sidebar": "サイドバーの表示切替",
+    "zoom": {
+      "compact": "コンパクト",
+      "normal": "標準",
+      "comfortable": "ゆったり"
+    },
+    "layout": {
+      "columns": "横に並べる",
+      "stack": "重ねる"
+    },
+    "all_day_display": {
+      "column": "終日の予定を専用の列に表示",
+      "timeline": "終日の予定をタイムライン上のバーで表示"
+    },
+    "all_day": "終日",
+    "create_hint": "ダブルクリックまたはドラッグで作成",
+    "time_grid_label": "時間グリッド。ダブルクリックまたはドラッグで予定を作成します。矢印キーで枠を移動し、Enter キーで作成します。",
+    "slot_label": "{slot}、ダブルクリックまたはドラッグで作成",
+    "previous_event": "前の予定",
+    "next_event": "次の予定",
+    "long_event": "長い予定",
+    "all_day_event": "終日の予定",
+    "all_day_bar_label": "{kind}、{title}、{from}～{to}",
+    "continues": "、続きあり",
+    "ok": "OK",
+    "cancel": "キャンセル",
+    "event_dialog": {
+      "create_title": "予定を作成",
+      "edit_title": "予定を編集",
+      "title": "タイトル",
+      "time": "日時",
+      "start": "開始",
+      "end": "終了",
+      "start_date": "開始日",
+      "start_time": "開始時刻",
+      "end_date": "終了日",
+      "end_time": "終了時刻",
+      "all_day": "終日",
+      "repeat": "繰り返し",
+      "change": "変更",
+      "calendar": "カレンダー",
+      "create": "登録",
+      "save": "更新",
+      "delete": "削除",
+      "delete_confirm_title": "予定を削除",
+      "delete_confirm": "「{title}」を削除しますか？この操作は元に戻せません。"
+    },
+    "validation": {
+      "title_required": "タイトルを入力してください。",
+      "title_max": "{max}文字以内で入力してください。",
+      "date_required": "日付を入力してください。",
+      "time_required": "時刻を入力してください。",
+      "calendar_required": "カレンダーを選択してください。",
+      "end_before_start": "終了は開始より後にしてください。",
+      "end_date_before_start": "終了日は開始日以降にしてください。"
+    },
+    "repeat_dialog": {
+      "title": "繰り返し設定",
+      "unit": "繰り返す単位",
+      "weekdays": "繰り返す曜日",
+      "monthly_by": "繰り返す基準",
+      "interval": "繰り返す間隔",
+      "start_date": "開始日",
+      "end": "終了日",
+      "end_never": "指定しない",
+      "end_count": "回数",
+      "end_count_suffix": "回",
+      "end_until": "日付",
+      "summary": "概要",
+      "apply": "更新",
+      "unit_options": {
+        "daily": "毎日",
+        "weekdays": "平日（月〜金）",
+        "monWedFri": "毎週 月水金",
+        "tueThu": "毎週 火木",
+        "weekly": "毎週",
+        "monthly": "毎月",
+        "yearly": "毎年"
+      },
+      "interval_suffix": {
+        "daily": "日ごと",
+        "weekly": "週間ごと",
+        "monthly": "か月ごと",
+        "yearly": "年ごと"
+      }
+    },
+    "repeat_summary": {
+      "every_weekday": "平日（月〜金）",
+      "list_separator": "・",
+      "daily": "毎日 | {n}日ごと",
+      "weekly": "毎週 {days} | {n}週間ごと {days}",
+      "monthly_date": "毎月 {day}日 | {n}か月ごと {day}日",
+      "monthly_nth": "毎月 第{nth}{weekday} | {n}か月ごと 第{nth}{weekday}",
+      "yearly": "毎年 {date} | {n}年ごと {date}",
+      "month_day_format": "M月D日",
+      "count": "{n}回",
+      "until": "{date}まで"
+    },
+    "weekday_short": {
+      "0": "日",
+      "1": "月",
+      "2": "火",
+      "3": "水",
+      "4": "木",
+      "5": "金",
+      "6": "土"
+    },
+    "weekday_long": {
+      "0": "日曜日",
+      "1": "月曜日",
+      "2": "火曜日",
+      "3": "水曜日",
+      "4": "木曜日",
+      "5": "金曜日",
+      "6": "土曜日"
+    },
+    "ordinal": {
+      "1": "1",
+      "2": "2",
+      "3": "3",
+      "4": "4",
+      "5": "5"
+    },
+    "scope_dialog": {
+      "edit_title": "繰り返し予定の編集",
+      "delete_title": "繰り返し予定の削除",
+      "this": "この予定",
+      "following": "これ以降のすべての予定",
+      "all": "すべての予定"
+    },
+    "toast": {
+      "save_failed": "予定を保存できませんでした。",
+      "delete_failed": "予定を削除できませんでした。",
+      "move_failed": "予定を移動できませんでした。"
+    }
+  }
+}

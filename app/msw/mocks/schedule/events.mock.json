@@ -238,6 +238,40 @@
         "end": "2026-08-31T17:00:00",
         "resourceId": "product-team",
         "color": "var(--color-purple-500)"
+      },
+      {
+        "id": "daily-standup",
+        "title": "Daily standup",
+        "start": "2026-11-02T09:30:00",
+        "end": "2026-11-02T09:45:00",
+        "resourceId": "product-team",
+        "recurrence": { "freq": "weekly", "interval": 1, "weekdays": [1, 2, 3, 4, 5], "end": { "type": "never" } }
+      },
+      {
+        "id": "sprint-review",
+        "title": "Sprint review",
+        "start": "2026-11-06T16:00:00",
+        "end": "2026-11-06T17:00:00",
+        "resourceId": "product-team",
+        "recurrence": { "freq": "weekly", "interval": 2, "weekdays": [5], "end": { "type": "count", "count": 6 } }
+      },
+      {
+        "id": "on-call",
+        "title": "On-call",
+        "start": "2026-11-10T00:00:00",
+        "end": "2026-11-10T23:59:59",
+        "resourceId": "support",
+        "allDay": true,
+        "recurrence": { "freq": "monthly", "interval": 1, "monthlyBy": "nthWeekday", "end": { "type": "never" } }
+      },
+      {
+        "id": "team-anniversary",
+        "title": "Team anniversary",
+        "start": "2026-12-15T00:00:00",
+        "end": "2026-12-15T23:59:59",
+        "resourceId": "personal",
+        "allDay": true,
+        "recurrence": { "freq": "yearly", "interval": 1, "end": { "type": "never" } }
       }
     ]
   }

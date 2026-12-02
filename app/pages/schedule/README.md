@@ -11,10 +11,54 @@ A calendar page with three view families over one set of events.
 - **Month** is not built.
 
 Events are fetched for the month around the selected day, padded by a week on
-each side, and held in a local mutable copy: dragging and creating change that
-copy, because there is no write endpoint.
+each side. Creating, editing, deleting, dragging and resizing use
+`useScheduleMutations`, which writes to `/api/schedule/events` and refetches the
+list. A drag moves the event in the query cache at once and restores it if the
+write fails.
+
+The backend is an MSW mock (`app/msw/schedule-handlers.ts`). It holds the events
+in memory, and a page reload seeds them again from `events.mock.json`.
+
+## Repeating events
+
+A series is stored once, with a `recurrence` rule and a list of `exceptions`.
+The list endpoint expands it into occurrences with `expandEvent`
+(`utils/recurrence.ts`), so the page only sees concrete events. Each occurrence
+carries `seriesId` and `occurrenceDate`.
+
+Saving, deleting or dragging an occurrence asks which occurrences change:
+
+- **This event** stores an exception for that date. A rule change hides this choice.
+- **This and following events** ends the series the day before and starts a new
+  series at the occurrence. On the first occurrence, it acts as **All events**.
+- **All events** moves the series start by the same amount as the occurrence moved
+  from where it showed. When the rule gives the same dates, weekly weekdays follow the
+  start, and the exceptions move with the series. A change to the end condition only
+  keeps them.
+- An exception keeps its slot in the series: its position for a daily or weekly rule,
+  and its month or year for a monthly or yearly rule. An exception whose slot the moved
+  rule skips no longer applies. A rule that gives other dates drops all exceptions.
+- Other edited occurrences keep their own times. They take the title, calendar and
+  all-day fields that an **All events** edit changed, and its change in length.
+
+The rules follow RFC 5545 where they differ from a naive reading: a month without
+the day (the 31st, a 5th Tuesday, Feb 29) has no occurrence, and a deleted
+occurrence still counts toward an "ends after N times" end.
 
 ## Vocabulary
+
+**Series** — A repeating event, stored once with its rule (`recurrence`) and its
+exceptions.
+
+**Occurrence** — One instance of a series, as the list endpoint returns it. Its
+`occurrenceDate` is the date that the rule gave it. That date stays the same when the
+occurrence moves to another day.
+
+**Exception** — A change to one occurrence, keyed by its `occurrenceDate`: a cancelled
+date, or an override with its own fields.
+
+**Scope** — Which occurrences an edit or a delete applies to: this event, this and
+following events, or all events.
 
 **Time grid** — The scrollable body of the day and week views: one column per displayed
 day, divided into hours. Shows timed events only.

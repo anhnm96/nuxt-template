@@ -36,11 +36,12 @@ const label = computed(() => {
   return `${event.value.title} · ${from} – ${to}`
 })
 
+const { t } = useI18n()
 const ariaLabel = computed(() => {
   const from = dayjs(event.value.start).format('ddd D MMM')
   const to = dayjs(event.value.end).format('ddd D MMM')
-  const kind = props.bar.promoted ? 'Long event' : 'All-day event'
-  return `${kind}, ${event.value.title}, ${from} to ${to}`
+  const kind = t(props.bar.promoted ? 'schedule.long_event' : 'schedule.all_day_event')
+  return t('schedule.all_day_bar_label', { kind, title: event.value.title, from, to })
 })
 </script>
 

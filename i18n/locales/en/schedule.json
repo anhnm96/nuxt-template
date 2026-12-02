@@ -1,0 +1,148 @@
+{
+  "schedule": {
+    "view": {
+      "day": "Day",
+      "week": "Week",
+      "month": "Month",
+      "timeline": "Timeline"
+    },
+    "today": "Today",
+    "previous": "Previous",
+    "next": "Next",
+    "toggle_sidebar": "Toggle sidebar",
+    "zoom": {
+      "compact": "Compact",
+      "normal": "Normal",
+      "comfortable": "Comfortable"
+    },
+    "layout": {
+      "columns": "Side by side",
+      "stack": "Stacked"
+    },
+    "all_day_display": {
+      "column": "All-day events in their own column",
+      "timeline": "All-day events as bars on the timeline"
+    },
+    "all_day": "All day",
+    "create_hint": "Double-click or drag to create",
+    "time_grid_label": "Time grid. Double-click or drag to create an event; arrow keys move between slots and Enter creates one.",
+    "slot_label": "{slot}, double-click or drag to create",
+    "previous_event": "Previous event",
+    "next_event": "Next event",
+    "long_event": "Long event",
+    "all_day_event": "All-day event",
+    "all_day_bar_label": "{kind}, {title}, {from} to {to}",
+    "continues": ", continues",
+    "ok": "OK",
+    "cancel": "Cancel",
+    "event_dialog": {
+      "create_title": "Create event",
+      "edit_title": "Edit event",
+      "title": "Title",
+      "time": "Time",
+      "start": "Start",
+      "end": "End",
+      "start_date": "Start date",
+      "start_time": "Start time",
+      "end_date": "End date",
+      "end_time": "End time",
+      "all_day": "All day",
+      "repeat": "Repeat",
+      "change": "Change",
+      "calendar": "Calendar",
+      "create": "Create",
+      "save": "Save",
+      "delete": "Delete",
+      "delete_confirm_title": "Delete event",
+      "delete_confirm": "Delete \"{title}\"? You cannot undo this."
+    },
+    "validation": {
+      "title_required": "Enter a title.",
+      "title_max": "Use {max} characters or fewer.",
+      "date_required": "Enter a date.",
+      "time_required": "Enter a time.",
+      "calendar_required": "Select a calendar.",
+      "end_before_start": "The end must be after the start.",
+      "end_date_before_start": "The end date must be on or after the start date."
+    },
+    "repeat_dialog": {
+      "title": "Repeat settings",
+      "unit": "Repeat",
+      "weekdays": "Repeat on",
+      "monthly_by": "Repeat by",
+      "interval": "Repeat every",
+      "start_date": "Starts",
+      "end": "Ends",
+      "end_never": "Never",
+      "end_count": "After",
+      "end_count_suffix": "time | times",
+      "end_until": "On",
+      "summary": "Summary",
+      "apply": "Done",
+      "unit_options": {
+        "daily": "Daily",
+        "weekdays": "Every weekday (Mon–Fri)",
+        "monWedFri": "Every Mon, Wed and Fri",
+        "tueThu": "Every Tue and Thu",
+        "weekly": "Weekly",
+        "monthly": "Monthly",
+        "yearly": "Yearly"
+      },
+      "interval_suffix": {
+        "daily": "day | days",
+        "weekly": "week | weeks",
+        "monthly": "month | months",
+        "yearly": "year | years"
+      }
+    },
+    "repeat_summary": {
+      "every_weekday": "Every weekday (Mon–Fri)",
+      "list_separator": ", ",
+      "daily": "Daily | Every {n} days",
+      "weekly": "Weekly on {days} | Every {n} weeks on {days}",
+      "monthly_date": "Monthly on day {day} | Every {n} months on day {day}",
+      "monthly_nth": "Monthly on the {nth} {weekday} | Every {n} months on the {nth} {weekday}",
+      "yearly": "Annually on {date} | Every {n} years on {date}",
+      "month_day_format": "MMM D",
+      "count": "{n} time | {n} times",
+      "until": "until {date}"
+    },
+    "weekday_short": {
+      "0": "Sun",
+      "1": "Mon",
+      "2": "Tue",
+      "3": "Wed",
+      "4": "Thu",
+      "5": "Fri",
+      "6": "Sat"
+    },
+    "weekday_long": {
+      "0": "Sunday",
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday"
+    },
+    "ordinal": {
+      "1": "1st",
+      "2": "2nd",
+      "3": "3rd",
+      "4": "4th",
+      "5": "5th"
+    },
+    "scope_dialog": {
+      "edit_title": "Edit repeating event",
+      "delete_title": "Delete repeating event",
+      "this": "This event",
+      "following": "This and following events",
+      "all": "All events"
+    },
+    "toast": {
+      "save_failed": "The event could not be saved.",
+      "delete_failed": "The event could not be deleted.",
+      "move_failed": "The event could not be moved."
+    }
+  }
+}

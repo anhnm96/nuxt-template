@@ -11,7 +11,7 @@ const templates = [
     path: '/radiant',
   },
   {
-    name: 'Schedule (WIP)',
+    name: 'Schedule',
     path: '/schedule',
   },
   {

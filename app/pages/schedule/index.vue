@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import type { Dayjs } from 'dayjs/esm'
-import type { CalendarItem, ScheduleEvent, ScheduleEventUI } from '~/services/schedule'
+import type { CalendarItem, EditScope, ScheduleEvent, ScheduleEventUI } from '~/services/schedule'
 import type { AllDayDisplay, DayColumn, EventLayoutMode, HourHeight } from '~/utils/schedule'
 import dayjs from 'dayjs/esm'
 import Tab from '~/components/tab/Tab.vue'
 import TabIndicator from '~/components/tab/TabIndicator.vue'
 import TabList from '~/components/tab/TabList.vue'
 import Tabs from '~/components/tab/Tabs.vue'
-import { getScheduleList } from '~/services/schedule'
+import { API_DATE_FORMAT, EDIT_SCOPE, getScheduleList } from '~/services/schedule'
 import { ALL_DAY_DISPLAY, EVENT_LAYOUT, HOUR_HEIGHTS } from '~/utils/schedule'
+import CreateScheduleDialog from './components/CreateScheduleDialog.vue'
+import RecurrenceScopeDialog from './components/RecurrenceScopeDialog.vue'
 import Sidebar from './components/Sidebar.vue'
 import TimelineDay from './components/TimelineDay.vue'
 import WeekView from './components/week/WeekView.vue'
+import { SCHEDULE_LIST_KEY, useScheduleMutations } from './composables/useScheduleMutations'
 
 const VIEW_MODE = {
   DAY: 'day',
@@ -23,8 +26,8 @@ type ViewMode = ValueOf<typeof VIEW_MODE>
 
 /** Fallback for an event whose calendar can't be resolved. */
 const DEFAULT_EVENT_COLOR = 'var(--color-gray-500)'
-/** Date format used by the mock API. */
-const API_DATE_FORMAT = 'YYYY-MM-DDTHH:mm:ss'
+
+const { t } = useI18n()
 
 // How overlapping timed events are arranged within a day column.
 const layoutMode = ref<EventLayoutMode>(EVENT_LAYOUT.COLUMNS)
@@ -35,9 +38,9 @@ const allDayDisplay = ref<AllDayDisplay>(ALL_DAY_DISPLAY.TIMELINE)
 // Zoom of the day/week grid, in px per hour. Remembered across visits.
 const hourHeight = useLocalStorage<HourHeight>('schedule-hour-height', HOUR_HEIGHTS.NORMAL)
 const ZOOM_LEVELS = [
-  { value: HOUR_HEIGHTS.COMPACT, icon: 'mdi:format-align-justify', title: 'Compact' },
-  { value: HOUR_HEIGHTS.NORMAL, icon: 'mdi:view-sequential-outline', title: 'Normal' },
-  { value: HOUR_HEIGHTS.COMFORTABLE, icon: 'mdi:view-agenda-outline', title: 'Comfortable' },
+  { value: HOUR_HEIGHTS.COMPACT, icon: 'mdi:format-align-justify', key: 'compact' },
+  { value: HOUR_HEIGHTS.NORMAL, icon: 'mdi:view-sequential-outline', key: 'normal' },
+  { value: HOUR_HEIGHTS.COMFORTABLE, icon: 'mdi:view-agenda-outline', key: 'comfortable' },
 ]
 
 // Currently selected view (1: Day, 2: Week, 3: Month, 4: Year)
@@ -54,7 +57,7 @@ const fetchStart = computed(() => selectedDay.value.startOf('month').subtract(7,
 const fetchEnd = computed(() => selectedDay.value.endOf('month').add(7, 'day').format('YYYY-MM-DD'))
 // Get data for schedule. Refetches whenever the visible period (or view) changes.
 const { data: scheduleListRes } = useQuery({
-  key: () => ['schedule-list', fetchStart.value, fetchEnd.value],
+  key: () => [SCHEDULE_LIST_KEY, fetchStart.value, fetchEnd.value],
   query: () => getScheduleList(fetchStart.value, fetchEnd.value, viewMode.value),
 })
 
@@ -63,12 +66,8 @@ const calendars = computed(() => scheduleListRes.value?.calendars ?? [])
 const calendarList = computed<CalendarItem[]>(() => calendars.value.flatMap(group => group.children))
 const calendarById = computed(() => new Map(calendarList.value.map(c => [c.id, c])))
 
-// Local, mutable copy of the fetched events so drag/resize/create stick in the
-// demo (there is no write endpoint to sync back to).
-const events = ref<ScheduleEvent[]>([])
-watch(scheduleListRes, (res) => {
-  events.value = res?.events ?? []
-}, { immediate: true })
+const events = computed<ScheduleEvent[]>(() => scheduleListRes.value?.events ?? [])
+const eventById = computed(() => new Map(events.value.map(e => [e.id, e])))
 
 // Default every calendar to visible once the lists load.
 watch(calendarList, (list) => {
@@ -159,35 +158,66 @@ function isVisible(ev: ScheduleEventUI) {
 // Everything the grid draws: it sorts timed from all-day itself.
 const visibleEvents = computed(() => uiEvents.value.filter(isVisible))
 
+const dialogStore = useDialogStore()
+const { moveEvent } = useScheduleMutations()
+
+function openEventDialog(event: ScheduleEvent) {
+  return dialogStore.showDialog({
+    component: markRaw(CreateScheduleDialog),
+    props: { calendars: calendars.value, event },
+  })
+}
+
 function onEventClick(event: ScheduleEventUI) {
-  // hook for opening an event
-  console.log('event', event.id)
+  const source = eventById.value.get(event.id)
+  if (source) openEventDialog(source)
 }
 
 // Drag or click empty space to create a new event. The week grid has no
 // calendar axis, so it leaves the calendar to us; the timeline names its row.
-let createdCount = 0
 function onCreateRange({ start, end, calendarId, allDay }: { start: number, end: number, calendarId?: string, allDay: boolean }) {
-  console.log('onCreateRange', { start, end, calendarId, allDay })
   const resourceId = calendarId ?? selectedCalendarIds.value[0] ?? calendarList.value[0]?.id
   if (!resourceId) return
-  events.value.push({
-    id: `new-event-${++createdCount}`,
-    title: 'New event',
+  openEventDialog({
+    id: '',
+    title: '',
     start: dayjs(start).format(API_DATE_FORMAT),
     // An all-day range is stored as whole days, its last one inclusive.
     end: dayjs(allDay ? dayjs(end).endOf('day') : end).format(API_DATE_FORMAT),
+    allDay,
     resourceId,
-    ...(allDay && { allDay: true }),
   })
 }
 
-// Drag events to move or resize them → Save changes
-function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, start: number, end: number }) {
-  const target = events.value.find(e => e.id === event.id)
-  if (!target) return
-  target.start = dayjs(start).format(API_DATE_FORMAT)
-  target.end = dayjs(end).format(API_DATE_FORMAT)
+// Drag events to move or resize them. An occurrence of a series asks which occurrences change.
+async function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, start: number, end: number }) {
+  const source = eventById.value.get(event.id)
+  if (!source) return
+  let scope: EditScope = EDIT_SCOPE.ALL
+  if (source.seriesId) {
+    const chosen = await dialogStore.showDialog({
+      component: markRaw(RecurrenceScopeDialog),
+      props: { action: 'edit' },
+    })
+    if (!chosen) return
+    scope = chosen
+  }
+  await moveEvent({
+    id: source.seriesId ?? source.id,
+    shownId: source.id,
+    scope,
+    occurrenceDate: source.occurrenceDate,
+    changes: {
+      title: source.title,
+      start: dayjs(start).format(API_DATE_FORMAT),
+      end: dayjs(end).format(API_DATE_FORMAT),
+      allDay: !!source.allDay,
+      resourceId: source.resourceId,
+      recurrence: source.recurrence,
+    },
+  }).catch(() => {
+    // The mutation shows the error and puts the event back.
+  })
 }
 </script>
 
@@ -207,7 +237,7 @@ function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, start: n
         <!-- first line -->
         <div class="-ml-3.5 flex items-center justify-between gap-4">
           <!-- sidebar toggle -->
-          <button class="btn transition-transform" @click="sidebarOpen = !sidebarOpen">
+          <button class="btn transition-transform" :aria-label="t('schedule.toggle_sidebar')" :title="t('schedule.toggle_sidebar')" @click="sidebarOpen = !sidebarOpen">
             <Icon size="18" :class="[sidebarOpen && 'rotate-180']" name="tabler:layout-sidebar-left-expand" />
           </button>
           <!-- tabs -->
@@ -215,16 +245,16 @@ function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, start: n
             <TabList class="inline-flex gap-1 rounded-xl border border-elevated bg-elevated/60 p-1 backdrop-blur-sm">
               <TabIndicator class="top-1/2 h-7 -translate-y-1/2 rounded-lg! border border-primary/30 bg-primary/15" />
               <Tab class="h-7 rounded-lg! py-1" :value="VIEW_MODE.DAY">
-                Day
+                {{ t('schedule.view.day') }}
               </Tab>
               <Tab class="h-7 rounded-lg! py-1" :value="VIEW_MODE.WEEK">
-                Week
+                {{ t('schedule.view.week') }}
               </Tab>
               <Tab disabled class="h-7 rounded-lg! py-1" :value="VIEW_MODE.MONTH">
-                Month
+                {{ t('schedule.view.month') }}
               </Tab>
               <Tab class="h-7 rounded-lg! py-1" :value="VIEW_MODE.TIMELINE">
-                Timeline
+                {{ t('schedule.view.timeline') }}
               </Tab>
             </TabList>
           </Tabs>
@@ -232,12 +262,12 @@ function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, start: n
         </div>
         <div class="mt-4 flex flex-wrap items-center">
           <button class="btn btn-outline" @click="goToToday">
-            Today
+            {{ t('schedule.today') }}
           </button>
-          <button class="btn btn-icon btn-text rounded-full" @click="goToPrev">
+          <button class="btn btn-icon btn-text rounded-full" :aria-label="t('schedule.previous')" @click="goToPrev">
             <Icon name="mdi:chevron-left" />
           </button>
-          <button class="btn btn-icon btn-text rounded-full" @click="goToNext">
+          <button class="btn btn-icon btn-text rounded-full" :aria-label="t('schedule.next')" @click="goToNext">
             <Icon name="mdi:chevron-right" />
           </button>
           <h3 class="text-xl font-semibold">
@@ -250,7 +280,7 @@ function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, start: n
               :key="level.value"
               class="btn btn-icon h-7 rounded-lg!"
               :class="hourHeight === level.value ? 'bg-primary/10 text-primary' : 'btn-text'"
-              :title="level.title"
+              :title="t(`schedule.zoom.${level.key}`)"
               @click="hourHeight = level.value"
             >
               <Icon :name="level.icon" />
@@ -261,7 +291,7 @@ function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, start: n
             <button
               class="btn btn-icon h-7 rounded-lg!"
               :class="layoutMode === EVENT_LAYOUT.COLUMNS ? 'bg-primary/10 text-primary' : 'btn-text'"
-              title="Side by side"
+              :title="t('schedule.layout.columns')"
               @click="layoutMode = EVENT_LAYOUT.COLUMNS"
             >
               <Icon name="mdi:view-column-outline" />
@@ -269,7 +299,7 @@ function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, start: n
             <button
               class="btn btn-icon h-7 rounded-lg!"
               :class="layoutMode === EVENT_LAYOUT.STACK ? 'bg-primary/10 text-primary' : 'btn-text'"
-              title="Stacked"
+              :title="t('schedule.layout.stack')"
               @click="layoutMode = EVENT_LAYOUT.STACK"
             >
               <Icon name="mdi:layers-outline" />
@@ -280,7 +310,7 @@ function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, start: n
             <button
               class="btn btn-icon h-7 rounded-lg!"
               :class="allDayDisplay === ALL_DAY_DISPLAY.COLUMN ? 'bg-primary/10 text-primary' : 'btn-text'"
-              title="All-day events in their own column"
+              :title="t('schedule.all_day_display.column')"
               @click="allDayDisplay = ALL_DAY_DISPLAY.COLUMN"
             >
               <Icon name="mdi:table-column" />
@@ -288,7 +318,7 @@ function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, start: n
             <button
               class="btn btn-icon h-7 rounded-lg!"
               :class="allDayDisplay === ALL_DAY_DISPLAY.TIMELINE ? 'bg-primary/10 text-primary' : 'btn-text'"
-              title="All-day events as bars on the timeline"
+              :title="t('schedule.all_day_display.timeline')"
               @click="allDayDisplay = ALL_DAY_DISPLAY.TIMELINE"
             >
               <Icon name="mdi:arrow-expand-horizontal" />

@@ -186,7 +186,7 @@ function onKeydown(nativeEvent: KeyboardEvent) {
 <template>
   <div class="week-grid border-b border-elevated/40">
     <div class="flex items-start justify-end pt-1.5 pr-2 text-xs">
-      All day
+      {{ $t('schedule.all_day') }}
     </div>
     <!-- Column dividers sit behind the bars, which are positioned against the
       whole span so they can cross columns. -->
@@ -202,7 +202,7 @@ function onKeydown(nativeEvent: KeyboardEvent) {
         class="relative outline-none"
         tabindex="-1"
         :style="{ height: `${rowHeight}px` }"
-        title="Double-click or drag to create"
+        :title="$t('schedule.create_hint')"
         @focusin="onFocusIn"
         @dblclick="gestures.createAtAllDay($event)"
         @pointerdown="gestures.startAllDayCreate($event)"

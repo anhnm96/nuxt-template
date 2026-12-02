@@ -4,7 +4,7 @@
  */
 .menu {
   @apply flex max-h-80 flex-col overflow-y-auto overscroll-contain p-1 outline-hidden select-none;
-  min-width: max(var(--trigger-width, 0px), 180px);
+  min-width: max(var(--trigger-width, 0px), 140px);
   max-width: 25rem;
 }
 

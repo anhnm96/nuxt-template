@@ -93,7 +93,7 @@ watch(event, (newVal, oldVal) => {
           <template v-if="event.timed">
             {{ formatDateTime(event.start, "HH:mm") }} - {{ formatDateTime(event.end, "HH:mm") }}
           </template>
-          <template v-else>All day</template>
+          <template v-else>{{ $t('schedule.all_day') }}</template>
         </span>
       </div>
     </div>
