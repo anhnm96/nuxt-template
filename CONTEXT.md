@@ -375,6 +375,29 @@ left edge. A brightness Slider over `-100..100` sets it to 0 and fills outward f
 centre in whichever direction the value went.
 _Avoid_: Start, base, zero, anchor
 
+### Splitter
+
+**Panel**:
+One region of a Splitter, sized by the user through the handles beside it. The term means
+only this. `AccordionPanel` is a component name, and the surface a Popover draws is a Popover.
+_Avoid_: Pane, section, column
+
+**Layout**:
+The sizes of all Panels of a Splitter, in percent of the space they share, adding up to 100.
+A Panel sized in pixels still has a percent size in the Layout; the pixels are its limits and
+its default, converted with the measured size.
+_Avoid_: Sizes, widths, split
+
+**Draft Layout**:
+The Layout a Splitter shows during a drag. It becomes the Layout on release, and Escape
+discards it. The model never sees it.
+_Avoid_: Preview, pending layout, live layout
+
+**Landing**:
+Where a drag that ends now puts a collapsible Panel that is between its collapsed size and its
+minimum: collapsed, or expanded at its minimum. Set only while the Panel is in that range.
+_Avoid_: Snap, target, destination
+
 ### Progress Bar
 
 **Progress**:
