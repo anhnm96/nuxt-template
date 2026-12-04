@@ -50,7 +50,9 @@ function slug(heading) {
  */
 function* proseLines(file) {
   let fence = 0
-  for (const [i, line] of readFileSync(file, 'utf8').split('\n').entries()) {
+  // A checkout with `core.autocrlf` has CRLF files. A `\r` left on a heading line stops it
+  // from matching, so every anchor in the file reads as broken.
+  for (const [i, line] of readFileSync(file, 'utf8').split(/\r?\n/).entries()) {
     const m = line.match(/^\s*(`{3,})/)
     if (m) {
       if (!fence) {

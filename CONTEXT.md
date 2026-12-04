@@ -385,7 +385,8 @@ _Avoid_: Pane, section, column
 **Layout**:
 The sizes of all Panels of a Splitter, in percent of the space they share, adding up to 100.
 A Panel sized in pixels still has a percent size in the Layout; the pixels are its limits and
-its default, converted with the measured size.
+its default, converted with the measured size. The column resizer in fit or fluid mode gives
+its columns to the same arithmetic as a Layout: their widths in percent of the table width.
 _Avoid_: Sizes, widths, split
 
 **Draft Layout**:

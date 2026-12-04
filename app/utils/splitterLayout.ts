@@ -74,9 +74,10 @@ export function resolveConstraints(constraints: PanelConstraints[], groupSize: n
 
 /**
  * The nearest size that the Panel allows. Below the minimum, a collapsible Panel snaps to
- * `collapsedSize` or to `minSize`, whichever side of the halfway point the size is on.
+ * `collapsedSize` or to `minSize`, whichever side of the halfway point the size is on. It reads
+ * no unit, so pixel limits work too.
  */
-function clampSize(panel: ResolvedConstraints, size: number) {
+export function clampSize(panel: Omit<ResolvedConstraints, 'defaultSize'>, size: number) {
   if (compare(size, panel.minSize) < 0) {
     const halfway = (panel.collapsedSize + panel.minSize) / 2
     size = panel.collapsible && compare(size, halfway) < 0 ? panel.collapsedSize : panel.minSize
