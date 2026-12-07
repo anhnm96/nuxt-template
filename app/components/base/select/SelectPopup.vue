@@ -99,6 +99,7 @@ onMounted(() => {
       :multiselectable="ctx.multiple"
       :empty-text="ctx.emptyText.value"
       :query="select.query.value"
+      :loading-more="select.isLoadingMore.value"
     >
       <template #loading>
         <slot name="loading" />

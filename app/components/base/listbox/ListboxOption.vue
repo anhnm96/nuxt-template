@@ -15,9 +15,10 @@ const props = defineProps<{
   index: number
 }>()
 
-const { activeKey, isSelected: isOptionSelected, setActiveIndex, onOptionSelect } = injectListboxContext()
+const { activeKey, isSelected: isOptionSelected, setActiveIndex, onOptionSelect, checkedState } = injectListboxContext()
 
-const isSelected = computed(() => isOptionSelected(props.option))
+const checked = computed(() => checkedState?.(props.option))
+const isSelected = computed(() => checked.value === undefined ? isOptionSelected(props.option) : checked.value === true)
 const isActive = computed(() => activeKey.value === props.option.key)
 
 function onClick() {
@@ -37,6 +38,7 @@ function onClick() {
     role="option"
     class="select-option"
     :aria-selected="isSelected"
+    :aria-checked="checked"
     :aria-disabled="option.disabled || undefined"
     :data-active="isActive || undefined"
     :data-disabled="option.disabled || undefined"
@@ -46,9 +48,12 @@ function onClick() {
     @click="onClick"
   >
     <span class="select-option-check" aria-hidden="true">
-      <Icon v-if="isSelected" size="14" name="ph:check-bold" />
+      <Icon v-if="checked === 'mixed'" size="14" name="ph:minus-bold" />
+      <Icon v-else-if="isSelected" size="14" name="ph:check-bold" />
     </span>
-    <slot :option="option" :selected="isSelected" :active="isActive">
+    <!-- A checkbox Row has no Item, so the `#option` slot of the consumer does not draw it. -->
+    <span v-if="checked !== undefined" class="truncate">{{ option.label }}</span>
+    <slot v-else :option="option" :selected="isSelected" :active="isActive">
       <span class="truncate">{{ option.label }}</span>
     </slot>
   </div>

@@ -104,6 +104,64 @@ describe('select — filtering', () => {
     expect(optionLabels()).toEqual(['Dune Racer', 'Cobalt Drift'])
   })
 
+  it('puts the Active Option on the best match when the Query changes', async () => {
+    const filterFn = (game: Game, q: string) => {
+      const at = game.gameName.toLowerCase().indexOf(q.toLowerCase())
+      return at === -1 ? 0 : at === 0 ? 2 : 1
+    }
+    // Cobalt Drift is Selected, so the popup opens with it Active.
+    const wrapper = mountSelect({ searchable: true, filterFn, modelValue: 'g3' })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    const search = document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+    expect(activeLabel(search)).toBe('Cobalt Drift')
+
+    // Cobalt Drift still matches, but Dune Racer ranks first.
+    search.value = 'd'
+    search.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(activeLabel(search)).toBe('Dune Racer')
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await nextTick()
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['g4'])
+
+    // An empty Query keeps the Active Option.
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    const reopened = document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+    reopened.value = 'r'
+    reopened.dispatchEvent(new Event('input'))
+    await nextTick()
+    const matched = activeLabel(reopened)
+    reopened.value = ''
+    reopened.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(activeLabel(reopened)).toBe(matched)
+  })
+
+  it('keeps the Active Option on the first match when the parent sends the matches later', async () => {
+    const wrapper = mountSelect({ searchable: true, externalFilter: true })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    const search = document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+    expect(activeLabel(search)).toBe('Alpha Strike')
+
+    search.value = 'r'
+    search.dispatchEvent(new Event('input'))
+    await nextTick()
+    // The parent answers later. Alpha Strike is still in the matches, but not first.
+    await wrapper.setProps({ items: [games[3]!, games[0]!, games[4]!] })
+    await nextTick()
+    expect(activeLabel(search)).toBe('Dune Racer')
+
+    // After the user moves the Active Option, new matches leave it where it is.
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    await nextTick()
+    await wrapper.setProps({ items: [games[4]!, games[0]!, games[3]!] })
+    await nextTick()
+    expect(activeLabel(search)).toBe('Alpha Strike')
+  })
+
   it('leaves items untouched when the parent owns filtering', async () => {
     const wrapper = mountSelect({ searchable: true, externalFilter: true })
     await trigger(wrapper).trigger('keydown', { key: 'c' })

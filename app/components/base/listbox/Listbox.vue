@@ -36,9 +36,11 @@ const props = defineProps<{
   emptyText?: string
   /** Passed to the `#empty` slot. */
   query?: string
+  /** The host loads the next page. A row with a spinner shows at the end of the list. */
+  loadingMore?: boolean
 }>()
 
-const { virtual, setScrollToIndex } = injectListboxContext()
+const { activeKey, virtual, setScrollToIndex, onEndReached, canLoadMore } = injectListboxContext()
 
 const list = useTemplateRef('list')
 /**
@@ -51,10 +53,26 @@ const heights = computed<RowHeights | undefined>((previous) => {
     && previous.optionHeight === next.optionHeight && previous.groupHeight === next.groupHeight
   return isEqual ? previous : next
 })
-const { rendered, scrollToIndex: scrollToRow } = useVirtualRows({
+/**
+ * Built only in a Virtual List, one time for each list. `groups` can be a frozen snapshot, so
+ * the index comes from it and not from the host's live list.
+ */
+const indexByKey = computed(() => {
+  const map = new Map<Key, number>()
+  if (!heights.value) return map
+  let index = 0
+  for (const group of props.groups) {
+    for (const option of group.options) map.set(option.key, index++)
+  }
+  return map
+})
+const activeIndex = computed(() => activeKey.value === null ? -1 : indexByKey.value.get(activeKey.value) ?? -1)
+
+const { rendered, scrollToIndex: scrollToVirtualIndex, scrollToRow } = useVirtualRows({
   groups: () => props.groups,
   heights,
   scroller: list,
+  keep: activeIndex,
 })
 
 function heightStyle(height: number) {
@@ -66,21 +84,52 @@ const labelStyle = computed(() => heights.value && heightStyle(heights.value.gro
 
 /**
  * Nothing is focused in the list, so the browser does not show the Active Option by itself.
+ *
+ * Not `scrollIntoView`: it also scrolls the page and every other scrolling ancestor of the
+ * popup. Both modes scroll only the list, by the same "nearest" rule.
  * @param index index within Visible Options
  */
 function scrollToIndex(index: number) {
-  if (heights.value) return scrollToRow(index)
+  if (heights.value) return scrollToVirtualIndex(index)
   // every Option is in the document, in the order of Visible Options
-  const option = list.value?.querySelectorAll('[role="option"]')[index]
+  const option = list.value?.querySelectorAll<HTMLElement>('[role="option"]')[index]
   if (!option) return
-  option.scrollIntoView({ block: 'nearest' })
-  // The label of the Group is sticky, and the browser does not count it: the Option can be
-  // in view and below the label.
-  const label = option.parentElement!.querySelector(':scope > [data-slot="group-label"]')
-  const covered = label ? label.getBoundingClientRect().bottom - option.getBoundingClientRect().top : 0
-  if (covered > 0) list.value!.scrollTop -= Math.ceil(covered)
+  // The label of the Group is sticky, so it can cover an Option that is in view.
+  const label = option.parentElement!.querySelector<HTMLElement>(':scope > [data-slot="group-label"]')
+  scrollToRow(rowTopIn(list.value!, option), option.offsetHeight, label?.offsetHeight ?? 0)
 }
 setScrollToIndex(scrollToIndex)
+
+/** How near the end a scroll must come, in pixels, to load the next page: about 5 Rows. */
+const END_DISTANCE = 160
+
+/**
+ * A scroll reaches the end, or a list is too short to scroll. Only the host knows whether there
+ * is a next page and whether it loads it now, so this only reports. See `useListEnd`.
+ */
+function checkEnd(byUser: boolean) {
+  const el = list.value
+  if (!onEndReached || !canLoadMore?.() || !el || props.state !== 'options') return
+  if (el.scrollTop + el.clientHeight >= el.scrollHeight - END_DISTANCE) onEndReached(byUser)
+}
+useEventListener(list, 'scroll', () => checkEnd(true), { passive: true })
+
+/** The time of the last `wheel` event. A gesture sends many events and checks the end one time. */
+let lastWheel = -Infinity
+const WHEEL_GESTURE_GAP = 400
+// A list at its end, or too short to scroll, sends no `scroll` for the wheel. Only the wheel can
+// then ask again for a failed page.
+useEventListener(list, 'wheel', (event: WheelEvent) => {
+  const isNewGesture = event.timeStamp - lastWheel > WHEEL_GESTURE_GAP
+  lastWheel = event.timeStamp
+  if (isNewGesture && event.deltaY > 0) checkEnd(true)
+}, { passive: true })
+// A new page, a new Query or the first render can leave the end in view without a scroll. Not
+// `rendered`: a Virtual List builds it again on each scroll, which the listener covers.
+watch([() => props.groups, list], () => checkEnd(false), { flush: 'post' })
+// A page or a Query that arrives while the host loads finds it busy. The end is checked again
+// when the host can load: when the load settles, or when its `loading` prop becomes false.
+watch(() => canLoadMore?.(), ready => ready && checkEnd(false), { flush: 'post' })
 </script>
 
 <template>
@@ -98,6 +147,7 @@ setScrollToIndex(scrollToIndex)
     class="select-list"
     :aria-labelledby="labelledBy"
     :aria-multiselectable="multiselectable || undefined"
+    :aria-busy="loadingMore || undefined"
     :data-virtual="heights ? '' : undefined"
     data-slot="listbox"
   >
@@ -105,51 +155,66 @@ setScrollToIndex(scrollToIndex)
       <!-- The spacers have the height of the Rows that a Virtual List does not render. -->
       <div v-if="rendered.before" aria-hidden="true" class="shrink-0" :style="heightStyle(rendered.before)" />
 
-      <div
-        v-for="{ group, firstIndex, start, options, before, after } in rendered.groups"
-        :key="group.id"
-        :role="group.label ? 'group' : undefined"
-        :aria-labelledby="group.label ? group.id : undefined"
-        :data-slot="group.label ? 'option-group' : undefined"
-      >
-        <!-- group label -->
+      <template v-for="{ group, gap, runs, after } in rendered.groups" :key="group.id">
+        <div v-if="gap" aria-hidden="true" class="shrink-0" :style="heightStyle(gap)" />
+
         <div
-          v-if="group.label"
-          :id="group.id"
-          aria-hidden="true"
-          class="select-group-label"
-          :style="labelStyle"
-          data-slot="group-label"
+          :role="group.label ? 'group' : undefined"
+          :aria-labelledby="group.label ? group.id : undefined"
+          :data-slot="group.label ? 'option-group' : undefined"
         >
-          <slot name="group" :group="group">
-            {{ group.label }}
-          </slot>
-        </div>
+          <!-- group label -->
+          <div
+            v-if="group.label"
+            :id="group.id"
+            aria-hidden="true"
+            class="select-group-label"
+            :style="labelStyle"
+            data-slot="group-label"
+          >
+            <slot name="group" :group="group">
+              {{ group.label }}
+            </slot>
+          </div>
 
-        <div v-if="before" aria-hidden="true" :style="heightStyle(before)" />
+          <!-- A key by position: a key by `start` would mount the Rows again on each scroll. -->
+          <template v-for="({ firstIndex, start, options, before }, runIndex) in runs" :key="runIndex">
+            <div v-if="before" aria-hidden="true" :style="heightStyle(before)" />
 
-        <!--
-          options. `aria-posinset` and `aria-setsize`: a screen reader counts the Options in
-          the document, and a Virtual List has only some of them there.
-        -->
-        <ListboxOption
-          v-for="(option, optionIndex) in options"
-          :key="option.key"
-          :option="option"
-          :index="firstIndex + optionIndex"
-          :style="optionStyle"
-          :aria-posinset="heights ? start + optionIndex + 1 : undefined"
-          :aria-setsize="heights ? group.options.length : undefined"
-        >
-          <template #default="optionSlot">
-            <slot name="option" v-bind="optionSlot" />
+            <!--
+              options. `aria-posinset` and `aria-setsize`: a screen reader counts the Options in
+              the document, and a Virtual List has only some of them there.
+            -->
+            <ListboxOption
+              v-for="(option, optionIndex) in options"
+              :key="option.key"
+              :option="option"
+              :index="firstIndex + optionIndex"
+              :style="optionStyle"
+              :aria-posinset="heights ? start + optionIndex + 1 : undefined"
+              :aria-setsize="heights ? group.options.length : undefined"
+            >
+              <template #default="optionSlot">
+                <slot name="option" v-bind="optionSlot" />
+              </template>
+            </ListboxOption>
           </template>
-        </ListboxOption>
 
-        <div v-if="after" aria-hidden="true" :style="heightStyle(after)" />
-      </div>
+          <div v-if="after" aria-hidden="true" :style="heightStyle(after)" />
+        </div>
+      </template>
 
       <div v-if="rendered.after" aria-hidden="true" class="shrink-0" :style="heightStyle(rendered.after)" />
+
+      <!-- loading more -->
+      <div
+        v-if="loadingMore"
+        role="presentation"
+        class="grid shrink-0 place-items-center py-2 text-muted initial:text-sm"
+        data-slot="listbox-loading-more"
+      >
+        <Spinner />
+      </div>
     </template>
 
     <div v-else class="px-2 py-3 text-center text-muted initial:text-sm" role="presentation">

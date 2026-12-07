@@ -163,8 +163,46 @@ call sites were copy-paste, not a requirement.)
 
 All keyboard navigation operates over **Visible Options**, never over `items`.
 
+A non-empty Search Query puts the Active Option on the first enabled Visible Option each time
+it changes. With a ranking `filterFn` that is the best match. Before this rule an Active Option
+that still matched kept its place, so `Enter` selected the Option that was Selected before the
+search, not the one the user searched for. An empty Search Query leaves the Active Option where
+it is, because clearing the field is not a new search. `Autocomplete` moves its Active Option on
+each input too, with its own prefix rule (`syncAutoHighlight`).
+
+The Active Option stays on the first match until the user moves it, by a key or the pointer.
+Under `externalFilter` the parent sends the matches after the Search Query changes, and an
+Option that was first before the search can still be in them. Without this rule `Enter` would
+then select that Option. A page that `loadMore` adds keeps the same first Option, so it does
+not move the Active Option or scroll the list.
+
 Known awkward state, accepted: in multiple mode, Selected Options can be filtered out of view —
 the trigger says "3 selected" while none are visible.
+
+## Select all
+
+`selectAll` adds a Row before the Groups. It follows the select-all option of ui-sdk
+(`packages/core/src/foundation/lists/listbox-select-all.ts`).
+
+- **The Row is an Option in the listbox.** The control keeps DOM focus and points at the Active
+  Option with `aria-activedescendant` (ADR-0001). A button outside the listbox could not be the
+  Active Option, so the keyboard could not reach it. `useOptionList` takes it as `leading`: a
+  Group of its own before the others, which the Search Query does not filter and which is not in
+  `allOptions`. Its Key is a symbol, so it never equals the Key of an Option.
+- **It covers the Options that the Search Query matches and that are enabled.** "Select all"
+  after a search means "all of these". Selected Values outside the search stay, in both directions.
+- **It is a checkbox over those Options.** `aria-checked` is `true`, `false` or `mixed`, and
+  `aria-selected` is `true` only when all of them are selected. A minus shows the mixed state.
+  Using it while checked unselects them; in every other state it selects the rest.
+- **An automatic move skips it.** An open, a new Search Query (see "Search and filtering") and a
+  lost Active Option go to `firstEnabledIndex`, the first enabled Option after the Row. Otherwise
+  `Enter` after a search would select every match, not the best one. `Home` and the arrows
+  still reach it.
+- **No Row when the Search Query matches nothing.** The listbox then shows its empty state, as
+  it does without the Row. When every match is disabled the Row shows, disabled.
+- **The `#option` slot does not draw it.** It has no Item, and a slot written for Items could
+  read a field of `undefined`.
+- Typeahead matches its Label, as it matches any Row that the user can see.
 
 ## Typeahead vs Search
 
@@ -175,7 +213,7 @@ simultaneously, since the house pattern is `:searchable="xs.length > 6"`.
 | --- | --- | --- |
 | trigger role | `combobox` (select-only combobox) | `button`, `aria-haspopup="listbox"` |
 | what owns `aria-activedescendant` | the trigger | the search input |
-| printable char, closed | open + Typeahead | open + **seed the query with that character** |
+| printable char, closed | open + Typeahead | open + **seed the query with that character**, which puts the Active Option on the first match |
 | printable char, open | Typeahead | goes to the search input |
 
 There is exactly one `combobox` at a time. When a search field exists it is the combobox and
@@ -354,6 +392,10 @@ Rendering the placeholder while loading is a lie plus a flicker, which is the cu
 behaviour. Row two is a genuinely dangling Value — the parent's state disagrees with its
 `items` — so the `#value` slot lets the parent render `modelValue` raw if it knows better.
 
+With `maxLabels`, the `+N` count adds the Unresolved Values to the Labels past the limit. It is
+a sibling of the truncated Labels and does not shrink, so a long first Label cannot hide how
+many Values the form submits. The count uses no words, so it needs no translation.
+
 ## Ids, labelling, validation
 
 - One optional `id` prop, defaulting to `useId()` (SSR-safe). Option ids derive as
@@ -407,8 +449,8 @@ popup; `w-full` still stretches the field to fill it. Do not remove it.
 
 ## Scrolling the Active Option
 
-`scrollIntoView` runs for **keyboard navigation only** (`navigate()`), never when pointer hover
-sets the Active Option (`setActiveIndex()`). Hover-driven scrolling makes `block: 'nearest'`
+The list scrolls for **keyboard navigation only** (`navigate()`), never when pointer hover
+sets the Active Option (`setActiveIndex()`). Hover-driven scrolling makes the "nearest" scroll
 shift the list a few pixels to reveal a partly-visible row; the next `mousemove` then lands on
 a different option and the highlight runs ahead of the cursor.
 

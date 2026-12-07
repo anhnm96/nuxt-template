@@ -28,17 +28,27 @@ export function toRowHeights(virtual: VirtualProp | undefined): RowHeights | und
   return virtual === true ? DEFAULT_HEIGHTS : { ...DEFAULT_HEIGHTS, ...virtual }
 }
 
-/** One Group with the Options of it that are rendered. */
-export interface RenderedGroup<T> {
-  group: ListGroup<T>
-  /** Index within Visible Options of the first rendered Option. */
+/** A run of consecutive rendered Options of one Group. */
+export interface RenderedRun<T> {
+  /** Index within Visible Options of the first Option of the run. */
   firstIndex: number
-  /** Position within the Group of the first rendered Option, from 0. */
+  /** Position within the Group of the first Option of the run, from 0. */
   start: number
   options: ListOption<T>[]
-  /** Height of the Options of this Group before the rendered ones, in pixels. */
+  /** Height of the Options of the Group between the previous run, or the label, and this run, in pixels. */
   before: number
-  /** Height of the Options of this Group after the rendered ones, in pixels. */
+}
+
+/**
+ * One Group with the Options of it that are rendered. A Group has two runs when it holds both
+ * the Rows near the view and a kept Row far from them.
+ */
+export interface RenderedGroup<T> {
+  group: ListGroup<T>
+  /** Height of the Groups between the previous rendered Group and this one, in pixels. */
+  gap: number
+  runs: RenderedRun<T>[]
+  /** Height of the Options of this Group after the last run, in pixels. */
   after: number
 }
 
@@ -86,12 +96,62 @@ function lastAtMost(sorted: number[], value: number) {
   return low
 }
 
+/** Distance from the start of the list to the bottom of a Group, in pixels. */
+function bottomOf(layout: RowLayout, groupIndex: number) {
+  return layout.tops[groupIndex + 1] ?? layout.total
+}
+
 /**
- * The Rows between two distances from the start of the list.
+ * Where the Option at `index` within Visible Options is, or `undefined` for an index outside
+ * Visible Options.
+ */
+function optionPosition(groups: ListGroup<any>[], layout: RowLayout, heights: RowHeights, index: number) {
+  if (index < 0) return
+  const groupIndex = lastAtMost(layout.offsets, index)
+  const group = groups[groupIndex]
+  if (!group || index - layout.offsets[groupIndex]! >= group.options.length) return
+  const labelHeight = group.label ? heights.groupHeight : 0
+  const top = layout.tops[groupIndex]! + labelHeight + (index - layout.offsets[groupIndex]!) * heights.optionHeight
+  return { top, labelHeight }
+}
+
+interface Slice {
+  groupIndex: number
+  /** Position within the Group of the first Option, from 0. */
+  start: number
+  /** Position within the Group after the last Option. */
+  end: number
+}
+
+/**
+ * The Options of each Group between two distances. A Group that has a Row in that range is
+ * included with its label, also when the label is outside the range.
+ */
+function slicesBetween(groups: ListGroup<any>[], layout: RowLayout, heights: RowHeights, from: number, to: number) {
+  const slices: Slice[] = []
+  const { optionHeight, groupHeight } = heights
+  for (let index = lastAtMost(layout.tops, from); index < groups.length && layout.tops[index]! < to; index++) {
+    const group = groups[index]!
+    const count = group.options.length
+    // distance from the start of the list to the first Option of the Group
+    const optionsTop = layout.tops[index]! + (group.label ? groupHeight : 0)
+    const start = clamp(Math.floor((from - optionsTop) / optionHeight), 0, count)
+    const end = clamp(Math.ceil((to - optionsTop) / optionHeight), start, count)
+    slices.push({ groupIndex: index, start, end })
+  }
+  return slices
+}
+
+/**
+ * The Rows between two distances from the start of the list, and the Option at `keep` when
+ * it is outside them.
  *
- * A Group that has a Row in that range is rendered with its label, also when the label is
- * outside the range. The label is `position: sticky`, and it names the Group for
- * `aria-labelledby`.
+ * A Group that has a Rendered Row is rendered with its label, also when the label is outside
+ * the range. The label is `position: sticky`, and it names the Group for `aria-labelledby`.
+ *
+ * `keep` is for the Active Option. `aria-activedescendant` must name an element that is in the
+ * document, and a scroll with the wheel can take the Active Option far from the view. `keep`
+ * is an index within Visible Options, or `-1`.
  */
 export function rowsBetween<T>(
   groups: ListGroup<T>[],
@@ -99,33 +159,59 @@ export function rowsBetween<T>(
   heights: RowHeights,
   from: number,
   to: number,
+  keep = -1,
 ): RenderedRows<T> {
   const rendered: RenderedGroup<T>[] = []
   if (!groups.length) return { groups: rendered, before: 0, after: 0 }
 
-  const { optionHeight, groupHeight } = heights
-  const first = lastAtMost(layout.tops, from)
-  let index = first
-  for (; index < groups.length && layout.tops[index]! < to; index++) {
-    const group = groups[index]!
-    const count = group.options.length
-    // distance from the start of the list to the first Option of the Group
-    const optionsTop = layout.tops[index]! + (group.label ? groupHeight : 0)
-    const start = clamp(Math.floor((from - optionsTop) / optionHeight), 0, count)
-    const end = clamp(Math.ceil((to - optionsTop) / optionHeight), start, count)
-    rendered.push({
-      group,
-      firstIndex: layout.offsets[index]! + start,
-      start,
-      options: group.options.slice(start, end),
-      before: start * optionHeight,
-      after: (count - end) * optionHeight,
+  const { optionHeight } = heights
+  const view = slicesBetween(groups, layout, heights, from, to)
+  const kept = optionPosition(groups, layout, heights, keep)
+  let slices = view
+  if (kept && kept.top + optionHeight <= from)
+    slices = [...slicesBetween(groups, layout, heights, kept.top, kept.top + optionHeight), ...view]
+  else if (kept && kept.top >= to)
+    slices = [...view, ...slicesBetween(groups, layout, heights, kept.top, kept.top + optionHeight)]
+
+  if (!slices.length) return { groups: rendered, before: 0, after: layout.total }
+
+  let current: RenderedGroup<T> | undefined
+  let currentIndex = -1
+  let renderedEnd = 0
+  for (const slice of slices) {
+    const group = groups[slice.groupIndex]!
+    if (slice.groupIndex !== currentIndex) {
+      if (current) current.after = (current.group.options.length - renderedEnd) * optionHeight
+      const gap = current ? layout.tops[slice.groupIndex]! - bottomOf(layout, currentIndex) : 0
+      current = { group, gap, runs: [], after: 0 }
+      rendered.push(current)
+      currentIndex = slice.groupIndex
+      renderedEnd = 0
+    }
+    if (slice.end === slice.start) continue
+    const last = current!.runs.at(-1)
+    // the view and the kept Option can touch or share a Row of one Group
+    if (last && slice.start <= renderedEnd) {
+      if (slice.end > renderedEnd) {
+        last.options = group.options.slice(last.start, slice.end)
+        renderedEnd = slice.end
+      }
+      continue
+    }
+    current!.runs.push({
+      firstIndex: layout.offsets[slice.groupIndex]! + slice.start,
+      start: slice.start,
+      options: group.options.slice(slice.start, slice.end),
+      before: (slice.start - renderedEnd) * optionHeight,
     })
+    renderedEnd = slice.end
   }
+  if (current) current.after = (current.group.options.length - renderedEnd) * optionHeight
+
   return {
     groups: rendered,
-    before: layout.tops[first]!,
-    after: index < groups.length ? layout.total - layout.tops[index]! : 0,
+    before: layout.tops[slices[0]!.groupIndex]!,
+    after: layout.total - bottomOf(layout, currentIndex),
   }
 }
 
@@ -135,12 +221,32 @@ export function useVirtualRows<T>(options: {
   heights: MaybeRefOrGetter<RowHeights | undefined>
   /** The element that scrolls. */
   scroller: Readonly<ShallowRef<HTMLElement | null>>
+  /** Index within Visible Options of an Option that stays rendered, or `-1`. */
+  keep?: MaybeRefOrGetter<number>
 }) {
   const layout = computed(() => layoutRows(toValue(options.groups), toValue(options.heights)))
   const { top, viewHeight, scrollToRow } = useVirtualListScroll({
     scroller: options.scroller,
     total: () => layout.value.total,
     fallbackHeight: FALLBACK_VIEW_HEIGHT,
+  })
+
+  const overscanOf = (heights: RowHeights) => VIRTUAL_LIST_OVERSCAN * heights.optionHeight
+
+  /**
+   * The index of `keep` while its Option is outside the Rows near the view, else `-1`. A number,
+   * so that a move of the Active Option inside the view does not build `rendered` again.
+   */
+  const keptIndex = computed(() => {
+    const heights = toValue(options.heights)
+    const index = toValue(options.keep) ?? -1
+    if (!heights || index < 0) return -1
+    const position = optionPosition(toValue(options.groups), layout.value, heights, index)
+    if (!position) return -1
+    const overscan = overscanOf(heights)
+    const isNear = position.top + heights.optionHeight > top.value - overscan
+      && position.top < top.value + viewHeight.value + overscan
+    return isNear ? -1 : index
   })
 
   const rendered = computed<RenderedRows<T>>(() => {
@@ -150,18 +256,16 @@ export function useVirtualRows<T>(options: {
       return {
         groups: groups.map((group, index) => ({
           group,
-          firstIndex: layout.value.offsets[index]!,
-          start: 0,
-          options: group.options,
-          before: 0,
+          gap: 0,
+          runs: [{ firstIndex: layout.value.offsets[index]!, start: 0, options: group.options, before: 0 }],
           after: 0,
         })),
         before: 0,
         after: 0,
       }
     }
-    const overscan = VIRTUAL_LIST_OVERSCAN * heights.optionHeight
-    return rowsBetween(groups, layout.value, heights, top.value - overscan, top.value + viewHeight.value + overscan)
+    const overscan = overscanOf(heights)
+    return rowsBetween(groups, layout.value, heights, top.value - overscan, top.value + viewHeight.value + overscan, keptIndex.value)
   })
 
   /**
@@ -171,15 +275,11 @@ export function useVirtualRows<T>(options: {
   function scrollToIndex(index: number) {
     const heights = toValue(options.heights)
     if (!heights) return
-    const groups = toValue(options.groups)
-    const { offsets, tops } = layout.value
-    const groupIndex = lastAtMost(offsets, index)
-    if (!groups[groupIndex]) return
+    const position = optionPosition(toValue(options.groups), layout.value, heights, index)
+    if (!position) return
     // the sticky label of the Group is above its Options
-    const labelHeight = groups[groupIndex].label ? heights.groupHeight : 0
-    const top = tops[groupIndex]! + labelHeight + (index - offsets[groupIndex]!) * heights.optionHeight
-    scrollToRow(top, heights.optionHeight, labelHeight)
+    scrollToRow(position.top, heights.optionHeight, position.labelHeight)
   }
 
-  return { rendered, scrollToIndex }
+  return { rendered, scrollToIndex, scrollToRow }
 }

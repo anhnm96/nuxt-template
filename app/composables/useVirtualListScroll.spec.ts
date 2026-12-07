@@ -1,5 +1,5 @@
 import { effectScope, nextTick, ref, shallowRef } from 'vue'
-import { indexesBetween, useVirtualListScroll } from './useVirtualListScroll'
+import { indexesBetween, rowTopIn, useVirtualListScroll } from './useVirtualListScroll'
 
 describe('indexesBetween', () => {
   it('gives the rows that a range of distances touches', () => {
@@ -16,6 +16,20 @@ describe('indexesBetween', () => {
 
   it('is empty without rows', () => {
     expect(indexesBetween(0, 10, 0, 100)).toEqual({ first: 0, last: -1 })
+  })
+})
+
+describe('rowTopIn', () => {
+  afterEach(() => document.body.replaceChildren())
+
+  it('gives the distance from the start of the Rows, after the padding', () => {
+    const scroller = document.createElement('div')
+    const row = document.createElement('div')
+    scroller.append(row)
+    document.body.append(scroller)
+    scroller.style.paddingTop = '4px'
+    Object.defineProperty(row, 'offsetTop', { value: 604 })
+    expect(rowTopIn(scroller, row)).toBe(600)
   })
 })
 

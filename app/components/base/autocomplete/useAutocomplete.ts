@@ -43,6 +43,11 @@ export interface UseAutocompleteOptions<T> {
    * keystroke that starts the request is the same one that should show the popup. See ADR-0012.
    */
   loading?: MaybeRefOrGetter<boolean | undefined>
+  /**
+   * Loads the next page into `items` when the user reaches the end of the list. See
+   * `useListEnd`.
+   */
+  loadMore?: MaybeRefOrGetter<(() => unknown) | undefined>
   disabled?: MaybeRefOrGetter<boolean | undefined>
   /** Reads the model. */
   selectedValue: MaybeRefOrGetter<unknown>
@@ -165,6 +170,14 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
   /** Nothing has arrived yet, so the popup shows a spinner rather than an empty list. */
   const isLoadingFirstPage = computed(() =>
     !!toValue(options.loading) && allOptions.value.length === 0)
+
+  const end = useListEnd({
+    loadMore: options.loadMore,
+    list,
+    query,
+    isOpen: options.isOpen,
+    busy: options.loading,
+  })
 
   /**
    * Whether the popup is currently rendering the listbox. The popup branches on it and the
@@ -346,7 +359,14 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     }
     // Movement only: Typeahead is off, so the shared keymap takes no printable key. `Home` and
     // `End` are caret keys in an editable combobox, so they are not forwarded. See ADR-0012.
-    if (event.key !== 'Home' && event.key !== 'End') nav.handleKeydown(event)
+    if (event.key !== 'Home' && event.key !== 'End' && nav.handleKeydown(event)) end.onUserMove()
+  }
+
+  /** Pointer hover. A `mousemove` that stays on the same Row is not a move. */
+  function hoverIndex(index: number) {
+    if (index === list.activeIndex.value) return
+    setActiveIndex(index)
+    end.onUserMove()
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -376,10 +396,13 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     commit,
     clear,
     abandon,
-    setActiveIndex,
+    setActiveIndex: hoverIndex,
     setScrollToIndex,
     handleInput,
     handleKeydown,
+    isLoadingMore: end.isLoadingMore,
+    canLoadMore: end.canLoadMore,
+    reachEnd: end.reachEnd,
   }
 }
 

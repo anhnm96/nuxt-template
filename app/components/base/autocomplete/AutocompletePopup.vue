@@ -64,6 +64,7 @@ watch([liveView, ctx.isOpen], ([next, isOpen]) => {
       :labelled-by="ctx.labelledBy.value"
       :empty-text="ctx.emptyText.value"
       :query="view.query"
+      :loading-more="autocomplete.isLoadingMore.value"
     >
       <template #loading>
         <slot name="loading" />

@@ -39,6 +39,33 @@ An implicit `g` is a compile error there, since those two props are where the ty
 Every other accessor takes a bare arrow. Key accessors (`item-value="id"`) infer fine
 everywhere.
 
+## Several values
+
+Under `multiple`, the trigger joins every selected Label with `separator`. Give `maxLabels` to
+name only the first ones. A count such as `+3` then stands for the rest, and the count stays
+in view when the Labels are truncated:
+
+```vue
+<Select v-model="ids" multiple :max-labels="2" :items="games" item-label="name" item-value="id" />
+```
+
+`selectAll` adds a "Select all" Row before the Options:
+
+```vue
+<Select v-model="ids" multiple select-all searchable :items="games" item-label="name" item-value="id" />
+```
+
+- **It covers what the search matches.** The Row selects the Options that the Search Query
+  matches and that are enabled. Values outside the search stay as they are.
+- **It works as a checkbox.** It is checked when all of those Options are selected, mixed when
+  some are, and unselects them all when you use it while checked.
+- **The keyboard reaches it with `Home`** or an arrow. An open and a new search put the Active
+  Option on the first Option, not on the Row, so `Enter` never selects everything by accident.
+- **No Row when the search matches nothing**, so the empty state shows. It is disabled when
+  every matched Option is disabled.
+- **The `#option` slot does not draw it.** It has no Item. Change its text with
+  `selectAllLabel`.
+
 ## Grouping
 
 Two input shapes produce identical output. Flat rows with a group key:
@@ -131,6 +158,43 @@ slot hands you the ref, and you re-declare the field and its ARIA wiring:
 </template>
 ```
 
+## Loading more
+
+For a list that the server sends in pages, give `loadMore`. The component calls it when the
+user reaches the end of the list: a scroll that comes within about five Options of the end,
+the keyboard or the pointer on the last enabled Option, or a list too short to scroll. Write
+the next page into `items` and return a promise:
+
+```vue
+<script setup lang="ts">
+const items = ref<Game[]>([])
+let next: string | null = null
+
+async function loadMore() {
+  if (next === null && items.value.length) return
+  const page = await fetchGames(next)
+  items.value = [...items.value, ...page.games]
+  next = page.next
+}
+</script>
+
+<template>
+  <Select v-model="id" :items="items" :load-more="loadMore" item-label="name" item-value="id" />
+</template>
+```
+
+- **One request at a time.** Until the promise settles, a spinner row shows at the end of the
+  list, the listbox has `aria-busy="true"`, and the component does not call `loadMore`
+  again.
+- **One request for each end.** The component asks one time for each count of Visible Options
+  and each Search Query. A page that adds nothing therefore ends the requests, and a function with no
+  more pages can return at once.
+- **A failed page asks again** the next time the user reaches the end, not at once: a scroll or
+  the wheel down, or `ArrowDown` on the last Option. Report the error from `loadMore`.
+- **Not while `loading`.** `loading` means that you already load, so `loadMore` waits. When
+  `loading` becomes false with the end in view, the next page loads.
+- **A page that still leaves the end in view** loads the next page at once, with no scroll.
+
 ## API
 
 | Prop | Type | Default | What it does |
@@ -154,10 +218,14 @@ slot hands you the ref, and you re-declare the field and its ARIA wiring:
 | `clearable` | `boolean` | `false` | Shows the clear button; enables `Delete`/`Backspace`. |
 | `clearLabel` | `string` | `'Clear selection'` | Accessible name for the clear button. |
 | `loading` | `boolean` | `false` | The list isn't authoritative yet. Does **not** disable the control. |
+| `loadMore` | `() => unknown` | — | Loads the next page into `items` at the end of the list. See "Loading more". |
 | `disabled` | `boolean` | `false` | |
 | `invalid` | `boolean` | `false` | Error styling + `aria-invalid`. Pass your own validation state. |
 | `required` | `boolean` | `false` | Presentational — sets `aria-required`. |
 | `separator` | `string` | `', '` | Joins the labels the trigger shows under `multiple`. |
+| `maxLabels` | `number` | — | The most Labels the trigger names under `multiple`; a count stands for the rest. See "Several values". |
+| `selectAll` | `boolean` | `false` | Adds a "Select all" Row under `multiple`. See "Several values". |
+| `selectAllLabel` | `string` | `'Select all'` | The text of that Row. |
 | `virtual` | `boolean \| { optionHeight?: number, groupHeight?: number }` | `false` | Renders only the Options in view. See [Virtual list](#virtual-list). |
 
 | Event | Payload | When |
@@ -257,7 +325,8 @@ Colour, border, focus ring, invalid and disabled states come from the shared fie
 redeclaring a token. Layout lives in `assets/css/components/select.css`.
 
 Stable hooks for overrides: `data-slot="select-control"`, `select-trigger`, `select-popup`,
-`select-search`, `listbox`, `option-group`, `group-label`, `option`, `clear`.
+`select-search`, `listbox`, `option-group`, `group-label`, `option`, `listbox-loading-more`,
+`select-more`, `clear`. The select-all Row is an `option` with `aria-checked`.
 
 ## Gotchas
 

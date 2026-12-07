@@ -51,7 +51,7 @@ export function useListboxOpen<T>(list: UseOptionListReturn<T>, options: UseList
       activeKey.value = null
       return
     }
-    navigate(position === 'selected-or-first' ? nav.firstEnabled() : nav.lastEnabled())
+    navigate(position === 'selected-or-first' ? list.firstEnabledIndex() : nav.lastEnabled())
   }
 
   /**

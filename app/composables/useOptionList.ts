@@ -137,6 +137,12 @@ export interface UseOptionListOptions<T> {
   typeahead?: MaybeRefOrGetter<boolean | undefined>
   /** Names the host in dev warnings, e.g. `'Select'`. */
   componentName: string
+  /**
+   * Gives one Row before all Groups, such as the "select all" Row of a `Select`, from the
+   * Options that the Query matches. The Query does not filter the Row, and it is not in `allOptions`.
+   * Its Key must not be the Key of an Option.
+   */
+  leading?: (matched: ListOption<T>[]) => ListOption<T> | null
 }
 
 /**
@@ -352,6 +358,8 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
     return matches ? rankMatches(allOptions.value, matches) : allOptions.value
   })
 
+  const leadingRow = computed(() => options.leading?.(matchedOptions.value) ?? null)
+
   /**
    * Groups in **first-appearance order**: a Group takes the position of its first member,
    * and Options keep their relative order within it. When `items` are already clustered this
@@ -376,7 +384,9 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
       }
       group.options.push(option)
     }
-    return ordered
+    const leading = leadingRow.value
+    // A Group of its own, out of `byLabel`, so ungrouped Options do not join it.
+    return leading ? [{ label: '', id: `${toValue(options.id)}-grp-leading`, options: [leading] }, ...ordered] : ordered
   })
 
   /**
@@ -416,6 +426,15 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
 
   // ---------------------------------------------------------------- navigation
 
+  /**
+   * The index of the first enabled Option after the leading Row. An open, a new Query or a lost
+   * Active Option moves the Active Option here, so `Enter` does not use the leading Row by
+   * accident. `Home` still reaches the leading Row.
+   */
+  function firstEnabledIndex() {
+    return visibleOptions.value.findIndex(option => option !== leadingRow.value && !option.disabled)
+  }
+
   /** Pure state change. Pointer hover uses this: see `navigate` for why it must not scroll. */
   function setActiveIndex(index: number) {
     const option = visibleOptions.value[index]
@@ -434,7 +453,7 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
   /**
    * Nothing is focused inside the list, so the browser will not reveal the Active Option for us.
    *
-   * Only keyboard navigation scrolls. If hovering scrolled too, `block: 'nearest'` would
+   * Only keyboard navigation scrolls. If hovering scrolled too, the "nearest" scroll would
    * shift the list by a few pixels to reveal a partly-visible row, the next `mousemove`
    * would land on a different option, and the highlight would run ahead of the cursor —
    * making clicks select the wrong row.
@@ -483,6 +502,7 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
     scrollActiveIntoView,
     navigate,
     nav,
+    firstEnabledIndex,
   }
 }
 

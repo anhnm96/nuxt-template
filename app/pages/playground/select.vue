@@ -25,6 +25,7 @@ const searchable = ref<string | null>(null)
 const clearable = ref<string | null>('g2')
 const paged = ref<string | null>(null)
 const multi = ref<string[]>([])
+const selectAll = ref<string[]>([])
 
 // whole-Item Value — the case that needs itemKey
 const objectValue = ref<Game | null>(null)
@@ -73,6 +74,17 @@ const huge = Array.from({ length: 10_000 }, (_, i) => ({
 }))
 const virtualValue = ref<string | null>('h5000')
 const virtualGrouped = ref<string[]>([])
+
+// `loadMore`: 200 Options from a fake server, 25 at a time
+const pagedValue = ref<string | null>(null)
+const pagedItems = ref(huge.slice(0, 25))
+const pageRequests = ref(0)
+async function loadMorePaged() {
+  pageRequests.value++
+  if (pagedItems.value.length >= 200) return
+  await new Promise(resolve => setTimeout(resolve, 600))
+  pagedItems.value = huge.slice(0, pagedItems.value.length + 25)
+}
 </script>
 
 <template>
@@ -119,6 +131,15 @@ const virtualGrouped = ref<string[]>([])
       <Label for="t-multi">Multiple</Label>
       <Select id="t-multi" v-model="multi" multiple searchable clearable :items="games" item-label="gameName" item-value="gameId" />
       <code data-testid="out-multi" class="text-xs text-muted">{{ multi.length ? multi.join(',') : '[]' }}</code>
+    </div>
+
+    <div class="flex flex-col gap-1">
+      <Label for="t-select-all">`selectAll` and `maxLabels`</Label>
+      <Select
+        id="t-select-all" v-model="selectAll" multiple searchable clearable select-all :max-labels="2"
+        :items="games" item-label="gameName" item-value="gameId" item-disabled="retired"
+      />
+      <code data-testid="out-select-all" class="text-xs text-muted">{{ selectAll.length ? selectAll.join(',') : '[]' }}</code>
     </div>
 
     <div class="flex flex-col gap-1">
@@ -198,6 +219,15 @@ const virtualGrouped = ref<string[]>([])
         :items="huge" item-label="gameName" item-value="gameId" item-group="shelf"
       />
       <code data-testid="out-virtual-groups" class="text-xs text-muted">{{ virtualGrouped.length ? virtualGrouped.join(',') : '[]' }}</code>
+    </div>
+
+    <div class="flex flex-col gap-1">
+      <Label for="t-load-more">`loadMore` — 200 Options, 25 for each page</Label>
+      <Select
+        id="t-load-more" v-model="pagedValue" virtual searchable
+        :items="pagedItems" :load-more="loadMorePaged" item-label="gameName" item-value="gameId"
+      />
+      <code data-testid="out-load-more" class="text-xs text-muted">{{ pagedItems.length }} loaded, {{ pageRequests }} requests</code>
     </div>
 
     <div class="flex flex-col gap-1">

@@ -67,11 +67,31 @@ export interface SelectProps<
   clearLabel?: string
   /** The options list is not yet authoritative. Does not disable the control. */
   loading?: boolean
+  /**
+   * Loads the next page into `items` when the user reaches the end of the list, by the
+   * keyboard, the pointer or a scroll. Return a promise: the list shows a spinner row until
+   * it settles. The component asks one time for each end of the list, so a page that adds
+   * nothing ends the requests until the Search Query or `items` change. See README, "Loading
+   * more".
+   */
+  loadMore?: () => unknown
   disabled?: boolean
   invalid?: boolean
   required?: boolean
   /** Separator for the default joined display when `multiple`. */
   separator?: string
+  /**
+   * The most Labels the trigger shows when `multiple`. A count such as `+3` stands for the
+   * rest, and it stays in view when the Labels are truncated. Omit to show every Label.
+   */
+  maxLabels?: number
+  /**
+   * Adds a Row before the Options that selects every Option the Search Query matches and that
+   * is enabled, or unselects them when all are selected. Needs `multiple`. See README,
+   * "Several values".
+   */
+  selectAll?: boolean
+  selectAllLabel?: string
   /**
    * Renders only the Options in view, for a list of some thousand Options. Every Option then
    * has one height and the list does not follow the width of its Labels. See README,
@@ -88,6 +108,7 @@ const props = withDefaults(defineProps<SelectProps<I, CK, VK, M>>(), {
   emptyText: 'No results',
   clearLabel: 'Clear selection',
   separator: ', ',
+  selectAllLabel: 'Select all',
 })
 
 /**
@@ -127,9 +148,11 @@ const select = useSelect<OptionTypeOf<I, CK>>({
   externalFilter: () => props.externalFilter,
   disabled: () => props.disabled,
   loading: () => props.loading,
+  loadMore: () => props.loadMore,
   canClear: () => canClear.value,
   onClear,
   selectedValues: () => selectedValues.value,
+  selectAll: () => isMultiple.value && props.selectAll ? props.selectAllLabel : undefined,
   onSelect,
 })
 
@@ -156,10 +179,20 @@ const unresolvedCount = computed(() =>
   Math.max(0, select.selectedKeys.value.size - selectedOptions.value.length))
 const resolving = computed(() => unresolvedCount.value > 0 && !!props.loading)
 
-const displayLabel = computed(() =>
-  selectedOptions.value.map(o => o.label).join(props.separator))
+const shownOptions = computed(() => props.maxLabels === undefined
+  ? selectedOptions.value
+  : selectedOptions.value.slice(0, Math.max(0, props.maxLabels)))
+const displayLabel = computed(() => shownOptions.value.map(o => o.label).join(props.separator))
+/** Selected Values that the trigger does not name: past `maxLabels`, or not yet resolved. */
+const moreCount = computed(() =>
+  selectedOptions.value.length - shownOptions.value.length + unresolvedCount.value)
 
 function onSelect(option: ListOption<OptionTypeOf<I, CK>>) {
+  if (select.isSelectAll(option)) {
+    const values = (modelValue.value as unknown[] | undefined) ?? []
+    modelValue.value = select.toggleAll(values) as SelectModel<OptionTypeOf<I, CK>, VK, M>
+    return
+  }
   if (!isMultiple.value) {
     modelValue.value = option.value
     isOpen.value = false
@@ -259,8 +292,8 @@ defineExpose({
           :unresolved-count="unresolvedCount"
         >
           <template v-if="selectedOptions.length">
-            <span class="truncate">{{ displayLabel }}</span>
-            <span v-if="unresolvedCount" class="shrink-0 text-muted">+{{ unresolvedCount }}</span>
+            <span v-if="displayLabel" class="truncate">{{ displayLabel }}</span>
+            <span v-if="moreCount" class="shrink-0 text-muted" data-slot="select-more">+{{ moreCount }}</span>
           </template>
           <span v-else class="select-placeholder truncate">{{ placeholderText }}</span>
         </slot>

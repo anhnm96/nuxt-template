@@ -62,11 +62,17 @@ knows where that Row is. One owner for both modes is simpler than a model that k
 Only keyboard navigation scrolls. Pointer hover calls `setActiveIndex`, which does not; the
 comment on `scrollActiveIntoView` in `useOptionList.ts` has the reason.
 
-The label of a Group is `position: sticky`, and `scrollIntoView` does not count it: an Option
-can be in view and under the label. A list that renders every Row therefore measures how much
-of the Option the label covers and scrolls by that amount. A Virtual List subtracts the height
-of the label in its arithmetic. The first form has no spec, because the test DOM has no
-layout, and it can leave 1px on the last Option of a Group.
+Both modes scroll by one rule, `scrollToRow` in `composables/useVirtualListScroll.ts`: the
+smallest scroll of the list that shows the Option. A Virtual List computes where the Option is.
+A list that renders every Row measures it with `rowTopIn`. Neither uses `scrollIntoView`,
+because it also scrolls the page and every other scrolling ancestor of the popup.
+
+`rowTopIn` reads `offsetTop`, not a client rect. The popup scales while it opens, which is when
+the Selected Option scrolls into view, and a transform changes the rect but not `offsetTop`. So
+the list is `position: relative` in `select.css`: it must be the `offsetParent` of its Options.
+
+The label of a Group is `position: sticky`, so an Option can be in view and under the label.
+`scrollToRow` takes the height of the label and keeps the Option below it, in both modes.
 
 ## The Virtual List
 
@@ -117,7 +123,26 @@ before and after its rendered Options holds the height of the others. Two things
 - The label is always in the document when one of its Options is, so `aria-labelledby` on
   the Group wrapper always resolves.
 
-Groups that have no Rendered Row are one spacer before the rendered Groups and one after.
+Groups that have no Rendered Row are spacers: one before the rendered Groups, one after them,
+and one between two rendered Groups that are not next to each other.
+
+### The Active Option stays rendered
+
+`aria-activedescendant` must name an element that is in the document. A scroll with the wheel
+or the scrollbar does not move the Active Option, so it can take that Option far from the view.
+`Listbox` therefore passes the index of the Active Option to `useVirtualRows` as `keep`, and
+`rowsBetween` renders that Option also when it is outside the range. It is the same fix as
+`keep` in the virtualizer of ui-sdk
+(`packages/core/src/foundation/lists/virtualizer.ts`).
+
+The kept Option has its real position. Its Group renders with its label and its spacers, as
+any Group with a Rendered Row does, so the scrollbar keeps its length and the Option keeps its
+`aria-posinset`, its `aria-setsize` and its Group. A Group with the Rows near the view and the
+kept Option has two runs of Options, with a spacer between them.
+
+`keep` is a number that is `-1` while the Active Option is near the view. A move of the Active
+Option inside the view therefore does not build `rendered` again. The index comes from
+`groups`, not from the host, because `groups` can be a frozen snapshot.
 
 ### The width is fixed
 
@@ -137,12 +162,6 @@ browser computes the same values.
 
 - **Screen readers are not tested.** The attributes follow the ARIA definition of the set.
   How NVDA, JAWS and VoiceOver announce the count in a grouped listbox is not verified.
-- **`aria-activedescendant` can name an Option that is not in the document.** Two cases.
-  After a jump to a far Option the attribute changes in one flush and the Row renders in the
-  next. After a scroll with the wheel or the scrollbar, the Active Option can leave the
-  Rendered Rows, and the attribute names it until the next key or the next hover. No effect
-  was seen in Chromium; a screen reader is not tested. A fix is to keep the Active Option
-  rendered when it is outside the range.
 - **Content that is higher than the Row is cut.** A consumer with a higher Option passes
   `optionHeight`.
 - **Chromium only.** The scroll and the keyboard were checked in Chromium. Safari, Firefox
@@ -150,6 +169,38 @@ browser computes the same values.
 - **The size of the overscan is a constant**, `VIRTUAL_LIST_OVERSCAN` in
   `composables/useVirtualListScroll.ts`. A fast drag of the scrollbar can show a gap for one
   frame.
+
+## Loading more at the end
+
+A host with `loadMore` loads the next page when the user reaches the end of the list.
+`composables/useListEnd.ts` decides; `Listbox` and the Active Option only report.
+
+- **Three ways reach the end.** A scroll within `END_DISTANCE` of the end, which `Listbox`
+  checks on each scroll and after each render. The Active Option on the last enabled Option,
+  by the keyboard or the pointer. A list too short to scroll is at its end after its first
+  render. Disabled Options after the last enabled one cannot take the Active Option, so they
+  do not delay the next page.
+- **The host owns the pending state**, as `Tree` owns the loading state of a Node
+  ([ADR-0020](../../../../docs/adr/0020-tree-owns-the-loading-state.md)). `loadMore` returns
+  a promise, and a request cannot stay shown after its promise settles. A `load-more` event
+  with a consumer flag was the other option. It can leave a spinner that never stops.
+- **One request for each end.** The key of a request is the Query and the count of Visible
+  Options. A page that adds no Options gives the same key, so the requests end with no
+  `hasMore` prop. A new Query or new `items` give a new key.
+- **The end is checked again when the host can load.** That is when a request settles, and
+  when the `loading` prop of the host becomes false. A short page can leave the end in view, and no
+  scroll comes to report it.
+- **Only the user asks again for a failed page.** A failed request keeps its key, so a check
+  that a render or a settled load starts does not repeat it. Otherwise a failure with the end
+  in view asks again at once, in a loop while the server fails. A consumer that sets `loading`
+  around its own `loadMore` makes the same loop through the check above.
+- **What the user does asks again.** A scroll, or a `wheel` gesture down, which is the only
+  signal of a list at its end or too short to scroll. A key or the pointer that moves the Active
+  Option onto the last enabled Option, or `ArrowDown` there. The host reports a key or the pointer
+  through `onUserMove`. An open, a new Query or a lost Active Option also moves the Active
+  Option, but not for the user, so it does not ask again for a failed page.
+- **The spinner row is after the spacers.** A Virtual List counts no height for it, so its
+  layout does not change. It is `role="presentation"`, and the listbox has `aria-busy`.
 
 ## The CSS classes still say `select`
 

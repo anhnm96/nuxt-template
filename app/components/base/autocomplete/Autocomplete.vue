@@ -77,6 +77,13 @@ export interface AutocompleteProps<
   toggleLabel?: string
   /** The options list is not yet authoritative. Does not disable the control. */
   loading?: boolean
+  /**
+   * Loads the next page into `items` when the user reaches the end of the list, by the
+   * keyboard, the pointer or a scroll. Return a promise: the list shows a spinner row until
+   * it settles. The component asks one time for each end of the list, so a page that adds
+   * nothing ends the requests until the Query or `items` change. See README, "Loading more".
+   */
+  loadMore?: () => unknown
   disabled?: boolean
   invalid?: boolean
   required?: boolean
@@ -133,6 +140,7 @@ const autocomplete = useAutocomplete<OptionTypeOf<I, CK>>({
   freeform: () => props.freeform,
   autoHighlight: () => props.autoHighlight,
   loading: () => props.loading,
+  loadMore: () => props.loadMore,
   disabled: () => props.disabled,
   selectedValue: () => modelValue.value,
   onValueChange: value => (modelValue.value = value as AutocompleteModel<OptionTypeOf<I, CK>, VK>),

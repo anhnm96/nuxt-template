@@ -270,6 +270,43 @@ The keyboard, Groups and selection do not change. Four things do:
 - **Each Option carries `aria-posinset` and `aria-setsize`**, counted within its Group, because
   a screen reader cannot count Options that are not in the document.
 
+## Loading more
+
+For a list that the server sends in pages, give `loadMore`. The component calls it when the
+user reaches the end of the list: a scroll that comes within about five Options of the end,
+the keyboard or the pointer on the last enabled Option, or a list too short to scroll. Write
+the next page into `items` and return a promise:
+
+```vue
+<script setup lang="ts">
+const items = ref<Game[]>([])
+let next: string | null = null
+
+async function loadMore() {
+  if (next === null && items.value.length) return
+  const page = await fetchGames(next)
+  items.value = [...items.value, ...page.games]
+  next = page.next
+}
+</script>
+
+<template>
+  <Autocomplete v-model="id" :items="items" :load-more="loadMore" item-label="name" item-value="id" />
+</template>
+```
+
+- **One request at a time.** Until the promise settles, a spinner row shows at the end of the
+  list, the listbox has `aria-busy="true"`, and the component does not call `loadMore`
+  again.
+- **One request for each end.** The component asks one time for each count of Visible Options
+  and each Query. A page that adds nothing therefore ends the requests, and a function with no
+  more pages can return at once.
+- **A failed page asks again** the next time the user reaches the end, not at once: a scroll or
+  the wheel down, or `ArrowDown` on the last Option. Report the error from `loadMore`.
+- **Not while `loading`.** `loading` means that you already load, so `loadMore` waits. When
+  `loading` becomes false with the end in view, the next page loads.
+- **A page that still leaves the end in view** loads the next page at once, with no scroll.
+
 ## API
 
 ### Props
@@ -295,6 +332,7 @@ The keyboard, Groups and selection do not change. Four things do:
 | `clearLabel` | `string` | `'Clear selection'` | Accessible name for the clear button |
 | `toggleLabel` | `string` | `'Show options'` | Accessible name for the chevron |
 | `loading` | `boolean` | `false` | The list is not yet authoritative. Does not disable the control |
+| `loadMore` | `() => unknown` | — | Loads the next page into `items` at the end of the list. See "Loading more" |
 | `disabled` | `boolean` | `false` | |
 | `invalid` | `boolean` | `false` | |
 | `required` | `boolean` | `false` | |

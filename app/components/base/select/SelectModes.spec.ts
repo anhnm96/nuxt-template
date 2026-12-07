@@ -157,3 +157,125 @@ describe('select — stable styling hooks', () => {
     expect(document.querySelector('[role="listbox"]')?.getAttribute('data-slot')).toBe('listbox')
   })
 })
+
+describe('select — select all', () => {
+  const withDisabled = [...games, { gameId: 'g4', gameName: 'Dusk Chamber', off: true }]
+
+  function mountControlled(props: Record<string, any> = {}) {
+    const wrapper = mountSelect({
+      'items': withDisabled,
+      'itemDisabled': 'off',
+      'multiple': true,
+      'selectAll': true,
+      'modelValue': [],
+      'onUpdate:modelValue': (value: unknown) => wrapper.setProps({ modelValue: value }),
+      ...props,
+    })
+    return wrapper
+  }
+
+  const rows = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+  const selectAllRow = () => rows()[0]!
+
+  async function open(wrapper: ReturnType<typeof mountSelect>) {
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+  }
+
+  it('puts the Row before the Options, and an open lands on the first Option', async () => {
+    const wrapper = mountControlled()
+    await open(wrapper)
+    expect(selectAllRow().textContent).toContain('Select all')
+    expect(selectAllRow().getAttribute('aria-checked')).toBe('false')
+    expect(trigger(wrapper).attributes('aria-activedescendant')).toBe(rows()[1]!.id)
+  })
+
+  it('selects every enabled Option, then unselects them', async () => {
+    const wrapper = mountControlled()
+    await open(wrapper)
+    await trigger(wrapper).trigger('keydown', { key: 'Home' })
+    await trigger(wrapper).trigger('keydown', { key: 'Enter' })
+    await nextTick()
+    expect(wrapper.props('modelValue')).toEqual(['g1', 'g2', 'g3'])
+    expect(selectAllRow().getAttribute('aria-checked')).toBe('true')
+    expect(selectAllRow().getAttribute('aria-selected')).toBe('true')
+
+    await trigger(wrapper).trigger('keydown', { key: 'Enter' })
+    await nextTick()
+    expect(wrapper.props('modelValue')).toEqual([])
+    expect(trigger(wrapper).attributes('aria-expanded')).toBe('true')
+  })
+
+  it('is mixed while only some of its Options are selected', async () => {
+    const wrapper = mountControlled({ modelValue: ['g2'] })
+    await open(wrapper)
+    expect(selectAllRow().getAttribute('aria-checked')).toBe('mixed')
+    expect(selectAllRow().getAttribute('aria-selected')).toBe('false')
+  })
+
+  it('covers only what the Search Query matches, and keeps the other Values', async () => {
+    const wrapper = mountControlled({ searchable: true, modelValue: ['g1'] })
+    await open(wrapper)
+    const input = document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+    input.value = 'ch'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(rows().map(row => row.textContent?.trim())).toEqual(['Select all', 'Battle Chasm', 'Dusk Chamber'])
+
+    selectAllRow().click()
+    await nextTick()
+    expect(wrapper.props('modelValue')).toEqual(['g1', 'g2'])
+    expect(selectAllRow().getAttribute('aria-checked')).toBe('true')
+
+    selectAllRow().click()
+    await nextTick()
+    expect(wrapper.props('modelValue')).toEqual(['g1'])
+  })
+
+  it('leaves the empty state alone when the Search Query matches nothing', async () => {
+    const wrapper = mountControlled({ searchable: true })
+    await open(wrapper)
+    const input = document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+    input.value = 'zzz'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(rows()).toHaveLength(0)
+    expect(document.querySelector('[role="listbox"]')?.textContent).toContain('No results')
+  })
+
+  it('is disabled when every matched Option is disabled', async () => {
+    const wrapper = mountControlled({ searchable: true })
+    await open(wrapper)
+    const input = document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+    input.value = 'dusk'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(selectAllRow().getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('has no Row without `multiple`', async () => {
+    const wrapper = mountSelect({ selectAll: true })
+    await open(wrapper)
+    expect(rows().map(row => row.textContent?.trim())).toEqual(games.map(game => game.gameName))
+  })
+})
+
+describe('select — maxLabels', () => {
+  it('names the first Labels and counts the rest', () => {
+    const wrapper = mountSelect({ multiple: true, maxLabels: 1, modelValue: ['g1', 'g2', 'g3'] })
+    expect(trigger(wrapper).text()).toContain('Alpha Strike')
+    expect(trigger(wrapper).text()).not.toContain('Battle Chasm')
+    expect(wrapper.get('[data-slot="select-more"]').text()).toBe('+2')
+  })
+
+  it('adds the unresolved Values to the count', () => {
+    const wrapper = mountSelect({ multiple: true, maxLabels: 1, modelValue: ['g1', 'g2', 'gone'] })
+    expect(wrapper.get('[data-slot="select-more"]').text()).toBe('+2')
+  })
+
+  it('shows every Label and no count when the selection fits', () => {
+    const wrapper = mountSelect({ multiple: true, maxLabels: 2, modelValue: ['g1', 'g2'] })
+    expect(trigger(wrapper).text()).toContain('Alpha Strike, Battle Chasm')
+    expect(wrapper.find('[data-slot="select-more"]').exists()).toBe(false)
+  })
+})

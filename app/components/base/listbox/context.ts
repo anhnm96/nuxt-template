@@ -21,6 +21,21 @@ export interface ListboxContext {
   setScrollToIndex: (scrollToIndex: (index: number) => void) => void
   /** The `virtual` prop of the host. It is a mode and not content, so a host does not freeze it. */
   virtual: () => VirtualProp | undefined
+  /**
+   * `Listbox` calls it when the end of the list is in view. `byUser` is `true` for a scroll or
+   * the wheel, and `false` for a check after a render or a settled load. See `useListEnd`.
+   */
+  onEndReached?: (byUser: boolean) => void
+  /**
+   * Whether `onEndReached` can start a request now. `Listbox` checks the end again when it
+   * becomes `true`.
+   */
+  canLoadMore?: () => boolean
+  /**
+   * The state of a Row that is a checkbox over other Options, such as the select-all Row of a
+   * `Select`. `undefined` for an Option, which shows `isSelected`.
+   */
+  checkedState?: (option: ListOption<any>) => boolean | 'mixed' | undefined
 }
 
 export const [provideListboxContext, injectListboxContext]
@@ -28,10 +43,10 @@ export const [provideListboxContext, injectListboxContext]
 
 /**
  * Provides `ListboxContext` from a host's option list. `list` is the return value of
- * `useOptionList`, or of a composable that passes those four members through.
+ * `useOptionList`, or of a composable that passes its members through.
  */
 export function provideListbox(
-  list: Pick<ListboxContext, 'activeKey' | 'isSelected' | 'setActiveIndex' | 'setScrollToIndex'>,
+  list: Pick<ListboxContext, 'activeKey' | 'isSelected' | 'setActiveIndex' | 'setScrollToIndex' | 'checkedState'> & { reachEnd?: (byUser: boolean) => void, canLoadMore?: Readonly<Ref<boolean>> },
   onOptionSelect: ListboxContext['onOptionSelect'],
   virtual: ListboxContext['virtual'] = () => undefined,
 ) {
@@ -42,5 +57,8 @@ export function provideListbox(
     setScrollToIndex: list.setScrollToIndex,
     onOptionSelect,
     virtual,
+    onEndReached: list.reachEnd,
+    canLoadMore: list.canLoadMore && (() => list.canLoadMore!.value),
+    checkedState: list.checkedState,
   })
 }

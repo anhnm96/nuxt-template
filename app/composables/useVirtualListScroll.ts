@@ -20,6 +20,17 @@ export function indexesBetween(count: number, rowHeight: number, from: number, t
   return { first, last }
 }
 
+/**
+ * The distance from the start of the Rows of `scroller` to `row`, in layout pixels, for
+ * `scrollToRow`. `scroller` must be the `offsetParent` of `row`, so it must be positioned.
+ *
+ * Layout pixels and not a client rect: a transform that scales the popup while it opens
+ * changes the rect and not `offsetTop`.
+ */
+export function rowTopIn(scroller: HTMLElement, row: HTMLElement) {
+  return row.offsetTop - pixels(getComputedStyle(scroller).paddingTop)
+}
+
 export function useVirtualListScroll(options: {
   /** The element that scrolls. `null` reads nothing and observes nothing. */
   scroller: Readonly<Ref<HTMLElement | null>>
