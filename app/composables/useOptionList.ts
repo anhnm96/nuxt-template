@@ -1,4 +1,5 @@
 import type { MaybeRefOrGetter } from 'vue'
+import type { ScrollAlign } from './useVirtualListScroll'
 
 /**
  * The option-list model shared by `Select` and `Autocomplete`: Items normalised into Options,
@@ -102,6 +103,9 @@ export interface OptionAccessors<T> {
    */
   itemGroup?: OptionAccessor<any, string>
 }
+
+/** Scrolls the list to show the Option at `index` within Visible Options. */
+export type ScrollToIndex = (index: number, align?: ScrollAlign) => void
 
 export interface UseOptionListOptions<T> {
   /** Raw `items`: Options when flat, Groups when `itemChildren` is set. */
@@ -445,8 +449,8 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
    * The view scrolls, not this model. In a Virtual List the Active Option can be a Row that
    * is not in the document, and only `Listbox` knows where that Row is.
    */
-  let scrollToIndex: ((index: number) => void) | undefined
-  function setScrollToIndex(fn: (index: number) => void) {
+  let scrollToIndex: ScrollToIndex | undefined
+  function setScrollToIndex(fn: ScrollToIndex) {
     scrollToIndex = fn
   }
 
@@ -458,9 +462,9 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
    * would land on a different option, and the highlight would run ahead of the cursor —
    * making clicks select the wrong row.
    */
-  async function scrollActiveIntoView() {
+  async function scrollActiveIntoView(align?: ScrollAlign) {
     await nextTick()
-    if (activeIndex.value !== -1) scrollToIndex?.(activeIndex.value)
+    if (activeIndex.value !== -1) scrollToIndex?.(activeIndex.value, align)
   }
 
   /** Keyboard-driven move: change the Active Option *and* reveal it. */

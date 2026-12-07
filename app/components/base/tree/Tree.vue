@@ -142,6 +142,7 @@ export interface TreeProps<
    * List, and README, "Virtual mode".
    *
    * - Every row has the same height: `rowHeight` in pixels, 28 by default.
+   * - `overscan` rows render outside the view on each side, 4 by default.
    * - The Tree scrolls. Give it a height, for example with a class.
    * - The rows have no expand animation, and long Labels truncate.
    */
@@ -560,6 +561,7 @@ const documentRows = documentRowLayout<I>({ tree, root: rootRef, rows })
 const virtualRows = useVirtualTreeRows<I>({
   tree,
   rowHeight: () => rowHeight.value,
+  overscan: () => overscanOf(props.virtual),
   root: rootRef,
   keptKeys: (): (Key | null | undefined)[] => [tabStopKey.value, focused.value?.key, focusHolderKey.value, move.dragSourceKey.value],
 })

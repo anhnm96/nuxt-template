@@ -1,7 +1,7 @@
 import type { ListGroup } from '~/composables/useOptionList'
 import { flushPromises, mount } from '@vue/test-utils'
 import Select from '~/components/base/select/Select.vue'
-import { DEFAULT_HEIGHTS, layoutRows, rowsBetween, toRowHeights } from './useVirtualRows'
+import { DEFAULT_HEIGHTS, layoutRows, rowsBetween, toRowHeights, useVirtualRows } from './useVirtualRows'
 
 const heights = { optionHeight: 30, groupHeight: 20 }
 
@@ -39,6 +39,7 @@ describe('virtual rows — layout', () => {
     expect(toRowHeights(false)).toBeUndefined()
     expect(toRowHeights(true)).toEqual(DEFAULT_HEIGHTS)
     expect(toRowHeights({ optionHeight: 48 })).toEqual({ ...DEFAULT_HEIGHTS, optionHeight: 48 })
+    expect(toRowHeights({ overscan: 10 })).toEqual(DEFAULT_HEIGHTS)
   })
 
   it('counts a label Row only for a Group that has a label', () => {
@@ -359,8 +360,8 @@ describe('listbox — scrolling the Active Option', () => {
     const wrapper = mountSelect({ modelValue: 'i100' })
     const trigger = await open(wrapper)
     const listbox = document.querySelector<HTMLElement>('[data-slot="listbox"]')!
-    // Row 100 at the lower edge of the view
-    expect(listbox.scrollTop).toBe(101 * ROW - 8 * ROW)
+    // an open puts the Selected Option, Row 100, in the middle of the view
+    expect(listbox.scrollTop).toBe(100 * ROW + ROW / 2 - 4 * ROW)
 
     await trigger.trigger('keydown', { key: 'Home' })
     await nextTick()
@@ -393,8 +394,8 @@ describe('listbox — virtual', () => {
   it('renders only the Rows near the view', async () => {
     await open(mountSelect({ virtual: true }))
     expect(document.querySelector('[data-slot="listbox"]')!.hasAttribute('data-virtual')).toBe(true)
-    // 256 / 32 Rows in view, and 4 after them
-    expect(options()).toHaveLength(12)
+    // 256 / 32 Rows in view, 1 for a Row in view in part after a scroll, and 4 after them
+    expect(options()).toHaveLength(13)
     expect(options()[0]!.getAttribute('style')).toContain('height: 32px')
     expect(options()[0]!.getAttribute('aria-posinset')).toBe('1')
     expect(options()[0]!.getAttribute('aria-setsize')).toBe('1000')
@@ -462,8 +463,8 @@ describe('listbox — virtual', () => {
     await nextTick()
     await nextTick()
     expect(options()[0]!.textContent?.trim()).toBe('Item 0')
-    // 12 Rows near the view, and the Active Option, which stays rendered
-    expect(options()).toHaveLength(13)
+    // 13 Rows near the view, and the Active Option, which stays rendered
+    expect(options()).toHaveLength(14)
     expect(options().at(-1)!.textContent?.trim()).toBe('Item 99')
   })
 
@@ -496,8 +497,38 @@ describe('listbox — virtual', () => {
     await open(mountSelect({ virtual: true, modelValue: 'i500' }))
     const selected = document.querySelector('[role="option"][aria-selected="true"]')!
     expect(selected.textContent?.trim()).toBe('Item 500')
-    // the Option is at the end of the view
-    expect(document.querySelector('[data-slot="listbox"]')!.scrollTop).toBe(501 * 32 - 256)
+    // the Option is in the middle of the view
+    expect(document.querySelector('[data-slot="listbox"]')!.scrollTop).toBe(500 * 32 + 16 - 128)
+  })
+
+  it('opens at the Selected Option in the middle of the part of the view below its Group label', async () => {
+    await open(mountSelect({ virtual: true, itemGroup: 'cat', modelValue: 'i250' }))
+    // 2 Groups of 100 Options and their labels, then the label of the Group of the Option
+    const top = 3 * 28 + 250 * 32
+    // the label hides the top 28 pixels, so the middle of the rest is at 28 + (256 - 28) / 2
+    expect(document.querySelector('[data-slot="listbox"]')!.scrollTop).toBe(top + 16 - (256 + 28) / 2)
+  })
+
+  it('scrolls the smallest distance for the keyboard after an open', async () => {
+    const wrapper = mountSelect({ virtual: true, modelValue: 'i500' })
+    const trigger = await open(wrapper)
+    const listbox = document.querySelector('[data-slot="listbox"]')!
+    const centered = listbox.scrollTop
+    // Rows 501 to 503 are in view below the Selected Option in full, and Row 504 only in part
+    for (let step = 0; step < 3; step++) await trigger.trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    await nextTick()
+    expect(listbox.scrollTop).toBe(centered)
+    await trigger.trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    await nextTick()
+    expect(listbox.scrollTop).toBe(505 * 32 - 256)
+  })
+
+  it('renders `overscan` Options outside the view on each side', async () => {
+    await open(mountSelect({ virtual: { overscan: 10 } }))
+    // 256 / 32 Rows in view, 1 for a Row in view in part after a scroll, and 10 after them
+    expect(options()).toHaveLength(19)
   })
 
   it('counts an Option within its Group, and takes the height of the Option from the prop', async () => {
@@ -510,5 +541,50 @@ describe('listbox — virtual', () => {
     // the label of the Group is rendered and names it, also when it is far from the view
     const group = selected.closest('[role="group"]')!
     expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent?.trim()).toBe('Cat 2')
+  })
+})
+
+describe('virtual rows — scrolling', () => {
+  beforeEach(() => {
+    // the test DOM has no layout
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('builds the Rendered Rows again only when a scroll passes an Option height', async () => {
+    const groups = [group('', 0, 1000)]
+    const builds = vi.fn()
+    let rendered!: ReturnType<typeof useVirtualRows<number>>['rendered']
+    const wrapper = mount(defineComponent({
+      setup() {
+        const scroller = useTemplateRef<HTMLElement>('scroller')
+        rendered = useVirtualRows({ groups, heights, scroller }).rendered
+        watch(rendered, builds)
+        return () => h('div', { ref: 'scroller' })
+      },
+    }), { attachTo: document.body })
+    await nextTick()
+    const el = wrapper.element as HTMLElement
+    const scrollTo = async (top: number) => {
+      el.scrollTop = top
+      el.dispatchEvent(new Event('scroll'))
+      await nextTick()
+    }
+
+    await scrollTo(3000)
+    builds.mockClear()
+    const firstIndex = () => rendered.value.groups[0]!.runs[0]!.firstIndex
+    const first = firstIndex()
+    await scrollTo(3010)
+    await scrollTo(3029)
+    expect(builds).not.toHaveBeenCalled()
+
+    await scrollTo(3030)
+    expect(builds).toHaveBeenCalledTimes(1)
+    expect(firstIndex()).toBe(first + 1)
+    wrapper.unmount()
   })
 })

@@ -2,15 +2,23 @@ import type { MaybeRefOrGetter, Ref } from 'vue'
 
 /**
  * The part of a Virtual List that does not know its Rows: the scroll position, the height of the
- * view, and the "nearest" scroll to a Row. `Listbox` and `Tree` build their Rendered Rows on it.
- * Terms in Title Case are defined in CONTEXT.md.
+ * view, the range of the Rows near the view, and the scroll to a Row. `Listbox` and `Tree` build
+ * their Rendered Rows on it. Terms in Title Case are defined in CONTEXT.md.
  */
 
 /**
  * The Rows that a Virtual List renders outside the view on each side, so that a scroll does not
- * show a gap.
+ * show a gap. The default of the `overscan` option of a host's `virtual` prop.
  */
-export const VIRTUAL_LIST_OVERSCAN = 4
+const VIRTUAL_LIST_OVERSCAN = 4
+
+/** The `overscan` of a host's `virtual` prop, or `undefined` for the default. */
+export function overscanOf(virtual: boolean | { overscan?: number } | undefined) {
+  return typeof virtual === 'object' ? virtual.overscan : undefined
+}
+
+/** Where `scrollToRow` puts a Row in the view. */
+export type ScrollAlign = 'nearest' | 'center'
 
 /** The first and the last index, inclusive, of fixed-height Rows between two distances. Empty when `last < first`. */
 export function indexesBetween(count: number, rowHeight: number, from: number, to: number) {
@@ -38,6 +46,10 @@ export function useVirtualListScroll(options: {
   total: MaybeRefOrGetter<number>
   /** The view height until the element has one, and where no layout exists. */
   fallbackHeight: number
+  /** The step of `rangeFrom` and `rangeTo`: the height of an Option or of a row. `undefined` gives an empty range. */
+  rowHeight?: () => number | undefined
+  /** The number of Rows rendered outside the view on each side. `undefined` uses `VIRTUAL_LIST_OVERSCAN`. */
+  overscan?: () => number | undefined
 }) {
   const { scroller, fallbackHeight } = options
 
@@ -62,14 +74,35 @@ export function useVirtualListScroll(options: {
    */
   const top = computed(() => Math.min(scrollTop.value, Math.max(0, toValue(options.total) - viewHeight.value)))
 
+  const overscanRows = () => Math.max(0, options.overscan?.() ?? VIRTUAL_LIST_OVERSCAN)
+
   /**
-   * Scrolls the smallest distance that shows a Row, as `scrollIntoView({ block: 'nearest' })`
-   * does. The Row can be one that is not rendered, so its position comes from the layout.
+   * The distances of the Rows near the view, in whole `rowHeight` steps from the step at the top
+   * of the view. Primitives, so that a scroll of less than one step does not build the Rendered
+   * Rows again. The range counts one step more than the view, so it covers the view at every
+   * `top` within that step.
+   */
+  const rangeFrom = computed(() => {
+    const height = options.rowHeight?.()
+    if (!height) return 0
+    return (Math.floor(top.value / height) - overscanRows()) * height
+  })
+  const rangeTo = computed(() => {
+    const height = options.rowHeight?.()
+    if (!height) return 0
+    return rangeFrom.value + (Math.ceil(viewHeight.value / height) + 1 + 2 * overscanRows()) * height
+  })
+
+  /**
+   * Scrolls to show a Row. The Row can be one that is not rendered, so its position comes from
+   * the layout.
    * @param rowTop distance from the start of the list to the Row
    * @param rowHeight height of the Row
    * @param stickyHeight height of a sticky element at the top of the view, which hides the Rows below it
+   * @param align `nearest` scrolls the smallest distance, as `scrollIntoView({ block: 'nearest' })`
+   * does. `center` puts the Row in the middle of the part of the view below the sticky element.
    */
-  function scrollToRow(rowTop: number, rowHeight: number, stickyHeight = 0) {
+  function scrollToRow(rowTop: number, rowHeight: number, stickyHeight = 0, align: ScrollAlign = 'nearest') {
     const el = scroller.value
     if (!el) return
     // the Rows start after the padding of the element
@@ -79,12 +112,14 @@ export function useVirtualListScroll(options: {
     const hiddenTop = stickyHeight ? stickyHeight + paddingTop : 0
     // the element can have no height yet, for example in a popup that just opened
     const height = el.clientHeight || fallbackHeight
-    if (rowTop + paddingTop - hiddenTop < el.scrollTop) el.scrollTop = rowTop - stickyHeight
+    // the browser clamps the value to the start and the end of the list
+    if (align === 'center') el.scrollTop = rowTop + paddingTop + rowHeight / 2 - (height + hiddenTop) / 2
+    else if (rowTop + paddingTop - hiddenTop < el.scrollTop) el.scrollTop = rowTop - stickyHeight
     else if (rowTop + paddingTop + rowHeight > el.scrollTop + height)
       el.scrollTop = rowTop + paddingTop + rowHeight + pixels(style.paddingBottom) - height
     // the `scroll` event is later than the render that follows this call
     readScroller()
   }
 
-  return { top, viewHeight, scrollToRow }
+  return { top, rangeFrom, rangeTo, scrollToRow }
 }

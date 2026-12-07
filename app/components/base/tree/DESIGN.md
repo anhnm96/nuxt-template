@@ -446,7 +446,10 @@ line get only `--tree-index` and `--tree-level`; `tree.css` computes their place
 ### Shared with Listbox
 
 `composables/useVirtualListScroll.ts` reads the scroll position and the view height, and
-scrolls the smallest distance to a row. It also has the overscan, `VIRTUAL_LIST_OVERSCAN`.
+scrolls to a Row. The Tree always uses its smallest scroll. It also gives the range of the
+Rows near the view, in whole Rows, with the overscan: `VIRTUAL_LIST_OVERSCAN`, or
+`:virtual="{ overscan }"`. A scroll of less than one Row does not change the range, so it does
+not build the Rendered Rows again.
 `Listbox` adds its Groups on top, and the Tree adds Kept Rows.
 
 ### The model is not incremental

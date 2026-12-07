@@ -2023,8 +2023,8 @@ describe('Tree — virtual', () => {
   it('renders the rows in view and four on each side, at their positions', async () => {
     const tree = mountLong()
     await nextTick()
-    // 10 rows in view and 4 below; none above the first.
-    expect(labels()).toEqual(Array.from({ length: 14 }, (_, index) => `Node ${index}`))
+    // 10 rows in view, 1 for a row in view in part after a scroll, and 4 below; none above the first.
+    expect(labels()).toEqual(Array.from({ length: 15 }, (_, index) => `Node ${index}`))
     expect(tree.style.getPropertyValue('--tree-height')).toBe(`${50 * ROW}px`)
     expect(tree.style.getPropertyValue('--tree-row-height')).toBe(`${ROW}px`)
     expect(row('Node 3').closest('li')!.style.getPropertyValue('--tree-index')).toBe('3')
@@ -2032,12 +2032,20 @@ describe('Tree — virtual', () => {
     expect(row('Node 3').getAttribute('aria-setsize')).toBe('50')
   })
 
+  it('renders `overscan` rows on each side', async () => {
+    const tree = mountLong({ virtual: { overscan: 1 } })
+    await nextTick()
+    await scrollTo(tree, 25 * ROW)
+    // rows 24 to 36, and Node 0, the row that Tab enters
+    expect(labels()).toEqual(['Node 0', ...Array.from({ length: 13 }, (_, index) => `Node ${24 + index}`)])
+  })
+
   it('renders other rows after a scroll', async () => {
     const tree = mountLong()
     await nextTick()
     await scrollTo(tree, 25 * ROW)
-    // Index 25 is at the top of the view: rows 21 to 38, and Node 0, the row that Tab enters.
-    expect(labels()).toEqual(['Node 0', ...Array.from({ length: 18 }, (_, index) => `Node ${21 + index}`)])
+    // Index 25 is at the top of the view: rows 21 to 39, and Node 0, the row that Tab enters.
+    expect(labels()).toEqual(['Node 0', ...Array.from({ length: 19 }, (_, index) => `Node ${21 + index}`)])
   })
 
   it('keeps the row of the Focused Node when it scrolls out of view', async () => {

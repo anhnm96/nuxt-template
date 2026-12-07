@@ -41,12 +41,21 @@ export interface UseListboxOpenOptions {
  * take `isOpen`.
  */
 export function useListboxOpen<T>(list: UseOptionListReturn<T>, options: UseListboxOpenOptions) {
-  const { visibleOptions, activeKey, activeIndex, isSelected, navigate, nav } = list
+  const { visibleOptions, activeKey, activeIndex, isSelected, setActiveIndex, scrollActiveIntoView, navigate, nav } = list
 
-  /** Positions the Active Option for a freshly-opened popup. */
+  /**
+   * Positions the Active Option for a freshly-opened popup. The Selected Option goes to the
+   * middle of the view, so the user sees the Options on both sides of it. Without one, the
+   * first or the last Option is at an end of the list, so `navigate` and its smallest scroll
+   * show it at that edge.
+   */
   function positionOnOpen(position: Exclude<OpenPosition, 'none'>) {
     const selected = visibleOptions.value.findIndex(isSelected)
-    if (selected !== -1) return navigate(selected)
+    if (selected !== -1) {
+      setActiveIndex(selected)
+      scrollActiveIntoView('center')
+      return
+    }
     if (position === 'selected-or-none') {
       activeKey.value = null
       return

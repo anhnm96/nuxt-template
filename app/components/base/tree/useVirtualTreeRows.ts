@@ -14,8 +14,12 @@ const LEVEL_INDENT = 16.5
 /** Used until the Tree has a height. */
 const FALLBACK_VIEW_HEIGHT = 384
 
-/** The `virtual` prop of the Tree. `true` uses `DEFAULT_ROW_HEIGHT`. */
-export type TreeVirtualProp = boolean | { rowHeight?: number }
+/** The `virtual` prop of the Tree. `true` uses `DEFAULT_ROW_HEIGHT` and the default overscan. */
+export type TreeVirtualProp = boolean | {
+  rowHeight?: number
+  /** The number of Rows rendered outside the view on each side. */
+  overscan?: number
+}
 
 export function toRowHeight(virtual: TreeVirtualProp | undefined) {
   if (!virtual) return undefined
@@ -36,6 +40,8 @@ export function useVirtualTreeRows<I>(options: {
   tree: ReturnType<typeof useTree<I>>
   /** `undefined`: the Tree is not virtual. */
   rowHeight: () => number | undefined
+  /** The number of Rows rendered outside the view on each side. `undefined` uses the default. */
+  overscan?: () => number | undefined
   /** The root of the Tree, which scrolls in virtual mode. */
   root: Readonly<Ref<HTMLElement | null>>
   /** The Keys of the Kept Rows. A Key that is not a Visible Node is ignored. */
@@ -44,28 +50,22 @@ export function useVirtualTreeRows<I>(options: {
   const { tree, rowHeight } = options
 
   const total = computed(() => (rowHeight() ?? 0) * tree.visibleNodes.value.length)
-  const { top, viewHeight, scrollToRow } = useVirtualListScroll({
+  const { rangeFrom, rangeTo, scrollToRow } = useVirtualListScroll({
     // A Tree that is not virtual does not scroll by itself, so nothing observes it.
     scroller: computed(() => rowHeight() ? options.root.value : null),
     total,
     fallbackHeight: FALLBACK_VIEW_HEIGHT,
+    rowHeight,
+    overscan: options.overscan,
   })
-
-  function indexesInView() {
-    const height = rowHeight()
-    if (!height) return { first: 0, last: -1 }
-    const overscan = VIRTUAL_LIST_OVERSCAN * height
-    return indexesBetween(tree.visibleNodes.value.length, height, top.value - overscan, top.value + viewHeight.value + overscan)
-  }
-  // Primitives, so that a scroll of less than one row does not build the list again.
-  const firstIndex = computed(() => indexesInView().first)
-  const lastIndex = computed(() => indexesInView().last)
 
   /** In the order of the Visible Nodes, so that the order of the rows in the document is the order on the screen. */
   const rendered = computed<RenderedRow<I>[]>(() => {
     const visible = tree.visibleNodes.value
-    const { value: first } = firstIndex
-    const { value: last } = lastIndex
+    const height = rowHeight()
+    const { first, last } = height
+      ? indexesBetween(visible.length, height, rangeFrom.value, rangeTo.value)
+      : { first: 0, last: -1 }
     const indexes: number[] = []
     for (let index = first; index <= last; index++) indexes.push(index)
     const kept = new Set<number>()

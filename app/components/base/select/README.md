@@ -120,6 +120,9 @@ The keyboard, Groups and selection do not change. Four things do:
 - **Each Option carries `aria-posinset` and `aria-setsize`**, counted within its Group, because
   a screen reader cannot count Options that are not in the document.
 
+Four Options render outside the view on each side. If a fast drag of the scrollbar shows a gap,
+pass more: `:virtual="{ overscan: 10 }"`. Each one adds two Rows to the document.
+
 ## Loading and async
 
 `loading` means "the list isn't authoritative yet" — it never disables the control.
@@ -226,7 +229,7 @@ async function loadMore() {
 | `maxLabels` | `number` | — | The most Labels the trigger names under `multiple`; a count stands for the rest. See "Several values". |
 | `selectAll` | `boolean` | `false` | Adds a "Select all" Row under `multiple`. See "Several values". |
 | `selectAllLabel` | `string` | `'Select all'` | The text of that Row. |
-| `virtual` | `boolean \| { optionHeight?: number, groupHeight?: number }` | `false` | Renders only the Options in view. See [Virtual list](#virtual-list). |
+| `virtual` | `boolean \| { optionHeight?: number, groupHeight?: number, overscan?: number }` | `false` | Renders only the Options in view. See [Virtual list](#virtual-list). |
 
 | Event | Payload | When |
 | --- | --- | --- |

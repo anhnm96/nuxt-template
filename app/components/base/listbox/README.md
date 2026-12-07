@@ -125,10 +125,12 @@ in the document.
 provideListbox(list, onOptionSelect, () => props.virtual)
 ```
 
-| Value | Height of an Option | Height of a Group label |
-| --- | --- | --- |
-| `true` | 32px | 28px |
-| `{ optionHeight?, groupHeight? }` | The given height, or 32px | The given height, or 28px |
+| Value | Height of an Option | Height of a Group label | Overscan |
+| --- | --- | --- | --- |
+| `true` | 32px | 28px | 4 |
+| `{ optionHeight?, groupHeight?, overscan? }` | The given height, or 32px | The given height, or 28px | The given count, or 4 |
+
+The overscan is the number of Options rendered outside the view on each side.
 
 A Virtual List differs from a list that renders every Option in three ways:
 

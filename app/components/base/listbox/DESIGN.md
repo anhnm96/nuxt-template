@@ -52,8 +52,8 @@ its index within Visible Options. Pointer hover passes that index to `setActiveI
 Nothing in the list has DOM focus
 ([ADR-0001](../../../../docs/adr/0001-select-uses-aria-activedescendant.md)), so the browser
 does not show the Active Option by itself. `Listbox` gives `useOptionList` a `scrollToIndex`
-function through `setScrollToIndex`, and `navigate` calls it. The model does not read the
-document.
+function through `setScrollToIndex`. `navigate` calls it for a key, and `positionOnOpen` calls
+it for an open. The model does not read the document.
 
 The reason is the Virtual List: the Active Option can be a Row that is not in the document
 (`End`, `PageDown`, Typeahead, the Selected Option when the popup opens), and only `Listbox`
@@ -62,8 +62,9 @@ knows where that Row is. One owner for both modes is simpler than a model that k
 Only keyboard navigation scrolls. Pointer hover calls `setActiveIndex`, which does not; the
 comment on `scrollActiveIntoView` in `useOptionList.ts` has the reason.
 
-Both modes scroll by one rule, `scrollToRow` in `composables/useVirtualListScroll.ts`: the
-smallest scroll of the list that shows the Option. A Virtual List computes where the Option is.
+Both modes scroll by one function, `scrollToRow` in `composables/useVirtualListScroll.ts`. A
+key scrolls the smallest distance that shows the Option; an open puts the Selected Option in
+the middle of the view (see below). A Virtual List computes where the Option is.
 A list that renders every Row measures it with `rowTopIn`. Neither uses `scrollIntoView`,
 because it also scrolls the page and every other scrolling ancestor of the popup.
 
@@ -73,6 +74,14 @@ the list is `position: relative` in `select.css`: it must be the `offsetParent` 
 
 The label of a Group is `position: sticky`, so an Option can be in view and under the label.
 `scrollToRow` takes the height of the label and keeps the Option below it, in both modes.
+
+An open puts the Selected Option in the middle of the view, below the label of its Group
+(`align: 'center'`, from `positionOnOpen` in `composables/useListboxOpen.ts`). The smallest
+scroll would put it at the lower edge, with no Options after it to show where it is in the
+list. The keyboard keeps the smallest scroll: an Active Option in the middle of the view would
+move the list on each key. An open with no Selected Option goes to the first or the last
+Option and uses the smallest scroll. For a Selected Option near an end of the list, the
+browser clamps `scrollTop`, so that Option stays near the edge of the view.
 
 ## The Virtual List
 
@@ -109,7 +118,8 @@ Group in the range, and a division for the first Option in that Group.
 - **`@tanstack/vue-virtual`** is a new dependency, and most of it is for measured heights.
 
 `composables/useVirtualListScroll.ts` has the part that does not know the Rows. It reads the
-scroll position, and it does the "nearest" scroll. The virtual `Tree` uses it too.
+scroll position, gives the range of the Rows near the view, and scrolls to a Row. The
+virtual `Tree` uses it too.
 
 ### One template, and the Groups keep their wrappers
 
@@ -166,9 +176,10 @@ browser computes the same values.
   `optionHeight`.
 - **Chromium only.** The scroll and the keyboard were checked in Chromium. Safari, Firefox
   and a touch device are not checked.
-- **The size of the overscan is a constant**, `VIRTUAL_LIST_OVERSCAN` in
-  `composables/useVirtualListScroll.ts`. A fast drag of the scrollbar can show a gap for one
-  frame.
+- **A fast drag of the scrollbar can show a gap for one frame.** The overscan is 4 Options on
+  each side (`VIRTUAL_LIST_OVERSCAN` in `composables/useVirtualListScroll.ts`). A host can
+  raise it with `:virtual="{ overscan }"`, at the cost of more Rows in the document. It counts
+  Option heights, so a range that crosses Group labels holds a few Rows less.
 
 ## Loading more at the end
 

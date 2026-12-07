@@ -417,6 +417,8 @@ Typeahead, selection and Moves see every Visible Node.
 - **Every row has one height.** It is 28px, the height of a one-line row. For taller rows, such
   as a custom `item` slot with two lines, pass `:virtual="{ rowHeight: 44 }"`. A row cannot be
   taller than `rowHeight`.
+- **Four rows render outside the view on each side.** If a fast drag of the scrollbar shows a
+  gap, pass more: `:virtual="{ overscan: 10 }"`.
 - **The rows are flat.** There is no `role="group"` element and no expand animation. The
   indentation and the guide lines come from the level of each Node. Long Labels truncate.
 - **The padding of the Tree is ignored.** Put padding on a wrapper.
@@ -449,7 +451,7 @@ example after `moveTreeItems`.
 | `itemDraggable` | `keyof I \| (item) => boolean` | `true` | The Node can move. See [Moves](#moves). |
 | `canDrop` | `(nodes, target) => boolean` | — | Return `false` to refuse a Drop Target. The Tree calls it many times, also for each Drop Target that an arrow key passes, so keep it fast. `parentOf(target)` gives the new parent. |
 | `moveMessages` | `Partial<TreeMoveMessages<I>>` | English | The live-region text of a keyboard Move, and the drag image of several Nodes. Pass `$t()` output to translate. |
-| `virtual` | `boolean \| { rowHeight?: number }` | `false` | Renders only the rows in view. See [Virtual mode](#virtual-mode). |
+| `virtual` | `boolean \| { rowHeight?: number, overscan?: number }` | `false` | Renders only the rows in view. See [Virtual mode](#virtual-mode). |
 | `searchQuery` | `string` | — | Shows only the Matching Nodes and their ancestors. See [Search](#search). |
 | `filterFn` | `(item, query) => boolean` | Label contains, ignoring case and accents | Matches an Item against the trimmed Search Query. See [Search](#search). |
 | `disabled` | `boolean` | `false` | Removes the Tree from the tab order and ignores every interaction. |

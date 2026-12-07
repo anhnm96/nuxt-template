@@ -270,6 +270,9 @@ The keyboard, Groups and selection do not change. Four things do:
 - **Each Option carries `aria-posinset` and `aria-setsize`**, counted within its Group, because
   a screen reader cannot count Options that are not in the document.
 
+Four Options render outside the view on each side. If a fast drag of the scrollbar shows a gap,
+pass more: `:virtual="{ overscan: 10 }"`. Each one adds two Rows to the document.
+
 ## Loading more
 
 For a list that the server sends in pages, give `loadMore`. The component calls it when the
@@ -336,7 +339,7 @@ async function loadMore() {
 | `disabled` | `boolean` | `false` | |
 | `invalid` | `boolean` | `false` | |
 | `required` | `boolean` | `false` | |
-| `virtual` | `boolean \| { optionHeight?: number, groupHeight?: number }` | `false` | Renders only the Options in view. See [Virtual list](#virtual-list) |
+| `virtual` | `boolean \| { optionHeight?: number, groupHeight?: number, overscan?: number }` | `false` | Renders only the Options in view. See [Virtual list](#virtual-list) |
 
 ### Models
 

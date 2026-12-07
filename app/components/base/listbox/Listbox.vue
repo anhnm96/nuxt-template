@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { RowHeights } from './useVirtualRows'
 import type { ListGroup } from '~/composables/useOptionList'
+import type { ScrollAlign } from '~/composables/useVirtualListScroll'
 import { injectListboxContext } from './context'
 import ListboxOption from './ListboxOption.vue'
 import { toRowHeights, useVirtualRows } from './useVirtualRows'
@@ -71,6 +72,7 @@ const activeIndex = computed(() => activeKey.value === null ? -1 : indexByKey.va
 const { rendered, scrollToIndex: scrollToVirtualIndex, scrollToRow } = useVirtualRows({
   groups: () => props.groups,
   heights,
+  overscan: () => overscanOf(virtual()),
   scroller: list,
   keep: activeIndex,
 })
@@ -86,17 +88,17 @@ const labelStyle = computed(() => heights.value && heightStyle(heights.value.gro
  * Nothing is focused in the list, so the browser does not show the Active Option by itself.
  *
  * Not `scrollIntoView`: it also scrolls the page and every other scrolling ancestor of the
- * popup. Both modes scroll only the list, by the same "nearest" rule.
+ * popup. Both modes scroll only the list, through `scrollToRow`.
  * @param index index within Visible Options
  */
-function scrollToIndex(index: number) {
-  if (heights.value) return scrollToVirtualIndex(index)
+function scrollToIndex(index: number, align?: ScrollAlign) {
+  if (heights.value) return scrollToVirtualIndex(index, align)
   // every Option is in the document, in the order of Visible Options
   const option = list.value?.querySelectorAll<HTMLElement>('[role="option"]')[index]
   if (!option) return
   // The label of the Group is sticky, so it can cover an Option that is in view.
   const label = option.parentElement!.querySelector<HTMLElement>(':scope > [data-slot="group-label"]')
-  scrollToRow(rowTopIn(list.value!, option), option.offsetHeight, label?.offsetHeight ?? 0)
+  scrollToRow(rowTopIn(list.value!, option), option.offsetHeight, label?.offsetHeight ?? 0, align)
 }
 setScrollToIndex(scrollToIndex)
 
@@ -125,7 +127,7 @@ useEventListener(list, 'wheel', (event: WheelEvent) => {
   if (isNewGesture && event.deltaY > 0) checkEnd(true)
 }, { passive: true })
 // A new page, a new Query or the first render can leave the end in view without a scroll. Not
-// `rendered`: a Virtual List builds it again on each scroll, which the listener covers.
+// `rendered`: a Virtual List builds it again as the list scrolls, which the listener covers.
 watch([() => props.groups, list], () => checkEnd(false), { flush: 'post' })
 // A page or a Query that arrives while the host loads finds it busy. The end is checked again
 // when the host can load: when the load settles, or when its `loading` prop becomes false.

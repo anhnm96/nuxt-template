@@ -1,5 +1,5 @@
 import type { VirtualProp } from './useVirtualRows'
-import type { ListOption } from '~/composables/useOptionList'
+import type { ListOption, ScrollToIndex } from '~/composables/useOptionList'
 
 /**
  * The live state an option row reads. A host provides it from its `useOptionList`.
@@ -18,7 +18,7 @@ export interface ListboxContext {
    * `Listbox` gives the list the function that scrolls an Option into view. Only `Listbox`
    * knows which Rows are in the document.
    */
-  setScrollToIndex: (scrollToIndex: (index: number) => void) => void
+  setScrollToIndex: (scrollToIndex: ScrollToIndex) => void
   /** The `virtual` prop of the host. It is a mode and not content, so a host does not freeze it. */
   virtual: () => VirtualProp | undefined
   /**

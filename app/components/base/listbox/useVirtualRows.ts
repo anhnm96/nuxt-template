@@ -1,5 +1,6 @@
 import type { MaybeRefOrGetter, ShallowRef } from 'vue'
 import type { ListGroup, ListOption } from '~/composables/useOptionList'
+import type { ScrollAlign } from '~/composables/useVirtualListScroll'
 
 /**
  * The Rows that `Listbox` draws. In a Virtual List these are the Rendered Rows; in any other
@@ -14,8 +15,12 @@ export interface RowHeights {
   groupHeight: number
 }
 
-/** The `virtual` prop of a host. `true` uses `DEFAULT_HEIGHTS`. */
-export type VirtualProp = boolean | Partial<RowHeights>
+/**
+ * The `virtual` prop of a host. `true` uses `DEFAULT_HEIGHTS` and the default overscan.
+ * `overscan` is the number of Options rendered outside the view on each side. It counts Option
+ * heights, so a range that crosses Group labels holds a few Rows less.
+ */
+export type VirtualProp = boolean | Partial<RowHeights & { overscan: number }>
 
 /** The heights that `assets/css/components/select.css` gives a one-line Option and a Group label. */
 export const DEFAULT_HEIGHTS: RowHeights = { optionHeight: 32, groupHeight: 28 }
@@ -25,7 +30,11 @@ const FALLBACK_VIEW_HEIGHT = 256
 
 export function toRowHeights(virtual: VirtualProp | undefined): RowHeights | undefined {
   if (!virtual) return undefined
-  return virtual === true ? DEFAULT_HEIGHTS : { ...DEFAULT_HEIGHTS, ...virtual }
+  if (virtual === true) return DEFAULT_HEIGHTS
+  return {
+    optionHeight: virtual.optionHeight ?? DEFAULT_HEIGHTS.optionHeight,
+    groupHeight: virtual.groupHeight ?? DEFAULT_HEIGHTS.groupHeight,
+  }
 }
 
 /** A run of consecutive rendered Options of one Group. */
@@ -219,19 +228,21 @@ export function useVirtualRows<T>(options: {
   groups: MaybeRefOrGetter<ListGroup<T>[]>
   /** No heights: the list is not a Virtual List, and all Rows are rendered. */
   heights: MaybeRefOrGetter<RowHeights | undefined>
+  /** The number of Options rendered outside the view on each side. `undefined` uses the default. */
+  overscan?: () => number | undefined
   /** The element that scrolls. */
   scroller: Readonly<ShallowRef<HTMLElement | null>>
   /** Index within Visible Options of an Option that stays rendered, or `-1`. */
   keep?: MaybeRefOrGetter<number>
 }) {
   const layout = computed(() => layoutRows(toValue(options.groups), toValue(options.heights)))
-  const { top, viewHeight, scrollToRow } = useVirtualListScroll({
+  const { rangeFrom, rangeTo, scrollToRow } = useVirtualListScroll({
     scroller: options.scroller,
     total: () => layout.value.total,
     fallbackHeight: FALLBACK_VIEW_HEIGHT,
+    rowHeight: () => toValue(options.heights)?.optionHeight,
+    overscan: options.overscan,
   })
-
-  const overscanOf = (heights: RowHeights) => VIRTUAL_LIST_OVERSCAN * heights.optionHeight
 
   /**
    * The index of `keep` while its Option is outside the Rows near the view, else `-1`. A number,
@@ -243,9 +254,7 @@ export function useVirtualRows<T>(options: {
     if (!heights || index < 0) return -1
     const position = optionPosition(toValue(options.groups), layout.value, heights, index)
     if (!position) return -1
-    const overscan = overscanOf(heights)
-    const isNear = position.top + heights.optionHeight > top.value - overscan
-      && position.top < top.value + viewHeight.value + overscan
+    const isNear = position.top + heights.optionHeight > rangeFrom.value && position.top < rangeTo.value
     return isNear ? -1 : index
   })
 
@@ -264,21 +273,20 @@ export function useVirtualRows<T>(options: {
         after: 0,
       }
     }
-    const overscan = overscanOf(heights)
-    return rowsBetween(groups, layout.value, heights, top.value - overscan, top.value + viewHeight.value + overscan, keptIndex.value)
+    return rowsBetween(groups, layout.value, heights, rangeFrom.value, rangeTo.value, keptIndex.value)
   })
 
   /**
-   * Scrolls the smallest distance that shows the Option.
+   * Scrolls to show the Option.
    * @param index index within Visible Options
    */
-  function scrollToIndex(index: number) {
+  function scrollToIndex(index: number, align?: ScrollAlign) {
     const heights = toValue(options.heights)
     if (!heights) return
     const position = optionPosition(toValue(options.groups), layout.value, heights, index)
     if (!position) return
     // the sticky label of the Group is above its Options
-    scrollToRow(position.top, heights.optionHeight, position.labelHeight)
+    scrollToRow(position.top, heights.optionHeight, position.labelHeight, align)
   }
 
   return { rendered, scrollToIndex, scrollToRow }
