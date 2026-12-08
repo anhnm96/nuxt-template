@@ -370,7 +370,7 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (toValue(options.disabled)) return
+    if (toValue(options.disabled) || isComposing(event)) return
     if (options.isOpen.value) return handleOpenKeydown(event)
     handleClosedKeydown(event)
   }

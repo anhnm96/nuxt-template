@@ -340,6 +340,29 @@ describe('menu — keyboard navigation', () => {
     await press('z')
     expect(focusedLabel()).toBe('Paste')
   })
+
+  describe('a row without `label` and with a hidden shortcut hint', () => {
+    function mountWithHint() {
+      mountMenu(() => [
+        h(MenuItem, null, () => 'Paste'),
+        h(MenuItem, null, () => [h('kbd', { 'aria-hidden': 'true' }, 'Ctrl+K'), h('span', 'Insert link')]),
+        h(MenuItem, null, () => 'Cut'),
+      ])
+      items()[0]!.focus()
+    }
+
+    it('does not match the hint', async () => {
+      mountWithHint()
+      await press('c')
+      expect(focusedLabel()).toBe('Cut')
+    })
+
+    it('matches the visible text', async () => {
+      mountWithHint()
+      await press('i')
+      expect(document.activeElement).toBe(items()[1])
+    })
+  })
 })
 
 describe('menuGroup', () => {

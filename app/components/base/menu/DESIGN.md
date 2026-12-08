@@ -58,8 +58,13 @@ has no equivalent requirement, because it holds nothing between openings.
 
 Typeahead needs a Label, and `el.textContent` on a row of icon plus text is
 whitespace-padded junk. `MenuItem` therefore writes `data-label` when given a `label` prop,
-and the Menu prefers it over the trimmed text. That is a DOM-string contract rather than a
-typed field, and it is the honest price of the decision.
+and the Menu prefers it. That is a DOM-string contract rather than a typed field, and it is
+the honest price of the decision.
+
+A row without `label` falls back to `visibleLabelOf` (`app/utils/text.ts`): its visible text
+with whitespace collapsed, or its `aria-label` when it shows no text. Text in `hidden` or
+`aria-hidden="true"` descendants does not count. A shortcut hint such as
+`<kbd aria-hidden="true">Ctrl+K</kbd>` therefore does not capture the `c` key.
 
 ## The shared navigation algorithm
 

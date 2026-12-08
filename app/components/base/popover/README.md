@@ -128,7 +128,7 @@ Returns a `Popover`:
 | `toggle` | `(value?: boolean) => void` | Opens, closes, or flips. Respects `disabled`. |
 | `dismiss` | `() => void` | `toggle(false)`. |
 | `handleClickOutside` | `(event: Event) => void` | Dismisses on a click outside the surface and the `anchor`, when `dismissOnClickOutside` allows it. `PopoverSurface` wires this. |
-| `handleEscape` | `(event: KeyboardEvent) => void` | Dismisses on `Escape` and stops the event. |
+| `handleEscape` | `(event: KeyboardEvent) => void` | Dismisses on `Escape` and stops the event. Ignores an `Escape` during an IME composition, which cancels the composition. |
 | `onAfterLeave` | `() => void` | Releases the teleport. `PopoverSurface` wires this. |
 | `update` | `() => void` | Re-measures. Needed only when the reference moves without changing identity — a cursor `VirtualElement` does. |
 

@@ -297,3 +297,70 @@ describe('autocomplete keymap — Apple list keys', () => {
     expect(activeLabel(wrapper)).toBe('Alpha Strike')
   })
 })
+
+describe('autocomplete keymap — IME composition', () => {
+  it('leaves Enter to the IME and does not commit', async () => {
+    const wrapper = mountAutocomplete()
+    await key(wrapper, 'ArrowDown')
+    await key(wrapper, 'Enter', { isComposing: true })
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    expect(isOpen(wrapper)).toBe(true)
+  })
+
+  it('leaves the arrows to the IME and does not move', async () => {
+    const wrapper = mountAutocomplete()
+    await key(wrapper, 'ArrowDown')
+    await key(wrapper, 'ArrowDown', { isComposing: true })
+    expect(activeLabel(wrapper)).toBe('Alpha Strike')
+  })
+
+  it('leaves Escape to the IME and stays open', async () => {
+    const wrapper = mountAutocomplete()
+    await key(wrapper, 'ArrowDown')
+    await key(wrapper, 'Escape', { isComposing: true })
+    expect(isOpen(wrapper)).toBe(true)
+  })
+
+  it('does not filter on a composition step, and filters once the composition ends', async () => {
+    const wrapper = mountAutocomplete()
+    const field = input(wrapper)
+    ;(field.element as HTMLInputElement).value = 'Echo'
+    field.element.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
+    await nextTick()
+    expect(isOpen(wrapper)).toBe(false)
+    await field.trigger('compositionend')
+    expect(isOpen(wrapper)).toBe(true)
+    expect(activeLabel(wrapper)).toBe('Echo Valley')
+  })
+
+  it('leaves Enter to the IME when Safari marks it only with key code 229', async () => {
+    const wrapper = mountAutocomplete()
+    await key(wrapper, 'ArrowDown')
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'keyCode', { value: 229 })
+    input(wrapper).element.dispatchEvent(event)
+    await nextTick()
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    expect(isOpen(wrapper)).toBe(true)
+  })
+
+  it('keeps the Value through a composition step', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g4' })
+    const field = input(wrapper)
+    ;(field.element as HTMLInputElement).value = 'Ech'
+    field.element.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
+    await nextTick()
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('clears the Value one time when Safari sends the confirmed text twice', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g4' })
+    const field = input(wrapper)
+    ;(field.element as HTMLInputElement).value = 'Echo'
+    await field.trigger('compositionend')
+    field.element.dispatchEvent(new InputEvent('input', { isComposing: false, bubbles: true }))
+    await nextTick()
+    expect(wrapper.emitted('update:modelValue')).toEqual([[null]])
+    expect(text(wrapper)).toBe('Echo')
+  })
+})

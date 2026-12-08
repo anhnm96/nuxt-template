@@ -1,4 +1,4 @@
-import { createFolder, foldText } from './text'
+import { createFolder, foldText, visibleLabelOf } from './text'
 
 // A fixed locale, so that the results do not change with the locale of the machine.
 const fold = createFolder('en')
@@ -30,5 +30,37 @@ describe('foldText', () => {
     for (const text of ['İstanbul', 'Łódź', 'Crème', '🍎 Apple']) {
       expect(foldText(text)).toHaveLength(text.length)
     }
+  })
+})
+
+describe('visibleLabelOf', () => {
+  function row(html: string) {
+    const el = document.createElement('div')
+    el.innerHTML = html
+    return el
+  }
+
+  it('collapses the whitespace of the markup', () => {
+    expect(visibleLabelOf(row('\n  <span>Save</span>\n  <span>as</span>\n'))).toBe('Save as')
+  })
+
+  it('skips text marked aria-hidden, such as a shortcut hint', () => {
+    expect(visibleLabelOf(row('Copy <kbd aria-hidden="true">⌘C</kbd>'))).toBe('Copy')
+  })
+
+  it('skips text in a hidden descendant', () => {
+    expect(visibleLabelOf(row('<span hidden>Draft</span> Publish'))).toBe('Publish')
+  })
+
+  it('uses aria-label when the row shows no text', () => {
+    const el = row('<svg aria-hidden="true"></svg>')
+    el.setAttribute('aria-label', 'Delete')
+    expect(visibleLabelOf(el)).toBe('Delete')
+  })
+
+  it('prefers the visible text to aria-label', () => {
+    const el = row('Copy')
+    el.setAttribute('aria-label', 'Copy to clipboard')
+    expect(visibleLabelOf(el)).toBe('Copy')
   })
 })

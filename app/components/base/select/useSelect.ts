@@ -296,7 +296,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (toValue(options.disabled)) return
+    if (toValue(options.disabled) || isComposing(event)) return
     const searchable = toValue(options.searchable) ?? false
     if (options.isOpen.value) return handleOpenKeydown(event, searchable)
     handleClosedKeydown(event, searchable)

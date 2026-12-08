@@ -270,3 +270,43 @@ describe('select — Apple list keys', () => {
     expect(active()).toBeUndefined()
   })
 })
+
+describe('select — IME composition in the search field', () => {
+  function searchField() {
+    return document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+  }
+
+  async function compose(key: string) {
+    searchField().dispatchEvent(new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true }))
+    await nextTick()
+  }
+
+  it('leaves Enter to the IME and does not select', async () => {
+    const wrapper = await open(rows, { searchable: true })
+    await compose('Enter')
+    expect(isOpen()).toBe(true)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('leaves the arrows to the IME and does not move', async () => {
+    await open(rows, { searchable: true })
+    await compose('ArrowDown')
+    expect(active()).toBe('Alpha')
+  })
+
+  it('leaves Escape to the IME and stays open', async () => {
+    await open(rows, { searchable: true })
+    await compose('Escape')
+    expect(isOpen()).toBe(true)
+  })
+
+  it('leaves Enter to the IME when Safari marks it only with key code 229', async () => {
+    const wrapper = await open(rows, { searchable: true })
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'keyCode', { value: 229 })
+    searchField().dispatchEvent(event)
+    await nextTick()
+    expect(isOpen()).toBe(true)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+})

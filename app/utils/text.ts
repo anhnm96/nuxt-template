@@ -76,3 +76,29 @@ export function createFolder(locale?: string) {
  * same index into `text`, which is what match highlighting needs.
  */
 export const foldText = createFolder()
+
+function isHiddenFromUser(el: Element): boolean {
+  return el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true'
+}
+
+function collectVisibleText(node: Node): string {
+  let text = ''
+  for (let child = node.firstChild; child; child = child.nextSibling) {
+    if (child.nodeType === Node.TEXT_NODE) text += child.nodeValue ?? ''
+    else if (child.nodeType === Node.ELEMENT_NODE && !isHiddenFromUser(child as Element)) text += collectVisibleText(child)
+  }
+  return text
+}
+
+/**
+ * The text that a user types to find an element: its visible text with whitespace collapsed,
+ * or its `aria-label` when it shows no text, such as an element with only an icon. Text inside
+ * `hidden` or `aria-hidden="true"` descendants does not count, so a shortcut hint such as
+ * `<kbd aria-hidden="true">⌘C</kbd>` does not join the label.
+ *
+ * Adapted from `labelOf` in ui-sdk (`packages/core/src/foundation/text/typeahead.ts`).
+ */
+export function visibleLabelOf(el: HTMLElement) {
+  const text = collectVisibleText(el).replace(/\s+/g, ' ').trim()
+  return text || (el.getAttribute('aria-label') ?? '')
+}

@@ -69,6 +69,18 @@ function selectAll() {
   inputRef.value?.select()
 }
 
+function emitQuery() {
+  emit('input', inputRef.value!.value)
+}
+
+/**
+ * The Query follows only confirmed text, so a composition step does not filter or clear the
+ * Value. See DESIGN.md — "The Query waits for an IME composition to end".
+ */
+function onInput(event: Event) {
+  if (!isComposing(event as InputEvent)) emitQuery()
+}
+
 defineExpose({ inputRef, focus: () => inputRef.value?.focus(), selectAll })
 </script>
 
@@ -110,7 +122,8 @@ defineExpose({ inputRef, focus: () => inputRef.value?.focus(), selectAll })
       :aria-required="required || undefined"
       :aria-busy="loading || undefined"
       data-slot="autocomplete-input"
-      @input="emit('input', ($event.target as HTMLInputElement).value)"
+      @input="onInput"
+      @compositionend="emitQuery"
       @click="emit('open')"
       @blur="emit('blur')"
     >

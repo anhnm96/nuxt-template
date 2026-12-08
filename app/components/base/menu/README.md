@@ -131,7 +131,7 @@ name it from an element elsewhere, which draws no heading.
 | --- | --- | --- | --- |
 | `disabled` | `boolean` | `false` | Cannot be activated, and the keyboard steps over it. |
 | `checked` | `boolean` | `undefined` | Makes the row a Checked Item. Binding it at all switches the role to `menuitemradio`. |
-| `label` | `string` | `undefined` | Matched by Typeahead. Defaults to the row's own trimmed text. |
+| `label` | `string` | `undefined` | Matched by Typeahead. Defaults to the text that the row shows; `aria-hidden` text does not count. |
 
 | Event | Payload | When |
 | --- | --- | --- |
@@ -212,8 +212,9 @@ Arrow keys wrap here, where `Select`'s clamp. Each follows its own APG pattern; 
 - **A `MenuItem` is a `div`, not a `<button>`.** This is deliberate: `aria-disabled` on a div
   gives a disabled row a screen reader can still find and report as unavailable, which a
   natively disabled button does not. Do not "fix" the element.
-- **Typeahead reads the rendered text unless you pass `label`.** A row of icon plus text
-  reads as whitespace-padded junk, so pass `label` whenever a row holds anything but text.
+- **Typeahead reads the shown text unless you pass `label`.** It collapses whitespace and
+  skips text in `hidden` or `aria-hidden="true"` elements, so mark a shortcut hint
+  `aria-hidden`. Pass `label` when the shown text is not what a user types to find the row.
 - **Items are found in the DOM, not registered.** A Menu Item has to render a
   `role="menuitem*"` element the Menu can find. Wrapping items in your own markup is fine;
   replacing `MenuItem` with a hand-rolled row is not.

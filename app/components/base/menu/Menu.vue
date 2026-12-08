@@ -45,9 +45,8 @@ function isDisabled(el: HTMLElement) {
   return el.getAttribute('aria-disabled') === 'true'
 }
 
-/** `data-label` when the item declared one, otherwise whatever the row reads as. */
 function labelOf(el: HTMLElement) {
-  return el.dataset.label ?? el.textContent?.trim() ?? ''
+  return el.dataset.label ?? visibleLabelOf(el)
 }
 
 // ------------------------------------------------------------- roving tabindex
@@ -122,7 +121,7 @@ function handleFocusIn(event: FocusEvent) {
 
 const nav = useListNavigation({
   // The Label is a getter, so an arrow key never reads it. `labelOf` walks the row's whole
-  // subtree for its text, and only Typeahead needs the answer.
+  // subtree for its visible text, and only Typeahead needs the answer.
   entries: () => items().map(el => ({
     disabled: isDisabled(el),
     get label() {

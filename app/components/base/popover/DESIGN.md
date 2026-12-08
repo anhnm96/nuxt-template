@@ -126,6 +126,10 @@ stop working and the user would be left with a Popover they cannot close.
 `handleEscape` bypasses `toggle` and writes `isOpen` directly, for the same reason: an escape
 hatch that can itself be disabled is not an escape hatch.
 
+The one `Escape` it ignores is an `Escape` during an IME composition (`isComposing`). That key
+cancels the composition in a text field inside the Popover, such as the search field of
+`Select`. Closing the Popover too would lose the text that the user is still typing.
+
 ## Focus restore, and the reopen race
 
 On close, focus returns to whatever held it when the Popover opened — but only if focus is

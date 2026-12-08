@@ -302,6 +302,19 @@ first into the second is the common bug: a field announcing "No results" while i
 fetching them is wrong, and under `externalFilter` it would be wrong for the length of every
 request.
 
+## The Query waits for an IME composition to end
+
+Japanese, Chinese and Korean text goes through an IME in steps, and each step fires `input`.
+`AutocompleteControl` sends the Query only when no composition is in progress, and again on
+`compositionend`, because Chrome and Firefox fire the last `input` before it. A step therefore
+never filters the list, clears the Value or moves the auto-highlight. The keymap ignores keys
+during a composition too: Enter confirms the IME candidate and must not commit an Option, and
+Escape cancels the composition and must not close the popup (`usePopover` checks it as well).
+
+Safari fires a last `input` after `compositionend`, so the confirmed text arrives twice. That
+is harmless: the second `handleInput` writes the same Query, so a watcher on the Query does not run again.
+`Tree` needs no such guard. Its search field belongs to the consumer, outside the Tree.
+
 ## Debouncing and the minimum Query belong to the consumer
 
 `query` is a model, not an event. Debouncing `update:query` would make the consumer's copy lag

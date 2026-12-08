@@ -24,7 +24,7 @@ const props = withDefaults(defineProps<{
    * The same casting rule is recorded in ADR-0003.
    */
   checked?: boolean
-  /** Matched by Typeahead. Defaults to the row's own trimmed text. */
+  /** Matched by Typeahead. Defaults to the text that the row shows; `aria-hidden` text does not count. */
   label?: string
 }>(), {
   checked: undefined,

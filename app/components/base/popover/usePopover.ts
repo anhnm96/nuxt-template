@@ -121,7 +121,7 @@ export function usePopover(options: UsePopoverOptions): Popover {
   }
 
   function handleEscape(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || !isOpen.value) return
+    if (event.key !== 'Escape' || !isOpen.value || isComposing(event)) return
     event.stopImmediatePropagation()
     // Bypasses `toggle`: an escape hatch that can itself be disabled is not an escape hatch.
     isOpen.value = false
