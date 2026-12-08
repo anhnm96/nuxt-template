@@ -1,25 +1,44 @@
 import type { MaybeRefOrGetter } from 'vue'
 import type { TreeNode, useTree } from './useTree'
 
+/** What `loadChildren` receives besides the Node. */
+export interface TreeLoadContext {
+  /** Aborts when the Tree unmounts or the Node leaves `items`. A collapse does not abort it. */
+  signal: AbortSignal
+}
+
+export type TreeLoadChildren<I> = (node: TreeNode<I>, context: TreeLoadContext) => Promise<void>
+
 export interface UseTreeLoadingOptions<I> {
   tree: ReturnType<typeof useTree<I>>
-  loadChildren: MaybeRefOrGetter<((node: TreeNode<I>) => Promise<void>) | undefined>
+  loadChildren: MaybeRefOrGetter<TreeLoadChildren<I> | undefined>
 }
 
 /**
  * Loads the children of an Unloaded Parent Node when it becomes Expanded, and keeps the Keys
- * whose load has not settled. See CONTEXT.md — Unloaded Parent Node, and ADR-0020.
+ * whose load has not settled or has failed. See CONTEXT.md — Unloaded Parent Node, and ADR-0020.
  *
  * It owns no data. `loadChildren` writes the children into the Item in `items`.
  */
 export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
   const { tree } = options
 
-  /** Vue tracks `has` for each Key, so a load re-renders only its own row. */
-  const loadingKeys = reactive(new Set<Key>())
-  let isActive = true
+  /**
+   * The controller of each load that has not settled, by Key. A load that settles checks that it
+   * is still the entry for its Key: after an abort, a new load of the same Key can own the entry.
+   * Shallow, so that the identity check sees the raw controller. Vue tracks `has` for each Key,
+   * so a load re-renders only its own row.
+   */
+  const loads = shallowReactive(new Map<Key, AbortController>())
+  const failedKeys = reactive(new Set<Key>())
+
+  function abort(key: Key) {
+    loads.get(key)?.abort()
+    loads.delete(key)
+  }
+
   onScopeDispose(() => {
-    isActive = false
+    for (const controller of loads.values()) controller.abort()
   })
 
   async function load(node: TreeNode<I>) {
@@ -28,32 +47,51 @@ export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
       if (import.meta.dev) console.warn(`[Tree] The Node ${String(node.key)} has unloaded children, and the Tree has no \`loadChildren\`.`)
       return
     }
-    loadingKeys.add(node.key)
+    const controller = new AbortController()
+    const { signal } = controller
+    loads.set(node.key, controller)
+    failedKeys.delete(node.key)
     try {
-      await loadChildren(node)
+      await loadChildren(node, { signal })
       if (import.meta.dev) {
         // A consumer that replaces `items` in a parent reaches this Tree at the next render.
         await nextTick()
-        if (isActive && tree.nodeByKey.value.get(node.key)?.unloaded) {
+        if (!signal.aborted && tree.nodeByKey.value.get(node.key)?.unloaded) {
           console.warn(`[Tree] \`loadChildren\` wrote no children for the Node ${String(node.key)}. Write \`[]\` for no children.`)
         }
       }
     } catch {
-      // The consumer reports the error from `loadChildren`. The Node collapses, so that the
-      // next expansion loads again.
-      if (isActive) tree.collapseAfterFailedLoad(node)
+      // An aborted load is not a failure: the Node left `items`, or the Tree unmounted.
+      // Otherwise the consumer reports the error from `loadChildren`. The Node collapses, so
+      // that the next expansion loads again.
+      if (!signal.aborted) {
+        failedKeys.add(node.key)
+        tree.collapseAfterFailedLoad(node)
+      }
     } finally {
-      // After an unmount, nothing reads the Set.
-      loadingKeys.delete(node.key)
+      if (loads.get(node.key) === controller) loads.delete(node.key)
     }
   }
+
+  // A load of a Node that left `items` has nothing to write into. A rebuild that keeps the Key
+  // keeps the load. Only a load or a failure reads `nodeByKey` here, so that a Tree without one
+  // does not build the map.
+  watch(() => (loads.size || failedKeys.size) ? tree.nodeByKey.value : null, (nodes) => {
+    if (!nodes) return
+    for (const key of loads.keys()) {
+      if (!nodes.has(key)) abort(key)
+    }
+    for (const key of failedKeys) {
+      if (!nodes.get(key)?.unloaded) failedKeys.delete(key)
+    }
+  })
 
   /**
    * The Unloaded Parent Nodes that are Expanded. A Key loads when it enters this list: the
    * Node expands, or an Expanded Node becomes an Unloaded Parent Node after a change of
    * `items`. A load that wrote no children leaves the Key in the list, so it loads again only
    * after the Node collapses and expands. A collapse and an expansion during a load count as
-   * no retry: the Key enters the list while the load runs, and the guard on `loadingKeys`
+   * no retry: the Key enters the list while the load runs, and the guard on `loads`
    * skips it.
    */
   const expandedUnloaded = computed(() => [...tree.expandedKeys.value]
@@ -73,14 +111,22 @@ export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
       if (isSearching && !wasSearching) beforeSearch = before
       else if (!isSearching && wasSearching && beforeSearch) before = beforeSearch
       for (const node of nodes) {
-        if (!before.has(node.key) && !loadingKeys.has(node.key)) load(node)
+        if (!before.has(node.key) && !loads.has(node.key)) load(node)
       }
     }, { immediate: true })
   })
 
   function isLoading(node: TreeNode<I>) {
-    return loadingKeys.has(node.key)
+    return loads.has(node.key)
   }
 
-  return { isLoading }
+  /**
+   * The last load failed. The next load of the Node clears it, and so does a rebuild in which
+   * the Node is no longer an Unloaded Parent Node.
+   */
+  function isLoadFailed(node: TreeNode<I>) {
+    return failedKeys.has(node.key)
+  }
+
+  return { isLoading, isLoadFailed }
 }

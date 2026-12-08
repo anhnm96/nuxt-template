@@ -82,6 +82,7 @@ must be reactive. See
 
 ```vue
 <script setup lang="ts">
+import type { TreeLoadContext } from '~/components/base/tree/Tree.vue'
 import type { TreeNode } from '~/components/base/tree/useTree'
 import Tree from '~/components/base/tree/Tree.vue'
 
@@ -89,8 +90,8 @@ interface Folder { id: string, label: string, hasChildren?: boolean, children?: 
 
 const items = ref<Folder[]>([{ id: 'src', label: 'src', hasChildren: true }])
 
-async function loadChildren(node: TreeNode<Folder>) {
-  const children = await $fetch<Folder[]>(`/api/folders/${node.key}`)
+async function loadChildren(node: TreeNode<Folder>, { signal }: TreeLoadContext) {
+  const children = await $fetch<Folder[]>(`/api/folders/${node.key}`, { signal })
   // Write `[]` when there are no children. Without an array, the Node stays unloaded.
   node.item.children = children
 }
@@ -106,8 +107,13 @@ async function loadChildren(node: TreeNode<Folder>) {
   does not cancel it.
 - The Node expands at once. Until the promise settles, the Expander shows a spinner, the row has
   `aria-busy="true"`, and the slots receive `loading: true`.
-- A rejection collapses the Node, and the next expansion loads again. Report the error from
-  `loadChildren`, for example in a toast: the Tree does not show it.
+- A rejection collapses the Node, and the next expansion loads again. Until then the row has
+  `[data-load-failed]` and the slots receive `loadFailed: true`. Report the error from
+  `loadChildren`, for example in a toast: the Tree shows no message.
+- `signal` aborts when the Tree unmounts or the Node leaves `items`. Pass it to `$fetch` or
+  `fetch`. An aborted load does not collapse the Node and does not set `loadFailed`.
+- ArrowRight on an Expanded Node whose children load waits for them, then moves to the first
+  child. A move of focus or a collapse before the children arrive cancels this.
 - Under `cascade`, an Unloaded Parent Node counts as a leaf. When it is selected and its
   children arrive, they show as selected, because a Parent Node in `v-model` counts as every
   enabled leaf below it.
@@ -440,7 +446,7 @@ example after `moveTreeItems`.
 | `itemKey` | `keyof I \| (item) => Key` | `itemValue` | Identity. See [Items and Nodes](#items-and-nodes). |
 | `itemDisabled` | `keyof I \| (item) => boolean` | — | See [Selection](#selection). |
 | `itemHasChildren` | `keyof I \| (item) => boolean` | — | Marks an Unloaded Parent Node. See [Children on demand](#children-on-demand). |
-| `loadChildren` | `(node) => Promise<void>` | — | Loads the children of an Unloaded Parent Node. See [Children on demand](#children-on-demand). |
+| `loadChildren` | `(node, { signal }) => Promise<void>` | — | Loads the children of an Unloaded Parent Node. See [Children on demand](#children-on-demand). |
 | `multiple` | `boolean` | `false` | Several Nodes can be selected, and `v-model` becomes an array. |
 | `selectParents` | `boolean` | `true` | Parent Nodes can be selected. |
 | `selectionBehavior` | `'toggle' \| 'replace'` | `'toggle'` | How a plain click changes the selection. See [Selection Behavior](#selection-behavior). |
@@ -483,6 +489,7 @@ Every row slot receives the same props:
 | `focused` | `boolean` | The Node has DOM focus. |
 | `disabled` | `boolean` | The Node or the Tree is disabled. |
 | `loading` | `boolean` | `loadChildren` runs for the Node. |
+| `loadFailed` | `boolean` | The last load of the Node failed. The next load of the Node clears it. |
 | `moving` | `boolean` | The Node is one of the Moved Nodes. |
 | `dropPosition` | `'before' \| 'after' \| 'on' \| null` | The Drop Position when the Drop Target is on this Node. |
 | `matched` | `boolean` | The Node is a Matching Node. Always `false` without a search. |
@@ -537,6 +544,9 @@ are all Expanded.
 | `*` | Expands every Parent Node among the siblings of the Focused Node. |
 | Printable characters | Typeahead: moves to the next Visible Node whose Label starts with the typed text, ignoring case and accents. Inside a Typeahead buffer, Space is part of the typed text and does not select. |
 
+In a right-to-left Tree (`direction: rtl`), `ArrowLeft` and `ArrowRight` swap, during a Move
+too: the key that points to the end of the line expands, as the indentation does.
+
 Disabled Nodes are not skipped. `PageUp` and `PageDown` are not Tree keys. The browser uses
 them to scroll the nearest element that scrolls: the virtual Tree itself, or else the page. They
 do not move focus.
@@ -582,7 +592,8 @@ and the result.
 - The root is `role="tree"`, each row is `role="treeitem"`, and each child list is
   `role="group"`. A virtual Tree has no `group`. The row carries `aria-level`,
   `aria-posinset`, `aria-setsize`, `aria-expanded` on a Parent Node, `aria-disabled` on a
-  disabled Node, and `aria-busy` while the children of the Node load.
+  disabled Node, and `aria-busy` while the children of the Node load. During a search,
+  `aria-posinset` and `aria-setsize` count only the siblings that the search shows.
 - `aria-selected` is on every Leaf Node, and on every Parent Node unless `selectParents` is
   `false`. A disabled Node has it too, as `false`. No Node of a Tree without `v-model` has it.
   `aria-multiselectable` is on the root under `multiple`.
@@ -623,6 +634,7 @@ Expander stop under `prefers-reduced-motion: reduce`.
 | `data-slot="tree-group"` | A child list with its guide line. |
 | `[data-moving]` on a row | A Moved Node, during a Move. Its `li` dims, with the Nodes below it. In a virtual Tree, each `li` at or below a Moved Node has `[data-dimmed]`. |
 | `[data-drop-position]` on a row | `before`, `after` or `on`, on the row of the Drop Target. The Tree draws the line for before and after, and an outline for on. |
+| `[data-load-failed]` on a row | The last load of the Node failed. The next load of the Node clears it. |
 | `[data-context-node]` on a row | The row of a Context Node: a search shows it only because a Matching Node is below it. Its label is muted. |
 | `data-slot="tree-empty"` | The `empty` slot, inside the root. |
 | `.tree-drop-line` | The line of a before or after Drop Target in a virtual Tree. |

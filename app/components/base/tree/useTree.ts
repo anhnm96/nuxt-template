@@ -82,6 +82,8 @@ interface TreeSearch<I> {
    * roots by `null`. A Parent Node without an entry keeps all its children. See `searchedChildren`.
    */
   childrenByKey: Map<Key | null, TreeNode<I>[]>
+  /** The 1-based place of a Node in its list in `childrenByKey`. A Node without an entry keeps `position`. */
+  positionByKey: Map<Key, number>
 }
 
 /** The selection state of a Node. Only a Cascade makes a Node `partly` selected. */
@@ -158,13 +160,13 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     if (!matcher) return null
     // A function declaration below does not keep the narrowing of `matcher`.
     const matches = matcher
-    const result: TreeSearch<I> = { matchKeys: new Set(), ancestorKeys: new Set(), childrenByKey: new Map() }
+    const result: TreeSearch<I> = { matchKeys: new Set(), ancestorKeys: new Set(), childrenByKey: new Map(), positionByKey: new Map() }
 
     /** The Nodes of `nodes` that are Matching Nodes or have one below them. */
     function narrow(nodes: TreeNode<I>[]): TreeNode<I>[] | undefined {
       let narrowed: TreeNode<I>[] | undefined
       for (const node of nodes) {
-        if (walk(node)) (narrowed ??= []).push(node)
+        if (walk(node)) result.positionByKey.set(node.key, (narrowed ??= []).push(node))
       }
       return narrowed
     }
@@ -201,6 +203,19 @@ export function useTree<I>(options: UseTreeOptions<I>) {
   function isContextNode(node: TreeNode<I>) {
     const result = search.value
     return !!result && result.ancestorKeys.has(node.key) && !result.matchKeys.has(node.key)
+  }
+
+  /**
+   * `aria-posinset` of `node`. During a search, it counts only the siblings that the search
+   * shows, so that a screen reader does not count hidden Nodes.
+   */
+  function positionOf(node: TreeNode<I>): number {
+    return search.value?.positionByKey.get(node.key) ?? node.position
+  }
+
+  /** `aria-setsize` of `node`, with the same rule as `positionOf`. */
+  function setSizeOf(node: TreeNode<I>): number {
+    return search.value ? searchedChildren(node.parent).length : node.setSize
   }
 
   const noNodes: TreeNode<I>[] = []
@@ -541,6 +556,8 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     isMatch,
     isContextNode,
     searchedChildren,
+    positionOf,
+    setSizeOf,
     expandedKeys,
     isExpanded,
     setExpanded,

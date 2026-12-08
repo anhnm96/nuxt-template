@@ -2,6 +2,7 @@
 import type { TreeSlots } from './context'
 import type { TreeDropTarget, TreeMoveEvent } from './treeMove'
 import type { TreeAccessors, TreeNode } from './useTree'
+import type { TreeLoadChildren } from './useTreeLoading'
 import type { TreeMoveMessages } from './useTreeMove'
 import type { TreeSelectionBehavior } from './useTreeSelection'
 import type { TreeVirtualProp } from './useVirtualTreeRows'
@@ -22,6 +23,7 @@ import { toRowHeight, useVirtualTreeRows } from './useVirtualTreeRows'
 export type { TreeSlotProps } from './context'
 export type { TreeDropPosition, TreeDropTarget, TreeMoveEvent } from './treeMove'
 export { moveTreeItems, parentOf } from './treeMove'
+export type { TreeLoadChildren, TreeLoadContext } from './useTreeLoading'
 export type { TreeMoveMessages } from './useTreeMove'
 export type { TreeSelectionBehavior } from './useTreeSelection'
 export type { TreeVirtualProp } from './useVirtualTreeRows'
@@ -73,10 +75,12 @@ export interface TreeProps<
    * - The Tree calls the function when the Node becomes Expanded. A click, a key,
    *   `toggleExpanded` and `v-model:expanded` all expand a Node.
    * - The Tree shows that the Node loads until the promise settles.
-   * - When the promise rejects, the Tree collapses the Node. The next expansion calls the
-   *   function again.
+   * - When the promise rejects, the Tree collapses the Node and sets `loadFailed` on it. The
+   *   next expansion calls the function again.
+   * - `signal` aborts when the Tree unmounts or the Node leaves `items`. A collapse does not
+   *   abort it.
    */
-  loadChildren?: (node: TreeNode<I>) => Promise<void>
+  loadChildren?: TreeLoadChildren<I>
   /**
    * Several Nodes can be selected, and `modelValue` becomes an array.
    *
@@ -426,25 +430,38 @@ function moveFocus(from: TreeNode<I>, to: TreeNode<I>, mods: GestureModifiers) {
   selection.followFocus(from, to, mods)
 }
 
+/**
+ * `event.key`, with ArrowRight and ArrowLeft swapped in a right-to-left Tree. ArrowRight then
+ * names the key that points to the end of the line, which is where the indentation goes.
+ */
+function logicalKey(event: KeyboardEvent) {
+  const key = event.key
+  if ((key !== 'ArrowRight' && key !== 'ArrowLeft') || !rootRef.value) return key
+  if (getComputedStyle(rootRef.value).direction !== 'rtl') return key
+  return key === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight'
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (props.disabled || event.altKey) return
-  if (move.onKeydown(event, focused.value)) return
+  const key = logicalKey(event)
+  if (move.onKeydown(event, focused.value, key)) return
   const eventMods = readModifiers(event)
-  const mods = eventMods && keyModifiers(event.key, eventMods)
+  const mods = eventMods && keyModifiers(key, eventMods)
   const node = focused.value
   if (!mods || !node) return
 
   // Inside a Typeahead buffer, Space is part of the typed text and does not select. Shift is
   // cleared as `keyModifiers` clears it for a letter: a Typeahead move never extends a Range.
-  if (event.key === ' ' && nav.isTyping() && navigate(event, node, { ...mods, shift: false })) return
+  if (key === ' ' && nav.isTyping() && navigate(event, node, { ...mods, shift: false })) return
 
-  switch (event.key) {
+  switch (key) {
     case 'ArrowRight': {
       if (!isParent(node)) break
       // During a search, the first child can be hidden.
       const first = tree.searchedChildren(node)[0]
       if (!tree.isExpanded(node)) tree.setExpanded([node], true)
       else if (first) moveFocus(node, first, mods)
+      else if (node.unloaded) pendingStep.value = { key: node.key, mods }
       break
     }
     case 'ArrowLeft':
@@ -470,6 +487,30 @@ function onKeydown(event: KeyboardEvent) {
   }
   event.preventDefault()
 }
+
+/**
+ * An ArrowRight on an Expanded Node whose children still load. When they arrive, focus steps to
+ * the first child, as a second ArrowRight would. Any other focus move, a collapse or a load with
+ * no children cancels it, so that the step never takes focus from where the user went.
+ */
+const pendingStep = shallowRef<{ key: Key, mods: GestureModifiers } | null>(null)
+
+// The getter returns `undefined` while the step waits, `null` to cancel it, or the move. After
+// the render, so that the row of the child exists.
+watch((): { from: TreeNode<I>, to: TreeNode<I> | undefined, mods: GestureModifiers } | null | undefined => {
+  const step = pendingStep.value
+  if (!step) return undefined
+  const node = focused.value
+  if (node?.key !== step.key || !tree.isExpanded(node)) return null
+  // A consumer that replaces `items` in a parent can settle the promise before the new
+  // children reach the Tree. The Node is then still unloaded, so the step waits.
+  if (node.unloaded) return undefined
+  return { from: node, to: tree.searchedChildren(node)[0], mods: step.mods }
+}, (move) => {
+  if (move === undefined) return
+  pendingStep.value = null
+  if (move?.to) moveFocus(move.from, move.to, move.mods)
+}, { flush: 'post' })
 
 /** The arrows, the page keys and Typeahead. Returns whether `useListNavigation` took the key. */
 function navigate(event: KeyboardEvent, from: TreeNode<I>, mods: GestureModifiers): boolean {
@@ -616,7 +657,10 @@ provideTreeContext({
   isMatch: tree.isMatch,
   isContextNode: tree.isContextNode,
   searchedChildren: tree.searchedChildren,
+  positionOf: tree.positionOf,
+  setSizeOf: tree.setSizeOf,
   isLoading: loading.isLoading,
+  isLoadFailed: loading.isLoadFailed,
   isNodeDisabled,
   canDrag: move.canDrag,
   isMoving: move.isMoving,

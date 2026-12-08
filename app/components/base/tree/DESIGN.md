@@ -27,6 +27,10 @@ differ while the Tree has focus, a watcher moves focus to `focused`. Without thi
 On `focusout` to outside the Tree, `focusedNode` is cleared. Focus that returns to the Tree
 then enters at the Selected Node, as APG specifies, and not at the last Node the user left.
 
+In a right-to-left Tree, the indentation goes to the left, so `Tree.vue` swaps ArrowRight and
+ArrowLeft before any rule reads them (`logicalKey`). The keyboard Move receives the swapped key
+too. `useTreeMove` already reads the direction for the pointer.
+
 ## The row is the treeitem, not the `li`
 
 APG puts `role="treeitem"` on the `li` and the child `group` inside it. The accessible name of
@@ -220,8 +224,10 @@ agree, and only the client loads.
 **The "write `[]`" warning waits one render.** A consumer that replaces `items` in a parent
 reaches the Tree at the next render, so a check right after the promise would warn by mistake.
 
-**The loading Keys are a reactive Set.** Vue tracks `has` for each Key, and a row reads its own
-Key into a boolean computed, so a load runs and re-renders only its own row.
+**The running loads are a shallow reactive Map from Key to `AbortController`.** Vue tracks `has`
+for each Key, and a row reads its own Key into a boolean computed, so a load runs and re-renders
+only its own row. The Map is shallow, so that a settled load can compare its raw controller with
+the entry.
 
 **A collapsed Node that still loads keeps the spinner and `aria-busy`.** A collapse does not
 cancel the load, so the Node still loads. The spinner tells the user why the children appear
@@ -230,8 +236,24 @@ when the Node expands again, and `aria-busy` tells a screen reader the same.
 **An expanded Parent Node with no children renders no `group`.** An empty `role="group"` tells
 a screen reader that a list is there. This holds for an empty Parent Node too.
 
-**A load that settles after the Tree unmounts changes nothing.** `useTreeLoading` keeps a
-flag that `onScopeDispose` clears.
+**A load that settles after the Tree unmounts changes nothing.** `onScopeDispose` aborts every
+load, and a load whose signal aborted does not collapse its Node or mark it as failed. The same
+holds for a load whose Node leaves `items`. A rebuild that keeps the Key keeps the load.
+
+**A settled load clears only its own entry.** After an abort, a new load of the same Key can
+start before the old promise settles. Each load keeps its `AbortController`, and the `finally`
+of the old load leaves the new entry alone.
+
+**The failed state lasts until the next load.** The Node collapses after a failure, so the
+mark is the only sign on the row of why. The next load clears it, and so does a rebuild in which
+the Node is no longer an Unloaded Parent Node.
+
+**ArrowRight waits for the children of a loading Node.** The Node is Expanded with no children
+yet, so a second ArrowRight finds no first child. `Tree.vue` keeps the step in `pendingStep`,
+and moves focus to the first child when it arrives. The step waits while the Node is still
+unloaded after the promise settles, because a consumer that replaces `items` in a parent reaches
+the Tree one render later. A focus move, a collapse, or a load with no children cancels it, so
+that the step never takes focus from a place that the user chose.
 
 ## Moves
 
@@ -470,11 +492,9 @@ cost, so the model stays simple.
 - **Virtual mode ignores the padding of the Tree.** The rows are placed from its padding edge.
 - **A virtual Tree has a maximum length.** Browsers limit the height of an element; Firefox
   limits it to about 17.9 million pixels, which is about 640,000 rows of 28px.
-- **A search counts every sibling in `aria-posinset` and `aria-setsize`.** A screen reader can
-  announce "2 of 50" for a row with one other Visible Node among its siblings.
 - **A search does not load children.** Only loaded Nodes can be Matching Nodes.
-- **A load cannot be cancelled.** `loadChildren` receives no `AbortSignal`, so a collapse or an
-  unmount does not stop the request. The Tree ignores the result after an unmount.
+- **A collapse does not abort a load.** Only an unmount, or a Node that leaves `items`, aborts
+  it. See "Children on demand".
 - **Touch is not tested.** A pointer Move uses the native drag of the browser, which some mobile
   browsers start after a long press. The keyboard Move does not depend on the pointer.
 - **No drag-image slot and no handle.** One Moved Node uses the image of its row from the browser,

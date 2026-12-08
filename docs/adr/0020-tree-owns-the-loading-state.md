@@ -33,7 +33,12 @@ In both options, `items` stays the only source of the data. The Tree never store
 - **The Node expands at once.** The row has `aria-busy="true"` and the Expander shows a spinner
   until the promise settles, so the user and a screen reader know that something happens.
 - **A rejection collapses the Node.** It stays an Unloaded Parent Node, so the next expansion
-  loads again. The Tree does not show the error: the consumer reports it from `loadChildren`.
+  loads again. The Tree marks the Node as failed until then (`loadFailed`, `[data-load-failed]`),
+  and shows no message: the consumer reports the error from `loadChildren`.
+- **The Tree aborts a load that has nothing to write into.** `loadChildren` receives an
+  `AbortSignal`, which aborts when the Tree unmounts or the Node leaves `items`. A collapse does
+  not abort it, because the children then show at the next expansion. An aborted load is not a
+  failure.
 - **`itemHasChildren` marks the Node,** not the difference between `null` and `undefined`
   children. JSON APIs often leave out an empty field, and `undefined` keeps its meaning: a Leaf
   Node.

@@ -45,6 +45,9 @@ const isFocused = computed(() => ctx.focusedKey.value === props.node.key)
 const isTabStop = computed(() => ctx.tabStopKey.value === props.node.key)
 const isDisabled = computed(() => ctx.isNodeDisabled(props.node))
 const isLoading = computed(() => ctx.isLoading(props.node))
+const isLoadFailed = computed(() => ctx.isLoadFailed(props.node))
+const posInSet = computed(() => ctx.positionOf(props.node))
+const setSize = computed(() => ctx.setSizeOf(props.node))
 const canDrag = computed(() => ctx.canDrag(props.node))
 const isMoving = computed(() => ctx.isMoving(props.node))
 const dropPosition = computed(() => ctx.dropPositionOf(props.node))
@@ -84,6 +87,7 @@ const slotProps = computed<TreeSlotProps<any>>(() => ({
   focused: isFocused.value,
   disabled: isDisabled.value,
   loading: isLoading.value,
+  loadFailed: isLoadFailed.value,
   moving: isMoving.value,
   matched: isMatch.value,
   dropPosition: dropPosition.value,
@@ -115,8 +119,8 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
       class="tree-row"
       :tabindex="isTabStop ? 0 : isRoving ? -1 : undefined"
       :aria-level="node.level"
-      :aria-posinset="node.position"
-      :aria-setsize="node.setSize"
+      :aria-posinset="posInSet"
+      :aria-setsize="setSize"
       :aria-expanded="isParent(node) ? isExpanded : undefined"
       :aria-selected="ariaSelected"
       :aria-checked="ariaChecked"
@@ -126,6 +130,7 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
       :data-moving="isMoving || undefined"
       :data-drop-position="dropPosition"
       :data-context-node="isContextNode || undefined"
+      :data-load-failed="isLoadFailed || undefined"
       data-slot="tree-row"
       @click="ctx.onRowClick(node, $event)"
       @focus="ctx.onRowFocus(node)"

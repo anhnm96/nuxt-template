@@ -14,6 +14,8 @@ export interface TreeSlotProps<I> {
   disabled: boolean
   /** `loadChildren` runs for this Unloaded Parent Node. */
   loading: boolean
+  /** The last load of this Unloaded Parent Node failed. The next load of the Node clears it. */
+  loadFailed: boolean
   /** The Node is one of the Moved Nodes of a Move. See CONTEXT.md — Moved Nodes. */
   moving: boolean
   /** The Node is a Matching Node. Always `false` without a search. See CONTEXT.md — Matching Node. */
@@ -62,9 +64,13 @@ export interface TreeContext {
   isContextNode: (node: TreeNode<any>) => boolean
   /** The children that a row renders: during a search, only the ones that can be Visible Nodes. */
   searchedChildren: (parent: TreeNode<any>) => TreeNode<any>[]
+  /** `aria-posinset` and `aria-setsize`. During a search they count only the siblings that the search shows. */
+  positionOf: (node: TreeNode<any>) => number
+  setSizeOf: (node: TreeNode<any>) => number
   /** The Node or the whole Tree is disabled. */
   isNodeDisabled: (node: TreeNode<any>) => boolean
   isLoading: (node: TreeNode<any>) => boolean
+  isLoadFailed: (node: TreeNode<any>) => boolean
   /** The row is a drag source: `draggable` is set, and the Node can move. */
   canDrag: (node: TreeNode<any>) => boolean
   isMoving: (node: TreeNode<any>) => boolean

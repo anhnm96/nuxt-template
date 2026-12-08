@@ -214,6 +214,19 @@ describe('Tree — keyboard', () => {
     expect(focusedLabel()).toBe('Movies')
   })
 
+  it('swaps Right and Left in a right-to-left Tree', async () => {
+    mountTree({ props: { style: 'direction: rtl' } })
+    await focusRow('Movies')
+    await press('ArrowLeft')
+    expect(row('Movies').getAttribute('aria-expanded')).toBe('true')
+    await press('ArrowLeft')
+    expect(focusedLabel()).toBe('Action')
+    await press('ArrowRight')
+    expect(focusedLabel()).toBe('Movies')
+    await press('ArrowRight')
+    expect(row('Movies').getAttribute('aria-expanded')).toBe('false')
+  })
+
   it('does nothing on Right on a Leaf Node', async () => {
     mountTree()
     await focusRow('passwords.txt')
@@ -1188,7 +1201,7 @@ describe('Tree — Unloaded Parent Nodes', () => {
     const { loadChildren, finish } = mountRemote()
     await click(expander('Remote'))
     expect(loadChildren).toHaveBeenCalledOnce()
-    expect(loadChildren.mock.calls[0]).toEqual([expect.objectContaining({ key: 'remote' })])
+    expect(loadChildren.mock.calls[0]).toEqual([expect.objectContaining({ key: 'remote' }), { signal: expect.any(AbortSignal) }])
     expect(row('Remote').getAttribute('aria-expanded')).toBe('true')
     expect(row('Remote').getAttribute('aria-busy')).toBe('true')
     expect(document.querySelector('[role="group"]')).toBeNull()
@@ -1355,7 +1368,7 @@ describe('Tree — Unloaded Parent Nodes', () => {
     expanded.value = ['remote-2']
     await nextTick()
     expect(loadChildren).toHaveBeenCalledOnce()
-    expect(loadChildren.mock.calls[0]).toEqual([expect.objectContaining({ key: 'remote-2' })])
+    expect(loadChildren.mock.calls[0]).toEqual([expect.objectContaining({ key: 'remote-2' }), expect.anything()])
   })
 
   it('starts no second load when `items` is replaced during a load', async () => {
@@ -1392,7 +1405,78 @@ describe('Tree — Unloaded Parent Nodes', () => {
     items.value = [...remoteItems(), { id: 'remote-3', label: 'Remote 3', hasChildren: true }]
     await nextTick()
     expect(loadChildren).toHaveBeenCalledOnce()
-    expect(loadChildren.mock.calls[0]).toEqual([expect.objectContaining({ key: 'remote-3' })])
+    expect(loadChildren.mock.calls[0]).toEqual([expect.objectContaining({ key: 'remote-3' }), expect.anything()])
+  })
+
+  it('marks a failed load until the next load of the Node', async () => {
+    const { fail, finish } = mountRemote({ slots: { 'item-trailing': ({ loadFailed }) => loadFailed ? 'failed' : '' } })
+    await click(expander('Remote'))
+    await fail()
+    expect(row('Remote').hasAttribute('data-load-failed')).toBe(true)
+    expect(row('Remote').textContent).toContain('failed')
+    await click(expander('Remote'))
+    expect(row('Remote').hasAttribute('data-load-failed')).toBe(false)
+    await finish([{ id: 'r1', label: 'R1' }])
+    expect(row('Remote').hasAttribute('data-load-failed')).toBe(false)
+  })
+
+  it('aborts a load when its Node leaves `items`, and does not collapse or mark it', async () => {
+    const { loadChildren, items, expanded } = mountRemote()
+    await click(expander('Remote 2'))
+    const { signal } = (loadChildren.mock.calls[0] as unknown as [unknown, { signal: AbortSignal }])[1]
+    items.value = items.value.slice(0, 2)
+    await nextTick()
+    expect(signal.aborted).toBe(true)
+    expect(expanded.value).toEqual(['remote-2'])
+  })
+
+  it('aborts a running load on unmount, but not on a collapse', async () => {
+    const { loadChildren, wrapper } = mountRemote()
+    await click(expander('Remote'))
+    const { signal } = (loadChildren.mock.calls[0] as unknown as [unknown, { signal: AbortSignal }])[1]
+    await click(expander('Remote'))
+    expect(signal.aborted).toBe(false)
+    wrapper.unmount()
+    expect(signal.aborted).toBe(true)
+  })
+
+  it('steps into a loading Node on a second ArrowRight when the children arrive', async () => {
+    const { finish } = mountRemote()
+    await focusRow('Remote')
+    await press('ArrowRight')
+    await press('ArrowRight')
+    expect(focusedLabel()).toBe('Remote')
+    await finish([{ id: 'r1', label: 'R1' }])
+    await nextTick()
+    expect(focusedLabel()).toBe('R1')
+  })
+
+  it('does not step into a loading Node after focus moves away', async () => {
+    const { finish } = mountRemote()
+    await focusRow('Remote')
+    await press('ArrowRight')
+    await press('ArrowRight')
+    await press('ArrowDown')
+    await press('ArrowUp')
+    await finish([{ id: 'r1', label: 'R1' }])
+    await nextTick()
+    expect(focusedLabel()).toBe('Remote')
+  })
+
+  it('does not step into a Node whose load wrote no children', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { finish, items } = mountRemote()
+    await focusRow('Remote')
+    await press('ArrowRight')
+    await press('ArrowRight')
+    items.value[0]!.children = []
+    await finish(undefined)
+    await nextTick()
+    expect(focusedLabel()).toBe('Remote')
+    items.value[0]!.children = [{ id: 'r1', label: 'R1' }]
+    await nextTick()
+    await nextTick()
+    expect(focusedLabel()).toBe('Remote')
   })
 
   it('does not load during a server render', async () => {
@@ -2169,6 +2253,22 @@ describe('Tree — search', () => {
     expect(labels()).toEqual(['Movies', 'Action', '2000s', 'Gladiator'])
     expect(row('Movies').getAttribute('aria-expanded')).toBe('true')
     expect(expanded.value).toEqual([])
+  })
+
+  it('counts only the siblings that the search shows in `aria-posinset` and `aria-setsize`', async () => {
+    const { props } = mountSearch('glad')
+    expect(row('Movies').getAttribute('aria-posinset')).toBe('1')
+    expect(row('Movies').getAttribute('aria-setsize')).toBe('1')
+    expect(row('Action').getAttribute('aria-setsize')).toBe('1')
+    props.searchQuery = 'm'
+    await settle()
+    // `passwords.txt` does not match, so `Music` is the second of two roots that the search leaves.
+    expect(row('Music').getAttribute('aria-posinset')).toBe('2')
+    expect(row('Music').getAttribute('aria-setsize')).toBe('2')
+    props.searchQuery = ''
+    await settle()
+    expect(row('Music').getAttribute('aria-posinset')).toBe('2')
+    expect(row('Music').getAttribute('aria-setsize')).toBe('3')
   })
 
   it('trims the Search Query and matches the Label in any case', () => {

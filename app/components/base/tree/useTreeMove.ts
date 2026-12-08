@@ -433,11 +433,12 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
 
   /**
    * Returns `true` when the key belongs to the Move, so that the Tree does nothing else with it.
-   * During a keyboard Move, every key except Tab belongs to it.
+   * During a keyboard Move, every key except Tab belongs to it. `logicalKey` is `event.key` with
+   * ArrowRight and ArrowLeft swapped in a right-to-left Tree.
    */
-  function onKeydown(event: KeyboardEvent, focused: TreeNode<I> | null | undefined): boolean {
+  function onKeydown(event: KeyboardEvent, focused: TreeNode<I> | null | undefined, logicalKey: string): boolean {
     const mods = readModifiers(event)
-    const key = event.key.toLowerCase()
+    const key = logicalKey.toLowerCase()
     if (!activeMove.value) {
       if (!focused || !mods?.primary || mods.shift || key !== 'x') return false
       startKeyboard(focused)
