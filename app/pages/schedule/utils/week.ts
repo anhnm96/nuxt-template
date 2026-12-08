@@ -31,6 +31,30 @@ export function isPromotedToAllDay(event: Pick<ScheduleEventUI, 'timed' | 'start
   return event.timed && event.end - event.start >= ALL_DAY_PROMOTION_MINUTES * 60_000
 }
 
+/**
+ * A day column of the week grid, as an event tooltip uses it. The tooltip opens outside
+ * the column so it never covers the other events of the same day.
+ */
+export interface TooltipLane {
+  /** The side toward the center of the grid. */
+  placement: 'left' | 'right'
+  /** The column box. A getter, because scroll, zoom and resize move the column. */
+  box: () => DOMRect | undefined
+}
+
+/**
+ * The tooltip lanes of a grid with `count` columns. A single column (the day view) has
+ * no outside to open into, so it gets no lanes.
+ */
+export function tooltipLanes(count: number, column: (index: number) => HTMLElement | null | undefined): TooltipLane[] {
+  if (count < 2) return []
+  return Array.from({ length: count }, (_, index) => ({
+    // The column center is at or left of the grid center.
+    placement: 2 * index <= count - 1 ? 'right' : 'left',
+    box: () => column(index)?.getBoundingClientRect(),
+  }))
+}
+
 /** One day's slice of a timed event. An overnight event yields one per day it covers. */
 export interface WeekSegment {
   /** Unique per rendered block: an event id repeats across the days it spans. */

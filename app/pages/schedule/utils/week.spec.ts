@@ -10,6 +10,7 @@ import {
   isPromotedToAllDay,
   MINUTES_PER_DAY,
   placeSegments,
+  tooltipLanes,
 } from './week'
 
 const FULL_DAY = { startHour: 0, endHour: 23 }
@@ -347,5 +348,25 @@ describe('countHiddenPerColumn', () => {
     const bars = [{ startIndex: 0, endIndex: 2, lane: 2 }] as Parameters<typeof countHiddenPerColumn>[0]
 
     expect(countHiddenPerColumn(bars, 3, 3)).toEqual([0, 0, 0])
+  })
+})
+
+describe('tooltipLanes', () => {
+  it('opens toward the grid center, with the middle column opening right', () => {
+    expect(tooltipLanes(7, () => null).map(lane => lane.placement))
+      .toEqual(['right', 'right', 'right', 'right', 'left', 'left', 'left'])
+    expect(tooltipLanes(2, () => null).map(lane => lane.placement)).toEqual(['right', 'left'])
+  })
+
+  it('gives a single column no lanes', () => {
+    expect(tooltipLanes(1, () => null)).toEqual([])
+  })
+
+  it('reads the column box only when asked', () => {
+    const box = DOMRect.fromRect({ x: 10, y: 0, width: 50, height: 400 })
+    const column = { getBoundingClientRect: () => box } as HTMLElement
+    const lanes = tooltipLanes(3, index => (index === 1 ? column : null))
+    expect(lanes[1]!.box()).toBe(box)
+    expect(lanes[0]!.box()).toBeUndefined()
   })
 })

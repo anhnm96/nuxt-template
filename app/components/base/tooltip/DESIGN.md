@@ -76,6 +76,25 @@ remains connected. External `target` elements can disappear without unmounting t
 that removal begins closing immediately and follows the normal model cleanup lifecycle.
 The observer disconnects when the member deactivates or its Tooltip unmounts.
 
+## The Anchor takes the hover, the Reference takes the position
+
+The `reference` prop separates two jobs that are usually one element. The Anchor keeps the
+hover, focus and touch listeners. The Reference is what Floating UI measures, in both the
+standalone path and the group surface. The hover bridge comes from `offset` and the side, so
+it spans only the gap between the Reference and the tooltip.
+
+Use a Reference to open a tooltip outside a region without a bridge across it. The week
+grid's event tooltip measures a box as wide as the day column. A large `offset` from the
+event would also place it outside the column, but the bridge would then span the column. It
+would catch the pointer before the pointer reaches the other events of the same day.
+
+The bridge does not span the part of the region between the Anchor and the Reference's
+edge. The pointer crosses that part within the hide delay (`HANDOFF_WAIT_MS` in a group).
+
+A function Reference receives the Anchor once the Tooltip finds it. A consumer can then build
+a virtual element around the Anchor without a ref of its own, and without a second render
+after mount.
+
 ## Touch listens on the window, not the Anchor
 
 `useTouchPress` only needs the press to *start* on the Anchor. It hears that press in the

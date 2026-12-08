@@ -124,6 +124,26 @@ describe('TimePicker.vue', () => {
       expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([''])
     })
 
+    it('shows the empty mask and emits nothing when mounted empty', () => {
+      const wrapper = mountPicker({ modelValue: '' })
+      expect((wrapper.get('input').element as HTMLInputElement).value).toBe('HH:MM')
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    })
+
+    /** The mask reads placeholder characters as input, so writing `HH:MM` would show `00:MM`. */
+    it('clears a Partial Entry when the consumer resets the model to an empty string', async () => {
+      const wrapper = mountPicker({ modelValue: '09:30' })
+      const el = wrapper.get('input').element as HTMLInputElement
+      el.value = '09:'
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      await nextTick()
+      expect(el.value).toBe('09:MM')
+
+      await wrapper.setProps({ modelValue: '' })
+      expect(el.value).toBe('HH:MM')
+      expect(wrapper.emitted('update:modelValue')?.at(-1)).not.toEqual(['HH:MM'])
+    })
+
     /** imask fills the empty hour, and the filled value reaches the model (ADR-0015). */
     it('fills an empty hour with 00 when a minute is clicked', async () => {
       const wrapper = mountPicker()

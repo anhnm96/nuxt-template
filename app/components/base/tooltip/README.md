@@ -29,15 +29,16 @@ how a Tap is told apart from a drag, why the Anchor's click is cancelled — see
 | Prop | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `target` | `true \| string \| HTMLElement` | `true` | The Anchor. `true` is the parent element, a string is a CSS selector, or pass the element. |
+| `reference` | `Element \| VirtualElement \| ((anchor: HTMLElement) => Element \| VirtualElement)` | the Anchor | The Reference: what the tooltip is positioned against. The Anchor still receives hover and focus. A virtual element must set `contextElement` so the tooltip follows when an ancestor scrolls. A function receives the Anchor once it is found; keep it stable, because a new function rebuilds the Reference. See DESIGN.md, "The Anchor takes the hover, the Reference takes the position". |
 | `attachTo` | `string` | `'body'` | Teleport destination. An empty string renders in place. |
 | `group` | `string` | — | Share a moving surface with other tooltips of the same group. Requires one `TooltipHost` in the app. See Grouped motion. |
 | `placement` | `'top' \| 'bottom' \| 'left' \| 'right'` | `'top'` | Preferred side. Flips and shifts to stay on screen. |
 | `animate` | `string` | `'tooltip'` | Vue transition name. |
 | `delay` | `number` | `250` | Hover/focus show delay, in ms. Skipped while sweeping between Anchors (except for a touch press). A Tap, ArrowDown and `v-model` show immediately. See below. |
 | `hideDelay` | `number` | `0` | Delay before hiding, in ms. Re-entering the Anchor in that window cancels the hide. A standalone tooltip waits for `hideDelay` on every close, including Escape, an Anchor click, `disabled` and `v-model`. A grouped tooltip closes at once on those. |
-| `offset` | `number` | `8` | Gap between the Anchor and the tooltip, in px. |
+| `offset` | `number` | `8` | Gap between the Reference (by default the Anchor) and the tooltip, in px. The hover bridge spans this gap. |
 | `disabled` | `boolean` | `false` | Never opens, and closes if open — e.g. while the Anchor is dragged. |
-| `followCursor` | `boolean \| 'x' \| 'y'` | — | Position against the cursor. `true` floats freely (and cannot be hovered); `'x'`/`'y'` slide along one axis, pinned to the Anchor's edge. Ignored when `interactive`. |
+| `followCursor` | `boolean \| 'x' \| 'y'` | — | Position against the cursor. `true` floats freely (and cannot be hovered); `'x'`/`'y'` slide along one axis, pinned to the Reference's edge. Ignored when `interactive`. |
 | `interactive` | `boolean` | `false` | Make it an Interactive Tooltip. See below. |
 | `modelValue` | `boolean` | — | Open state. See below. |
 

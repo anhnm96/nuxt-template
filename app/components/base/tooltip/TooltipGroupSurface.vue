@@ -30,15 +30,15 @@ async function update() {
   const el = surface.value
   const floating = positioner.value
   const content = member?.target.value
-  const anchor = member?.anchor.value
-  if (!el || !floating || !content || !anchor || !content.childNodes.length) return
+  const reference = member?.reference()
+  if (!el || !floating || !content || !reference || !content.childNodes.length) return
   const serial = ++calculation
   const revision = group.revision
   const settings = member.options()
   const { width, height, contentWidth } = measureTooltipSurface(el, content, settings.attrs.style)
   contentWidths.set(member.id, contentWidth)
   // Position against the destination size, not the interpolated box on screen.
-  const result = await computePosition(anchor, floating, {
+  const result = await computePosition(reference, floating, {
     strategy: 'fixed',
     placement: settings.placement,
     middleware: [offset(settings.offset), flip(), shift()],
@@ -51,9 +51,9 @@ async function update() {
   })
   if (serial !== calculation || group.revision !== revision) return
   side.value = getSide(result.placement)
-  const anchorBox = anchor.getBoundingClientRect()
+  const referenceBox = reference.getBoundingClientRect()
   const verticalSide = side.value === 'top' || side.value === 'bottom'
-  const center = verticalSide ? anchorBox.x + anchorBox.width / 2 - result.x : anchorBox.y + anchorBox.height / 2 - result.y
+  const center = verticalSide ? referenceBox.x + referenceBox.width / 2 - result.x : referenceBox.y + referenceBox.height / 2 - result.y
   const arrowOffset = Math.max(4, Math.min(center - 4, (verticalSide ? width : height) - 12))
   arrowStyle.value = {
     [verticalSide ? 'left' : 'top']: `${arrowOffset}px`,
@@ -74,10 +74,10 @@ async function update() {
 }
 
 watchEffect((cleanup) => {
-  const anchor = props.group.current?.anchor.value
+  const reference = props.group.current?.reference()
   const content = props.group.current?.target.value
   const el = positioner.value
-  if (!anchor || !content || !el) return
+  if (!reference || !content || !el) return
   // The content can change without another activation (translations, async text, etc.).
   const observer = new ResizeObserver(() => {
     void update()
@@ -88,7 +88,7 @@ watchEffect((cleanup) => {
     void update()
   })
   mutations.observe(content, { childList: true, characterData: true, subtree: true })
-  const stop = autoUpdate(anchor, el, () => {
+  const stop = autoUpdate(reference, el, () => {
     void update()
   }, { elementResize: false })
   cleanup(() => {

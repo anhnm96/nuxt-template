@@ -48,11 +48,15 @@ const time = defineModel<string>({ default: '' })
 /**
  * The Masked Value, which can hold a Partial Entry such as `09:MM`. `time` carries only a
  * complete `HH:mm`, or `''` for the empty mask, so a schema never sees placeholder characters.
+ *
+ * An empty `time` is written as `''`, never as `EMPTY_TIME`: the mask reads placeholder
+ * characters as input, so writing `HH:MM` would show `00:MM`. The mask shows `EMPTY_TIME` for `''`,
+ * and reports `EMPTY_TIME` back once the user clears the field.
  */
-const fieldText = ref(time.value || EMPTY_TIME)
+const fieldText = ref(time.value)
 /** The `time` that `fieldText` stands for. A Partial Entry stands for none. */
 function timeOf(text: string) {
-  if (text === EMPTY_TIME) return ''
+  if (text === '' || text === EMPTY_TIME) return ''
   return COMPLETE_TIME.test(text) ? text : undefined
 }
 watch(fieldText, (text) => {
@@ -60,7 +64,7 @@ watch(fieldText, (text) => {
   if (next !== undefined) time.value = next
 })
 watch(time, (value) => {
-  if (value !== timeOf(fieldText.value)) fieldText.value = value || EMPTY_TIME
+  if (value !== timeOf(fieldText.value)) fieldText.value = value
 })
 const { instance, masked, typed } = useMask(inputRef, maskOptions, { bound: 'masked', model: fieldText })
 

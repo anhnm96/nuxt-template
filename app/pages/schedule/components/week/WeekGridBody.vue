@@ -4,7 +4,7 @@ import type { PlacedSegment } from '../../utils/week'
 import type { ScheduleEventUI } from '~/services/schedule'
 import type { DayColumn } from '~/utils/schedule'
 import dayjs from 'dayjs/esm'
-import { isPromotedToAllDay, MINUTES_PER_DAY } from '../../utils/week'
+import { isPromotedToAllDay, MINUTES_PER_DAY, tooltipLanes } from '../../utils/week'
 import WeekEventBlock from './WeekEventBlock.vue'
 
 const props = defineProps<{
@@ -33,6 +33,10 @@ const hours = computed(() =>
   Array.from({ length: props.endHour - props.startHour + 1 }, (_, index) => props.startHour + index))
 const rangeStartMin = computed(() => props.startHour * 60)
 const gridHeight = computed(() => hours.value.length * props.hourHeight)
+
+// Not reactive: the lanes read the columns only when a tooltip is positioned.
+const columnEls: (HTMLElement | null)[] = []
+const lanes = computed(() => tooltipLanes(props.days.length, index => columnEls[index]))
 
 // ─── Now indicator ─────────────────────────────────────────────────────────
 
@@ -386,13 +390,19 @@ function onEventsKeydown(nativeEvent: KeyboardEvent) {
       @focusin="onEventsFocusIn"
       @keydown="onEventsKeydown"
     >
-      <div v-for="(day, col) in days" :key="day.key" class="relative">
+      <div
+        v-for="(day, col) in days"
+        :key="day.key"
+        :ref="el => { columnEls[col] = el as HTMLElement | null }"
+        class="relative"
+      >
         <WeekEventBlock
           v-for="segment in placed.get(col) ?? []"
           :key="segment.key"
           :data-event-id="segment.event.id"
           class="pointer-events-auto"
           :segment="segment"
+          :tooltip-lane="lanes[col]"
           :preview="previewFor(segment)"
           :dragging="gestures.isDragging.value"
           :drag-target="gestures.isDragTarget(segment.event)"

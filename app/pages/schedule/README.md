@@ -32,6 +32,23 @@ in memory, and a page reload seeds them again around today's date
 
 The calendars come from `calendars.mock.json`.
 
+## Event tooltip
+
+`EventTooltip` shows the details of an event on hover. In the week grid it opens
+outside the day column, on the side toward the center of the grid. It covers a
+neighbor day, never the other events of the same day. The day view has one
+column, so there it opens beside the event.
+
+`WeekGridBody` passes each event block a `TooltipLane` (`tooltipLanes` in
+`utils/week.ts`). It holds the side, which comes from the column index, and a
+getter for the column box. The tooltip is positioned against a box with the width
+of the day column and the height of the event (the Tooltip Reference). Do not use
+a large `offset` to place it outside the column. The hover bridge spans the
+offset, so it would cover the other events of the same day. See the Tooltip
+DESIGN.md, "The Anchor takes the hover, the Reference takes the position".
+
+The timeline opens it below the bar and follows the cursor along the bar.
+
 ## Repeating events
 
 A series is stored once, with a `recurrence` rule and a list of `exceptions`.

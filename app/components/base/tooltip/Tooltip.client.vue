@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ReferenceElement } from '@floating-ui/vue'
 import type { TooltipGroup, TooltipMember } from './useTooltipGroups'
 import type { CursorFollow } from '~/utils/position'
 import { arrow, autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/vue'
@@ -13,6 +14,11 @@ defineOptions({ inheritAttrs: false })
 const props = withDefaults(defineProps<{
   /** The Anchor: `true` for the parent element, a CSS selector, or an element. */
   target?: true | string | HTMLElement
+  /**
+   * The Reference; defaults to the Anchor. A virtual element must set `contextElement`.
+   * A function receives the Anchor. Keep it stable: a new function rebuilds the Reference.
+   */
+  reference?: ReferenceElement | ((anchor: HTMLElement) => ReferenceElement)
   /** Opt into a shared moving surface for ordinary tooltips attached to body. */
   group?: string
   /** Teleport destination; empty renders in place. */
@@ -108,9 +114,14 @@ if (import.meta.env.DEV) {
 const anchorEl = useParentAnchor(() => props.target, 'Tooltip')
 let showTimeout: ReturnType<typeof setTimeout> | undefined
 let hideTimeout: ReturnType<typeof setTimeout> | undefined
+const resolvedReference = computed(() => {
+  const { reference } = props
+  if (typeof reference !== 'function') return reference ?? anchorEl.value
+  return anchorEl.value && reference(anchorEl.value)
+})
 const member: TooltipMember = {
   id: tooltipId,
-  anchor: anchorEl,
+  reference: () => resolvedReference.value,
   target: groupTarget,
   options: () => ({ placement: props.placement, offset: props.offset, animate: transitionName.value, attrs }),
   deactivate,
@@ -369,10 +380,10 @@ useEventListener(() => (isVisible.value && props.interactive ? document : null),
 const tracksCursor = computed(() => Boolean(followsCursor.value) && hasCursor.value)
 // the free-floating variant sits under the cursor, so it must not capture the
 // mousemove events that drive the tracking. the axis-locked variants stay pinned
-// to the Anchor's edge like an ordinary tooltip, so they keep the hit area and
+// to the Reference's edge like an ordinary tooltip, so they keep the hit area and
 // remain hoverable.
 const floatsFreely = computed(() => followsCursor.value === true && hasCursor.value)
-const reference = computed(() => (tracksCursor.value ? cursorEl : anchorEl.value))
+const reference = computed(() => (tracksCursor.value ? cursorEl : resolvedReference.value))
 
 const { floatingStyles, placement, middlewareData, update } = useFloating(reference, tooltipEl, {
   placement: () => props.placement,
@@ -386,7 +397,7 @@ watch(moves, () => update(), { flush: 'sync' })
 
 const side = computed(() => getSide(placement.value))
 
-// bridges the offset gap so the pointer can travel from the Anchor into the tooltip
+// bridges the offset gap so the pointer can travel from the Reference into the tooltip
 // a free-floating tooltip is never hovered into — it stays out of the way
 const hitAreaVar = computed(() => (floatsFreely.value ? {} : getHitAreaVar(side.value, props.offset)))
 

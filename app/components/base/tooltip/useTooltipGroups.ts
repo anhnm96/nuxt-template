@@ -1,3 +1,4 @@
+import type { ReferenceElement } from '@floating-ui/vue'
 import type { App, ShallowRef } from 'vue'
 import { getCurrentInstance, shallowReactive, shallowRef } from 'vue'
 
@@ -6,7 +7,8 @@ export const HANDOFF_WAIT_MS = 100
 
 export interface TooltipMember {
   id: string
-  anchor: ShallowRef<HTMLElement | null>
+  /** What the surface is positioned against: the `reference` prop, or else the Anchor. */
+  reference: () => ReferenceElement | null
   target: ShallowRef<HTMLElement | null>
   options: () => {
     placement: 'top' | 'bottom' | 'left' | 'right'

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PlacedSegment } from '../../utils/week'
+import type { PlacedSegment, TooltipLane } from '../../utils/week'
 import dayjs from 'dayjs/esm'
 import EventTooltip from '../EventTooltip.vue'
 
@@ -18,6 +18,8 @@ const props = defineProps<{
   floating?: boolean
   /** This block is the events layer's single tab stop. */
   tabbable?: boolean
+  /** The day column the tooltip opens outside of. Absent in the day view. */
+  tooltipLane?: TooltipLane
 }>()
 
 const emit = defineEmits<{
@@ -113,7 +115,7 @@ const style = computed(() => ({
       @click.stop
     />
 
-    <EventTooltip :event="event" :dragging="dragging" />
+    <EventTooltip :event="event" :dragging="dragging" :lane="tooltipLane" />
   </button>
 </template>
 

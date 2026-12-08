@@ -361,6 +361,37 @@ describe('tooltip — keyboard', () => {
   })
 })
 
+describe('tooltip — reference', () => {
+  it('positions against the reference, not the Anchor, and bridges only the offset', async () => {
+    const box = DOMRect.fromRect({ x: 400, y: 100, width: 50, height: 20 })
+    const reference = { contextElement: document.body, getBoundingClientRect: () => box }
+    const { anchor } = await mountAnchor({ reference, placement: 'left', offset: 8 })
+    pointer('pointerenter', anchor, { pointerType: 'mouse' })
+    await settle()
+    // Floating UI computes the position in promises, after the tooltip renders.
+    await vi.advanceTimersByTimeAsync(50)
+
+    const container = surface()!.closest<HTMLElement>('.tooltip-container')!
+    // The test DOM has no layout, so read the position that Floating UI wrote. The
+    // tooltip has no size there, so its left edge is the reference's left edge minus the offset.
+    expect(container.style.transform).toContain(`translate(${box.left - 8}px`)
+    expect(container.style.getPropertyValue('--hit-area-r')).toBe('-8px')
+  })
+
+  it('passes the Anchor to a reference function', async () => {
+    const box = DOMRect.fromRect({ x: 400, y: 100, width: 50, height: 20 })
+    const reference = vi.fn((anchor: HTMLElement) => ({ contextElement: anchor, getBoundingClientRect: () => box }))
+    const { anchor } = await mountAnchor({ reference, placement: 'left', offset: 8 })
+    expect(reference).toHaveBeenCalledWith(anchor)
+    pointer('pointerenter', anchor, { pointerType: 'mouse' })
+    await settle()
+    await vi.advanceTimersByTimeAsync(50)
+
+    const container = surface()!.closest<HTMLElement>('.tooltip-container')!
+    expect(container.style.transform).toContain(`translate(${box.left - 8}px`)
+  })
+})
+
 describe('tooltip — mouse', () => {
   it.each(['Escape', 'click', 'disabled'])('preserves a pending standalone hide deadline on %s', async (dismissal) => {
     const { anchor, props } = await mountAnchor({ hideDelay: 500 })
