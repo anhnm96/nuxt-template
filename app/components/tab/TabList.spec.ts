@@ -150,6 +150,23 @@ describe('tabList keyboard navigation', () => {
     expect(selectedLabel(wrapper)).toBe('a')
   })
 
+  it.each(['ArrowLeft', 'ArrowRight', 'Home', 'End'])('leaves Alt+%s to the browser', async (key) => {
+    // Alt+Left goes back a page on Windows and Linux.
+    const wrapper = mountTabs('b', [
+      { value: 'a' },
+      { value: 'b' },
+      { value: 'c' },
+    ])
+    const tab = wrapper.findAll('[role="tab"]')[1]!.element as HTMLElement
+    tab.focus()
+    const event = new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true })
+    tab.dispatchEvent(event)
+    await nextTick()
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(selectedLabel(wrapper)).toBe('b')
+  })
+
   it('ignores a key raised by content inside a tab', async () => {
     const wrapper = mountTabs('a', [
       { value: 'a' },

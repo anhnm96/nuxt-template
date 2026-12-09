@@ -39,6 +39,8 @@ function onKeydown(event: KeyboardEvent): void {
   // A widget the tab holds marks the keys it takes. On a vertical tablist `ArrowDown`
   // opens such a menu and is also our forward key, and one press must not do both.
   if (event.defaultPrevented) return
+  // Alt with an arrow or `Home` is a browser shortcut on Windows and Linux: Alt+Left goes back.
+  if (event.altKey) return
 
   // Only a tab's own keys drive navigation. `matches`, not `closest`: content inside a
   // tab keeps its keys. See DESIGN.md, "Only a tab's own keys drive navigation".

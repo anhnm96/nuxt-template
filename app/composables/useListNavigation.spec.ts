@@ -217,6 +217,18 @@ describe('useListNavigation — what it refuses', () => {
     }
   })
 
+  it('leaves every key with Alt to the browser', () => {
+    // Alt+Home opens the home page, and Alt+arrow is a browser or system shortcut.
+    const h = harness(['a', 'b', 'c'], { from: 1 })
+    for (const key of ['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp', 'a']) {
+      const event = new KeyboardEvent('keydown', { key, altKey: true, cancelable: true })
+      expect(h.nav.handleKeydown(event)).toBe(false)
+      expect(event.defaultPrevented).toBe(false)
+    }
+    expect(h.at()).toBe('b')
+    expect(h.nav.edgeOf(new KeyboardEvent('keydown', { key: 'Home', altKey: true }))).toBeUndefined()
+  })
+
   it('enters at the first enabled entry when the cursor is nowhere', () => {
     const h = harness(['a', 'b', 'c'], { from: -1, disabled: [0] })
     h.press('ArrowDown')

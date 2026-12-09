@@ -217,6 +217,8 @@ export function useListNavigation(options: UseListNavigationOptions) {
    * row is disabled, reads the key through this, so that it knows every edge key.
    */
   function edgeOf(event: KeyboardEvent): 'first' | 'last' | undefined {
+    // Alt+Home opens the browser's home page on Windows and Linux.
+    if (event.altKey) return
     if (event.key === 'Home') return 'first'
     if (event.key === 'End') return 'last'
     if (!usesPlatformKeys() || !hasOnly(event, 'metaKey')) return
@@ -238,6 +240,9 @@ export function useListNavigation(options: UseListNavigationOptions) {
    * dismiss rather than move.
    */
   function handleKeydown(event: KeyboardEvent): boolean {
+    // Alt with a movement key is a browser or system shortcut. A host that gives Alt+arrow a
+    // meaning, such as `Select` closing on Alt+ArrowUp, handles it before this call.
+    if (event.altKey) return false
     const edge = edgeOf(event)
     // Any other ⌘ key belongs to the host on an Apple platform. For example, ⌘+Shift+arrow
     // selects text in a field.
