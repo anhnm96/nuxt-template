@@ -1,31 +1,53 @@
 # TimePicker — design
 
 Why this component is built the way it is. For how to *use* it, see [README.md](./README.md).
+Why it is a Segment Input and not a Masked Input is in
+[ADR-0023](../../../../docs/adr/0023-time-picker-is-a-segment-input.md).
+
+## The columns are a pointer aid
+
+The Segments are spinbuttons, so a keyboard or screen-reader user can do everything with them.
+The columns add nothing for those users, and two focus models for one field would be one too
+many. So focus never enters the popover, plain `ArrowDown` steps the hour instead of opening
+the popover, and the field carries no combobox role.
+
+The columns keep `role="listbox"` and `role="option"` with `aria-selected`, so a screen reader
+in browse mode can still read and click them.
+
+A disabled option has `aria-disabled`, not `disabled`. A browser may not send the `mousedown`
+of a disabled button to the column, so the column could not cancel it, and focus would leave the
+field.
 
 ## It does not use the shared listbox
 
-`Select` and `Autocomplete` share `useOptionList`, `useListboxOpen` and `base/listbox/`. The two
-columns here have `role="listbox"` too, and they share none of it. The model is different in
-kind:
+`Select` and `Autocomplete` share `useOptionList`, `useListboxOpen` and `base/listbox/`. These
+columns share none of it. They have no Active Option, because no key moves through them. Their
+options are a fixed range with no accessors, Keys, Groups or filter. Each column belongs to a
+Segment, and the focused Segment marks its column.
 
-- **There is no Active Option.** `ArrowDown` changes the value. "Selected" and "highlighted"
-  are one state here, and `useOptionList` exists to keep those two apart.
-- **There is nothing to normalise.** The options are a fixed range of zero-padded strings. They
-  have no accessors, Keys, Groups or filter.
-- **Two lists belong to one field.** The active column follows the caret, and `Tab` moves
-  between columns. `Listbox` has no sibling list.
-- **The mask is the source of truth.** A pick goes into the mask as a keystroke does, and the
-  mask then updates the model. The option-list model has no place for that.
+## The model waits for a complete time
 
-To use the shared layer, `Listbox` would need a mode where the selection follows the cursor and
-a mode with more than one column, both for this one caller.
+`values` holds the Segment values, Partial Entry included. `time` carries only a complete time
+or `''`, so a form schema never sees half a time. This follows ADR-0015's rule for a bound Typed
+Value: a Partial Entry keeps the last complete value, and leaving the field reverts the field
+to it.
 
-`stepColumn` keeps its own arithmetic for the same reason. `useListNavigation` would add
-Typeahead and a search past disabled rows, and this component wants neither: a printable key
-must reach the mask, and no option is ever disabled.
+The old field filled an empty Segment with `00` on blur. A cleared hour then became midnight,
+which is a valid time that the user never entered.
 
-## One loop renders both columns
+SegmentInput emits `leave` when focus leaves every Segment; see its DESIGN.md.
 
-The hour column and the minute column are the same markup. `columns` holds what differs: the
-list, the selected value and the accessible name. `selectInColumn` replaces one column's slice
-of the Masked Value, which is always five characters wide.
+## The model is compared through the format
+
+A written `'09:30:15'` in a field without seconds shows `09:30`. Comparing `'09:30:15'` with
+`'09:30'` as text would find a change and rewrite the model. Both sides go through
+`timeToValues` and `valuesToTime` first, so the component never rewrites a value that it shows
+unchanged.
+
+## Range disables, it does not clamp
+
+`min` and `max` set `data-invalid` and disable column options. They never change the model,
+as Calendar never changes its own (ADR-0007). An option is disabled when no time that the Segment
+values can still become is in range. `possibleHours` lists the 24-hour hours that the hour and
+AM/PM Segments allow, so an hour with no AM/PM yet counts both halves of the day. It and `reachable` live in
+`timeSegments.ts`, beside `hourOf`, so the 12-hour rules stay in one file.

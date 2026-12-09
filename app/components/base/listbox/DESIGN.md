@@ -221,7 +221,7 @@ folder existed. The stable hook for both hosts is `data-slot="listbox"`.
 
 ## Out of scope
 
-- **`TimePicker`'s columns.** Its selection follows the arrow keys, it has two lists for one
-  field, and its mask is the source of truth. See `base/time-picker/DESIGN.md`.
+- **`TimePicker`'s columns.** They are a pointer aid with no Active Option, one for each
+  Segment of one field. See `base/time-picker/DESIGN.md`.
 - **`Menu`.** A menu is not a listbox
   ([ADR-0009](../../../../docs/adr/0009-menus-are-menus-not-listboxes.md)).

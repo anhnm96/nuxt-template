@@ -21,7 +21,7 @@ Entry to the Typed Value, so the field and the model agree again.
    initial text depended on that order. Each echo needed its own `$lastAccepted*` guard, and a
    guard that was not cleared could drop a later write. One Bound Value needs one comparison.
 2. **Every consumer writes one reading already.** `DatePicker` and `EditImage` write the Typed
-   Value; `ColorPallette` and `TimePicker` write a string. The extra bindings were seeds for
+   Value; `ColorPallette` writes a string. The extra bindings were seeds for
    the initial text, and the Bound Value supplies that.
 3. **`null` on every Partial Entry makes the model flicker.** The user corrects one digit of a
    date, and the form sees `null` until the date is complete again. Keeping the last complete
@@ -44,16 +44,14 @@ Entry to the Typed Value, so the field and the model agree again.
 
 ## Consequences
 
-- **`TimePicker` binds the Masked Value, not the Unmasked Value.** Its consumers store
-  `HH:mm` strings, and its column writes replace fixed-width slices, which the Unmasked Value
-  does not have. Its own `v-model` carries only a complete `HH:mm` or `''`: a Partial Entry
-  such as `09:MM` stays inside the field, as a Partial Entry does under `bound="typed"`.
+- **`TimePicker` keeps the rule without a mask.** It is a Segment Input
+  ([ADR-0023](./0023-time-picker-is-a-segment-input.md)). Its `v-model` carries only a complete
+  `HH:mm` or `''`, a Partial Entry stays inside the field, and leaving the field reverts the
+  Partial Entry, as under `bound="typed"`.
 - **A correction is a change in what the field shows.** A date mask parses its text back as
   midnight, so an exact comparison would rewrite a written 23:59:59.999 to midnight.
   `DateRangePicker` writes the end of a day, and it then wrote the end of the day again, in a
   loop. The composable compares typed values with `typedValueEquals`, which compares their
   formatted text.
-- **Picking a minute while the hour is empty gives `00`.** imask fills the placeholder hour,
-  and the corrected value reaches the model.
 - **The field and the Typed Value can disagree while the user types.** That is the intended
   state of a Partial Entry; it ends at the next complete entry, at an empty entry, or at blur.

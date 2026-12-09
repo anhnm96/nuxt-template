@@ -25,7 +25,7 @@ the thing wrapping it. Every Popover has exactly one Host. A role, not a compone
 _Avoid_: Wrapper, container, parent, popover
 
 **Field Popover**:
-A Popover whose Trigger is a text input — `Autocomplete`, `DatePicker`, `TimePicker`. The
+A Popover whose Trigger is a text field — `Autocomplete`, `DatePicker`, `TimePicker`. The
 field keeps the keyboard and the focus throughout, so the Host never toggles on click and
 never moves focus into the Popover on open. Focus enters only when the user sends it, as
 `DatePicker` does on `ArrowDown`, and then the Popover's restore returns it to the field on
@@ -482,7 +482,30 @@ An entry that is neither empty nor complete — `2026.01.1_`. It has no Typed Va
 own. When the Typed Value is the Bound Value, leaving the field with a Partial Entry reverts
 the field to the Typed Value. When the Unmasked Value or the Masked Value is bound, a
 Partial Entry is a value like any other and stays.
+In a Segment Input, a Partial Entry is a field where some Segments are empty: `09:––`.
 _Avoid_: Incomplete value, invalid entry, draft
+
+### Segment Input
+
+A Segment Input is a field made of small inputs, one for each part of a value, such as the
+hour and the minute of a time. `SegmentInput` is the base; `TimePicker` is built on it.
+
+**Segment**:
+One editable part of a Segment Input, with a range — the hour, from 0 to 23. Each Segment is
+its own `role="spinbutton"` input. The text between two Segments, such as `:`, is a
+**Literal**, and it is not a Segment.
+_Avoid_: Field, part, column (the popover's columns show Segments; they are not Segments)
+
+**Option Segment**:
+A Segment whose values have names, such as AM and PM. It takes letters, not digits.
+_Avoid_: Enum segment, toggle
+
+**Pending Digits**:
+Digits typed into a Segment that another digit can still follow — `1` in a 24-hour hour, which
+can become `13`. The Segment shows them, but its value does not change until they commit: at
+the next digit that completes the Segment, at a separator, at `Enter` or when focus leaves
+the Segment.
+_Avoid_: Buffer, draft, partial value (that is a Partial Entry)
 
 ### Tree
 

@@ -109,8 +109,7 @@ written `Date` keeps its time of day.
 ## Without the component
 
 [`useMask`](../../../composables/useMask.ts) puts the same mask and binding on an `<input>`
-that you render. Use it when the input has its own markup or behaviour, such as
-[TimePicker](../time-picker/README.md).
+that you render. Use it when the input has its own markup or behaviour.
 The composable attaches the mask when the element appears, also under `v-if`.
 
 Worked examples are in `pages/playground/masked-input.vue`. The narrowing of `v-model` is probed

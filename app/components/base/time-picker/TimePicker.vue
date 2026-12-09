@@ -1,331 +1,242 @@
 <script setup lang="ts">
-import type { FactoryOpts } from 'imask'
-import MaskedRange from 'imask/masked/range'
+import type { SegmentValues } from '../segment-input/segmentModel'
+import type { HourCycle, TimeFormat, TimeSegmentKey } from './timeSegments'
+import { specsOf, textOf } from '../segment-input/segmentModel'
+import { columnValues, hourCycleOf, parseTime, reachable, secondsOfDay, timeLayout, timeToValues, valuesToTime } from './timeSegments'
 
 defineOptions({
   inheritAttrs: false,
 })
 
 const props = withDefaults(defineProps<{
+  /** The interval between the hours in the hour column and for the arrow keys. */
   hourStep?: number
+  /** The interval between the minutes in the minute column and for the arrow keys. */
   minuteStep?: number
-  /** The accessible name of the hour column. */
-  hoursLabel?: string
-  /** The accessible name of the minute column. */
-  minutesLabel?: string
-}>(), { hourStep: 1, minuteStep: 1, hoursLabel: 'Hours', minutesLabel: 'Minutes' })
+  /** Defaults to the clock of `locale`. The model is always 24-hour. */
+  hourCycle?: HourCycle
+  /** Sets the order, the separators and the AM/PM names. Defaults to the i18n locale. */
+  locale?: string
+  /** Shows a second Segment. The model is then `HH:mm:ss`. */
+  seconds?: boolean
+  /** The earliest time, as `HH:mm`. An earlier time is invalid; the model is never changed. */
+  min?: string
+  /** The latest time, as `HH:mm`. A later time is invalid; the model is never changed. */
+  max?: string
+  /** Accessible names for the Segments and the columns. Defaults to the locale's names. */
+  labels?: Partial<Record<TimeSegmentKey, string>>
+  disabled?: boolean
+  readonly?: boolean
+}>(), { hourStep: 1, minuteStep: 1 })
 
-const inputRef = useTemplateRef('inputRef')
-
-// #region mask
-const maskOptions = {
-  mask: 'HH:MM',
-  blocks: {
-    HH: {
-      mask: MaskedRange,
-      from: 0,
-      to: 23,
-      placeholderChar: 'H',
-    },
-    MM: {
-      mask: MaskedRange,
-      placeholderChar: 'M',
-      from: 0,
-      to: 59,
-    },
-  },
-  lazy: false,
-  autofix: 'pad',
-  overwrite: true,
-  eager: 'remove',
-} satisfies FactoryOpts
-
-const EMPTY_TIME = 'HH:MM'
-
-const COMPLETE_TIME = /^\d{2}:\d{2}$/
-
+/** A complete `HH:mm` (`HH:mm:ss` with `seconds`), or `''`. Never a Partial Entry. */
 const time = defineModel<string>({ default: '' })
-/**
- * The Masked Value, which can hold a Partial Entry such as `09:MM`. `time` carries only a
- * complete `HH:mm`, or `''` for the empty mask, so a schema never sees placeholder characters.
- *
- * An empty `time` is written as `''`, never as `EMPTY_TIME`: the mask reads placeholder
- * characters as input, so writing `HH:MM` would show `00:MM`. The mask shows `EMPTY_TIME` for `''`,
- * and reports `EMPTY_TIME` back once the user clears the field.
- */
-const fieldText = ref(time.value)
-/** The `time` that `fieldText` stands for. A Partial Entry stands for none. */
-function timeOf(text: string) {
-  if (text === '' || text === EMPTY_TIME) return ''
-  return COMPLETE_TIME.test(text) ? text : undefined
-}
-watch(fieldText, (text) => {
-  const next = timeOf(text)
-  if (next !== undefined) time.value = next
+
+const { t, locale: i18nLocale } = useI18n()
+
+const format = computed<TimeFormat>(() => {
+  const locale = props.locale ?? i18nLocale.value
+  return { locale, hourCycle: props.hourCycle ?? hourCycleOf(locale), seconds: props.seconds }
 })
-watch(time, (value) => {
-  if (value !== timeOf(fieldText.value)) fieldText.value = value
-})
-const { instance, masked, typed } = useMask(inputRef, maskOptions, { bound: 'masked', model: fieldText })
-
-/**
- * A column pick and the blur padding are user input, so they go into the mask as a keystroke
- * does. The mask then updates `time`. A write to `time` would first emit the uncorrected text.
- */
-function enterTime(value: string) {
-  if (instance.value) instance.value.value = value
-}
-
-function onBlur() {
-  if (masked.value === EMPTY_TIME) return
-  let [hour, minute] = masked.value.split(':') as [string, string]
-  hour = hour.replaceAll('H', '').padStart(2, '0')
-  minute = minute.replaceAll('M', '').padStart(2, '0')
-  enterTime(`${hour}:${minute}`)
-}
-
-defineExpose({ instance, masked, typed })
-// #endregion mask
-
-const hours = Array.from(
-  { length: Math.ceil(24 / props.hourStep) },
-  (_, i) => {
-    const val = i * props.hourStep
-    return { label: val, value: String(val).padStart(2, '0') }
-  },
-)
-const minutes = Array.from(
-  { length: Math.ceil(60 / props.minuteStep) },
-  (_, i) => {
-    const val = i * props.minuteStep
-    return { label: val, value: String(val).padStart(2, '0') }
-  },
-)
-const COLUMN = {
-  HOUR: 0,
-  MINUTE: 1,
-} as const
-type Column = ValueOf<typeof COLUMN>
-const activeColumn = ref<Column>(COLUMN.HOUR)
-
-const selectedHour = computed(() => masked.value.slice(0, 2))
-const selectedMinute = computed(() => masked.value.slice(3))
-
-/** The column elements. Read only to scroll an option into view, so they are not reactive. */
-const listEls: Record<Column, HTMLElement | null> = { [COLUMN.HOUR]: null, [COLUMN.MINUTE]: null }
-
-const columns = {
-  [COLUMN.HOUR]: { id: COLUMN.HOUR, list: hours, selected: selectedHour, label: () => props.hoursLabel },
-  [COLUMN.MINUTE]: { id: COLUMN.MINUTE, list: minutes, selected: selectedMinute, label: () => props.minutesLabel },
-} as const
-
-// The Masked Value is always five characters wide, so a slice replaces exactly one column.
-function selectInColumn(column: Column, val: string) {
-  enterTime(column === COLUMN.HOUR ? val + masked.value.slice(2) : masked.value.slice(0, 3) + val)
-  focusColumn(column)
-}
-
-const pickerId = useId()
-const listboxIds = {
-  [COLUMN.HOUR]: `${pickerId}-hours`,
-  [COLUMN.MINUTE]: `${pickerId}-minutes`,
-} as const
-const optionId = (column: Column, value: string) => `${listboxIds[column]}-${value}`
-
-const colonIndex = 2
-
-// Move activeColumn to whichever column the caret currently sits in.
-function syncActiveColumnFromCaret() {
-  const el = inputRef.value
-  if (!el) return
-  const pos = el.selectionStart ?? 0
-  activeColumn.value = pos <= colonIndex ? COLUMN.HOUR : COLUMN.MINUTE
-}
+const layout = computed(() => timeLayout(format.value, {
+  hourStep: props.hourStep,
+  minuteStep: props.minuteStep,
+  labels: props.labels,
+}))
+const specs = computed(() => specsOf(layout.value))
+const parse = (text: string) => parseTime(text, format.value)
 
 const open = ref(false)
+const field = useTemplateRef('field')
 
-/** The selected option of the active column, while the popover shows it. */
-const activeDescendant = computed(() => {
-  if (!open.value) return undefined
-  const col = columns[activeColumn.value]
-  return col.list.some(item => item.value === col.selected.value)
-    ? optionId(activeColumn.value, col.selected.value)
-    : undefined
+// #region model
+/**
+ * The Segment values. They can hold a Partial Entry, such as an hour with no minute. `time`
+ * carries only a complete time or `''`, so a schema never sees a Partial Entry.
+ */
+const values = ref<SegmentValues>(timeToValues(time.value, format.value))
+
+const isEmpty = (next: SegmentValues) => Object.values(next).every(value => value === null)
+function showModel() {
+  values.value = timeToValues(time.value, format.value)
+}
+
+watch(values, (next) => {
+  const complete = valuesToTime(next, format.value)
+  if (complete !== null && complete !== time.value) time.value = complete
+  else if (complete === null && isEmpty(next) && time.value !== '') time.value = ''
 })
 
-watch(open, async (newOpen) => {
-  if (!newOpen) {
-    onBlur()
-    return
-  }
-  await nextTick()
-  // scroll the selected hour and minute into view
-  scrollIntoItem()
-  // align the focused column with the caret
-  syncActiveColumnFromCaret()
+// A model value with seconds in a field without seconds is still the same time, so the
+// comparison reads both through the same format. An empty model also clears a Partial Entry.
+watch(time, (value) => {
+  const wanted = valuesToTime(timeToValues(value, format.value), format.value)
+  if (wanted !== valuesToTime(values.value, format.value) || (wanted === null && !isEmpty(values.value)))
+    showModel()
 })
+watch(format, showModel)
 
-function scrollIntoItem() {
-  for (const col of Object.values(columns)) {
-    const index = col.list.findIndex(item => item.value === col.selected.value)
-    listEls[col.id]?.children[index]?.scrollIntoView({ block: 'nearest' })
-  }
+/** A Partial Entry goes back to the model, so the field and the model agree again (ADR-0015). */
+function onLeave() {
+  open.value = false
+  if (valuesToTime(values.value, format.value) === null && !isEmpty(values.value)) showModel()
 }
+// #endregion model
 
-watch(masked, async () => {
-  if (!open.value) return
-  scrollIntoItem()
+// #region range
+const range = computed(() => ({ lo: secondsOfDay(props.min) ?? 0, hi: secondsOfDay(props.max) ?? 86399 }))
+const hasRange = computed(() => props.min !== undefined || props.max !== undefined)
+
+const invalid = computed(() => {
+  const at = secondsOfDay(time.value)
+  return at !== null && (at < range.value.lo || at > range.value.hi)
 })
+// #endregion range
 
-// Keep the caret in sync with the activeColumn. Only nudge the caret when it
-// is on the wrong side of the colon, so arrow-key moves don't fight the user.
-function syncCaretFromActiveColumn() {
-  const el = inputRef.value
-  if (!el) return
-  const pos = el.selectionStart ?? 0
-  if (activeColumn.value === COLUMN.HOUR && pos > colonIndex) {
-    el.setSelectionRange(0, 0)
-  } else if (activeColumn.value === COLUMN.MINUTE && pos <= colonIndex) {
-    el.setSelectionRange(colonIndex + 1, colonIndex + 1)
-  }
-}
+// #region columns
+/** The Segment that the columns mark. It keeps the last focused Segment after a leave. */
+const activeKey = ref<string | null>(null)
 
-// Clicking a popover option moves focus to the button, so hand focus back to
-// the input and select the segment that was just picked: it shows which column
-// is active, and `overwrite` makes the next keystroke replace it cleanly.
-function focusColumn(column: Column) {
-  activeColumn.value = column
-  nextTick(() => {
-    const el = inputRef.value
-    if (!el) return
-    el.focus()
-    if (column === COLUMN.HOUR) el.setSelectionRange(0, colonIndex)
-    else el.setSelectionRange(colonIndex + 1, el.value.length)
-  })
-}
+const pickerId = useId()
+/** Depends on the layout only, so a keystroke does not rebuild the options. */
+const columns = computed(() => specs.value.map(spec => ({
+  key: spec.key,
+  label: spec.label,
+  id: `${pickerId}-${spec.key}`,
+  options: columnValues(spec, format.value).map(value => ({ value, text: textOf(spec, value) })),
+})))
 
-function stepColumn(direction: -1 | 1) {
-  const col = columns[activeColumn.value]
-  const currentIndex = col.list.findIndex(item => item.value === col.selected.value)
-  const len = col.list.length
-  // -1 means nothing selected yet: Down -> first item, Up -> last item
-  const nextIndex = currentIndex === -1
-    ? (direction === 1 ? 0 : len - 1)
-    : (currentIndex + direction + len) % len
-
-  // Updating the value makes imask rewrite the input and reset the caret to the
-  // end, so snapshot the selection and restore it once the value has settled.
-  const el = inputRef.value
-  const start = el?.selectionStart ?? null
-  const end = el?.selectionEnd ?? null
-  selectInColumn(col.id, col.list[nextIndex]!.value)
-  nextTick(() => {
-    if (el && start !== null) el.setSelectionRange(start, end)
-  })
-
-  listEls[col.id]?.children[nextIndex]?.scrollIntoView({ block: 'nearest' })
-}
-
-function onKeyDown(e: KeyboardEvent) {
-  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-    e.preventDefault()
-    if (!open.value) open.value = true
-    stepColumn(e.key === 'ArrowUp' ? -1 : 1)
-  } else if (e.key === 'Tab' && open.value) {
-    // Tab moves forward through the columns and Shift+Tab back. Past the last column in that
-    // direction, the key closes the popover and moves focus on, so the field is not a trap.
-    const target = e.shiftKey ? COLUMN.HOUR : COLUMN.MINUTE
-    if (activeColumn.value === target) {
-      open.value = false
-      return
+/** The options that no time in range can reach, as `key:value`. Empty without `min` and `max`. */
+const unreachable = computed(() => {
+  const keys = new Set<string>()
+  if (!hasRange.value) return keys
+  for (const column of columns.value) {
+    for (const option of column.options) {
+      if (!reachable({ ...values.value, [column.key]: option.value }, format.value, range.value))
+        keys.add(`${column.key}:${option.value}`)
     }
-    e.preventDefault()
-    activeColumn.value = target
-    syncCaretFromActiveColumn()
   }
+  return keys
+})
+const isDisabled = (key: string, value: number) => unreachable.value.has(`${key}:${value}`)
+
+/** The column elements. Read only to scroll an option into view, so they are not reactive. */
+const listEls: Record<string, HTMLElement | null> = {}
+
+function scrollIntoSelected(keys: string[]) {
+  for (const key of keys) {
+    const column = columns.value.find(item => item.key === key)
+    const index = column?.options.findIndex(option => option.value === values.value[key]) ?? -1
+    listEls[key]?.children[index]?.scrollIntoView({ block: 'nearest' })
+  }
+}
+watch(open, async (isOpen) => {
+  if (!isOpen) return
+  await nextTick()
+  scrollIntoSelected(specs.value.map(spec => spec.key))
+})
+// Only the columns whose value changed scroll, because each scroll can force a layout.
+watch(values, (next, previous) => {
+  if (!open.value) return
+  const changed = Object.keys(next).filter(key => next[key] !== previous[key])
+  nextTick(() => scrollIntoSelected(changed))
+})
+
+/**
+ * A pick sets one Segment and returns focus to it, so the next key acts on that Segment.
+ * A disabled option keeps `aria-disabled` and not `disabled`: a press on a disabled button
+ * may skip the column's `mousedown`, and focus would then leave the field.
+ */
+function pick(key: string, value: number) {
+  if (isDisabled(key, value)) return
+  values.value = { ...values.value, [key]: value }
+  field.value?.focus(key)
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (!event.altKey || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return
+  event.preventDefault()
+  open.value = event.key === 'ArrowDown' && !props.disabled && !props.readonly
 }
 
 function onClick() {
-  open.value = true
-  syncActiveColumnFromCaret()
+  if (!props.disabled && !props.readonly) open.value = true
 }
+// #endregion columns
 
-// Keys that move the caret within the input: by keyup the browser has already
-// placed it, so just read its position back into the focused column.
-const CARET_MOVE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End'])
-function onKeyUp(e: KeyboardEvent) {
-  if (CARET_MOVE_KEYS.has(e.key)) syncActiveColumnFromCaret()
-}
+defineExpose({
+  /** Focuses the Segment with this key, such as `'minute'`, or the first Segment. */
+  focus: (key?: string) => field.value?.focus(key),
+  /** Empties every Segment. The model becomes `''`. */
+  clear: () => field.value?.clear(),
+})
 </script>
 
 <template>
   <!--
-    A Field Popover: the input owns every key, including the `ArrowDown` that opens the
-    Popover — `onKeyDown` does that itself. See CONTEXT.md — Field Popover.
-    The input is the Popover's anchor, so a click in it never reaches click-outside.
+    A Field Popover: focus stays in the Segments, and the columns are a pointer aid. The
+    Segments are spinbuttons, so the keyboard and screen readers need no popup. See
+    DESIGN.md — The columns are a pointer aid.
+    `id` in `$attrs` reaches the first Segment, because SegmentInput declares it as a prop.
   -->
-  <Popover v-model:open="open" placement="bottom-start" slot-name="time-picker">
+  <Popover
+    v-model:open="open"
+    placement="bottom-start"
+    slot-name="time-picker"
+    :restore-focus="false"
+    :disabled="disabled || readonly"
+  >
     <template #default>
-      <!--
-        `role="combobox"`, not a bare `aria-expanded`: a reader ignores `aria-expanded` on the
-        implicit `textbox` role. Focus never leaves the field, so `aria-activedescendant` names
-        the option that the arrow keys move. `aria-controls` names the columns only while they
-        are rendered.
-        A click opens and never closes, so it can place the caret: closing pads the entry,
-        and would turn `09:MM` into `09:00`. The click also moves the active column to the
-        caret, as the caret keys do.
-      -->
-      <input
+      <!-- trigger -->
+      <SegmentInput
         v-bind="$attrs"
-        ref="inputRef"
-        type="text" class="inputtext"
-        role="combobox"
-        aria-haspopup="listbox"
-        :aria-expanded="open"
-        :aria-controls="open ? `${listboxIds[COLUMN.HOUR]} ${listboxIds[COLUMN.MINUTE]}` : undefined"
-        :aria-activedescendant="activeDescendant"
-        inputmode="numeric"
-        autocomplete="off"
-        autocorrect="off"
-        spellcheck="false"
+        ref="field"
+        v-model="values"
+        :layout="layout"
+        :disabled="disabled"
+        :readonly="readonly"
+        :invalid="invalid"
+        :empty-text="t('timepicker.empty')"
+        :parse="parse"
+        @focus-segment="activeKey = $event"
+        @leave="onLeave"
         @click="onClick"
-        @blur="onBlur"
-        @keydown="onKeyDown"
-        @keyup="onKeyUp"
-        @input="syncActiveColumnFromCaret"
-      >
+        @keydown="onKeydown"
+      />
     </template>
 
     <template #popover>
       <!--
-        `@mousedown.prevent` on both columns keeps focus in the field (CONTEXT.md — Field
-        Popover). It covers the options, the gaps between them and the column padding: a
-        press on any of them would move focus to the column. The blur would then pad `09:MM`
-        to `09:00` and scroll the minute list before the click ends, so the click misses.
+        `@mousedown.prevent` keeps focus in the Segments (CONTEXT.md — Field Popover). A press
+        that moved focus would leave the field, and the leave would revert a Partial Entry.
       -->
+      <!-- popover -->
       <div class="flex" @mousedown.prevent>
         <!-- column -->
         <div
-          v-for="col in columns"
-          :id="listboxIds[col.id]"
-          :key="col.id"
-          :ref="(el) => { listEls[col.id] = el as HTMLElement | null }"
-          class="flex max-h-[200px] scrollbar-none flex-col overflow-y-auto p-1"
-          :class="{ 'border-r border-elevated': col.id === COLUMN.HOUR }"
-          role="listbox" tabindex="-1" :aria-label="col.label()"
+          v-for="column in columns"
+          :id="column.id"
+          :key="column.key"
+          :ref="(el) => { listEls[column.key] = el as HTMLElement | null }"
+          class="flex max-h-[200px] scrollbar-none flex-col overflow-y-auto border-elevated p-1 not-last:border-r"
+          role="listbox"
+          :aria-label="column.label"
         >
           <button
-            v-for="item in col.list" :id="optionId(col.id, item.value)" :key="item.label"
+            v-for="option in column.options"
+            :key="option.value"
+            type="button"
             tabindex="-1"
-            class="w-full rounded px-3 py-1.5 hover:bg-elevated/60 data-selected:bg-primary data-selected:text-surface data-focus:data-selected:ring-[3px] data-focus:data-selected:ring-ring"
-            :data-selected="item.value === col.selected.value ? true : undefined"
-            :data-focus="activeColumn === col.id ? true : undefined"
-            :data-value="item.value"
+            class="w-full rounded px-3 py-1.5 whitespace-nowrap tabular-nums not-aria-disabled:not-data-selected:hover:bg-elevated aria-disabled:opacity-40 data-selected:bg-primary data-selected:text-slate-900 data-focus:data-selected:ring-[3px] data-focus:data-selected:ring-ring"
+            :data-selected="option.value === values[column.key] || undefined"
+            :data-focus="activeKey === column.key || undefined"
+            :data-value="option.text"
             role="option"
-            :aria-selected="item.value === col.selected.value"
-            @click="selectInColumn(col.id, item.value)"
+            :aria-selected="option.value === values[column.key]"
+            :aria-disabled="isDisabled(column.key, option.value) || undefined"
+            @click="pick(column.key, option.value)"
           >
-            {{ item.label }}
+            {{ option.text }}
           </button>
         </div>
       </div>

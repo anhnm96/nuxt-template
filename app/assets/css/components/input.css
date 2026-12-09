@@ -5,6 +5,7 @@
 .tiptap-container,
 .textarea,
 .inputtext,
+.segment-input,
 .select-control {
   --p-inputtext-color: var(--color-slate-700);
   --p-inputtext-background: var(--color-white);
@@ -27,6 +28,7 @@
   .tiptap-container,
   .textarea,
   .inputtext,
+  .segment-input,
   .select-control {
     --p-inputtext-color: var(--color-slate-100);
     --p-inputtext-background: var(--color-slate-950);
@@ -39,6 +41,8 @@
   .tiptap-container.invalid,
   .textarea.invalid,
   .inputtext.invalid,
+  .segment-input.invalid,
+  .segment-input[data-invalid],
   .select-control.invalid {
     --p-inputtext-focus-ring-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--color-red-500), transparent 70%);
   }
@@ -55,6 +59,7 @@
 .tiptap-container:not(.disabled):hover,
 .textarea:enabled:hover,
 .inputtext:enabled:hover,
+.segment-input:not([data-disabled]):hover,
 .select-control:not(.disabled):hover {
   border-color: var(--p-inputtext-hover-border-color);
 }
@@ -62,6 +67,7 @@
 .tiptap-container:not(.disabled):focus-within,
 .textarea:enabled:focus,
 .inputtext:enabled:focus,
+.segment-input:not([data-disabled]):focus-within,
 .select-control:has(:focus-visible) {
   @apply outline-hidden;
   border-color: var(--p-inputtext-focus-border-color);
@@ -71,6 +77,8 @@
 .tiptap-container.invalid,
 .textarea.invalid,
 .inputtext.invalid,
+.segment-input.invalid,
+.segment-input[data-invalid],
 .select-control.invalid {
   --p-inputtext-border-color: var(--color-red-500);
   --p-inputtext-hover-border-color: var(--color-red-500);
@@ -81,6 +89,7 @@
 .tiptap-container.disabled,
 .textarea:disabled,
 .inputtext:disabled,
+.segment-input[data-disabled],
 .select-control.disabled {
   opacity: var(--opacity-disabled);
 }

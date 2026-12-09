@@ -7,6 +7,8 @@ export const PLAYGROUND_OVERRIDES: Record<string, string> = {
   // The Menu page also demos ContextMenu and Dropdown.
   'context-menu': 'menu',
   'dropdown': 'menu',
+  // TimePicker is the SegmentInput that the page demos.
+  'segment-input': 'time-picker',
 }
 
 /** Folders with a README but no Playground page. */

@@ -221,6 +221,9 @@
     "month_names": "[\"January\", \"February\", \"March\", \"April\", \"May\", \"June\", \"July\", \"August\", \"September\", \"October\", \"November\", \"December\"]",
     "month_names_short": "[\"Jan.\", \"Feb.\", \"Mar.\", \"Apr.\", \"May.\", \"Jun.\", \"Jul.\", \"Aug.\", \"Sep.\", \"Oct.\", \"Nov.\", \"Dec.\"]"
   },
+  "timepicker": {
+    "empty": "Empty"
+  },
   "file_download": {
     "title": "Download Excel",
     "download_reason": "Reason for download",
