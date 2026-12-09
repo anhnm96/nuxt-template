@@ -33,12 +33,19 @@ close. Each one owns its own keys; the name describes what they share, not a com
 _Avoid_: Combobox (that is a role one of them carries), input dropdown, typeahead
 
 **Anchor**:
-The element that a component with no element of its own belongs to and is positioned
-against — by default the element the component was written inside. A Tooltip describes its
+The element that a component with no element of its own belongs to and, unless a Reference
+is given, is positioned against — by default the element the component was written inside. A Tooltip describes its
 Anchor; a ContextMenu is summoned by a right-click on its Anchor. Not a Trigger: the Anchor
 keeps its own role and its own activation, which neither component replaces (except where an
 Interactive Tooltip owns the Tap).
 _Avoid_: Trigger, reference, target
+
+**Reference**:
+What a Tooltip is positioned against when that is not its Anchor: an element or a virtual
+box, given by the `reference` prop. The Anchor still takes the hover and focus. The hover
+bridge spans only the gap between the Reference and the Tooltip. The week grid's event
+tooltip uses a box as wide as the day column, so it opens outside the column.
+_Avoid_: Anchor (that takes the hover), target
 
 **Track**:
 The full span a value is drawn against, and the coordinate space anything drawn on it sits

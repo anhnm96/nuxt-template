@@ -5,7 +5,6 @@ import { createItems } from './items'
 
 const data = ref<Item[]>(createItems(30, 'Lorem Ipsum'))
 
-const infinite = useTemplateRef<HTMLElement>('infinite')
 const { list, containerProps, wrapperProps } = useVirtualList(data, {
   // Keep `itemHeight` in sync with the item's row.
   itemHeight: 96,
@@ -22,25 +21,37 @@ const visible = computed(() => ({
 }))
 const loading = ref(false)
 
-useIntersectionObs(
-  infinite,
-  () => {
-    if (loading.value) return
+/**
+ * The length of `data` at the last load. A load runs one time for each length, so
+ * a page that adds no items does not start the same load again in a loop.
+ */
+let loadedAt = -1
+
+/**
+ * Not an IntersectionObserver: it reports only a change of intersection, so an
+ * end that stays in view after a load never asks again. The window comes from
+ * the scroll position on each render, so this check needs no event of its own.
+ */
+watch(
+  [() => list.value.at(-1)?.index, () => data.value.length, loading],
+  ([lastIndex, length, isLoading]) => {
+    // The overscan renders 10 items past the view, so this loads before the
+    // end comes into view, and dragging towards the bottom keeps finding content.
+    if (isLoading || lastIndex === undefined || lastIndex < length - 1 || loadedAt === length)
+      return
+    loadedAt = length
     loading.value = true
-    // stand-in for a fetch, also keeps the observer from firing in a loop while
-    // the sentinel stays visible
+    // stand-in for a fetch
     setTimeout(() => {
       data.value.push(...createItems(10, 'More lorem Ipsum'))
       loading.value = false
     }, 300)
   },
-  // load before the sentinel is actually reached, so dragging towards the
-  // bottom keeps finding content
-  { root: containerProps.ref, rootMargin: '0px 0px 200px 0px' },
+  { flush: 'post' },
 )
 
-// dragging near an edge scrolls the container, which is also what pulls the
-// sentinel into view and loads more items mid-drag
+// dragging near an edge scrolls the container, which also moves the window to
+// the end and loads more items mid-drag
 useDragAutoScroll(containerProps.ref)
 </script>
 
@@ -85,7 +96,6 @@ useDragAutoScroll(containerProps.ref)
           </template>
         </DragList>
       </div>
-      <div ref="infinite" class="h-px" />
       <p v-if="loading" class="py-2 text-center text-sm">
         Loading more…
       </p>
