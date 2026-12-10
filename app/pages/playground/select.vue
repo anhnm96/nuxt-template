@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Select from '~/components/base/select/Select.vue'
+import SelectAction from '~/components/base/select/SelectAction.vue'
 
 interface Game { gameId: string, gameName: string, retired?: boolean }
 
@@ -26,6 +27,8 @@ const clearable = ref<string | null>('g2')
 const paged = ref<string | null>(null)
 const multi = ref<string[]>([])
 const selectAll = ref<string[]>([])
+const withAction = ref<string | null>(null)
+const lastAction = ref<string | null>(null)
 
 // whole-Item Value — the case that needs itemKey
 const objectValue = ref<Game | null>(null)
@@ -140,6 +143,19 @@ async function loadMorePaged() {
         :items="games" item-label="gameName" item-value="gameId" item-disabled="retired"
       />
       <code data-testid="out-select-all" class="text-xs text-muted">{{ selectAll.length ? selectAll.join(',') : '[]' }}</code>
+    </div>
+
+    <div class="flex flex-col gap-1">
+      <Label for="t-action">`#action` with `SelectAction`</Label>
+      <Select id="t-action" v-model="withAction" searchable :items="many" item-label="gameName" item-value="gameId">
+        <template #action="{ query }">
+          <SelectAction @select="lastAction = query">
+            <Icon size="14" name="ph:plus-bold" class="shrink-0 text-primary" aria-hidden="true" />
+            <span class="truncate">{{ query ? `Create game "${query}"` : 'Create game' }}</span>
+          </SelectAction>
+        </template>
+      </Select>
+      <code data-testid="out-action" class="text-xs text-muted">{{ lastAction === null ? 'no action' : `action: "${lastAction}"` }}</code>
     </div>
 
     <div class="flex flex-col gap-1">

@@ -66,6 +66,53 @@ in view when the Labels are truncated:
 - **The `#option` slot does not draw it.** It has no Item. Change its text with
   `selectAllLabel`.
 
+## Action Row
+
+The `#action` slot adds a Row after the Options, such as "Create new". The Row stays pinned at
+the bottom of the list while the Options scroll. Put a `SelectAction` in the slot. It draws the
+content and gives the handler:
+
+```vue
+<script setup lang="ts">
+import SelectAction from '~/components/base/select/SelectAction.vue'
+
+const id = ref<string | null>(null)
+
+function createGame(query: string) {
+  openCreateDialog(query)
+}
+</script>
+
+<template>
+  <Select v-model="id" searchable :items="games" item-label="name" item-value="id">
+    <template #action="{ query }">
+      <SelectAction @select="createGame(query)">
+        <Icon name="ph:plus-bold" aria-hidden="true" />
+        <span>Create game</span>
+      </SelectAction>
+    </template>
+  </Select>
+</template>
+```
+
+- **The keyboard reaches it.** It is an Option in the listbox, so `ArrowDown` from the last
+  Option goes to it. `End` goes to the last Option, so it still loads the next page with
+  `loadMore`. An open and a new search do not land on the Row, so `Enter` never uses it by
+  accident.
+- **Using it emits `select` on the `SelectAction` and closes the popup.** There is no payload.
+  Read the Search Query from the `#action` slot props, as the example does. `v-model` does not
+  change.
+- **`disabled` on the `SelectAction`** keeps the Row in the list, but the user cannot use it.
+- **It shows also when the search matches nothing**, below the empty state. That is when a
+  "Create" action is most useful.
+- **Without a `SelectAction`, the Row does nothing.** In development, the popup logs a warning.
+- **`SelectAction` works only in `#action`.** Anywhere else, such as in `#option`, it draws its
+  content and does nothing else, and in development it logs a warning. Put one `SelectAction`
+  in the slot. With two, the last one handles the Row, and in development a warning shows.
+- **The slot can come and go.** With `<template v-if="canCreate" #action>`, the Row shows only
+  while `canCreate` is true.
+- **The `#option` slot does not draw it.** It has no Item.
+
 ## Grouping
 
 Two input shapes produce identical output. Flat rows with a group key:
@@ -235,6 +282,8 @@ async function loadMore() {
 | --- | --- | --- |
 | `update:modelValue` | `V[]` or `V \| null` | An Option is selected or deselected, or the selection is cleared. |
 
+`SelectAction` has the prop `disabled` and the event `select`. See [Action Row](#action-row).
+
 There is no event for the Search Query. See [Gotchas](#gotchas).
 
 | Slot | Props | Replaces |
@@ -245,6 +294,7 @@ There is no event for the Search Query. See [Gotchas](#gotchas).
 | `search` | `query`, `listboxId`, `activeDescendantId` | The search field. `query` is the ref; bind `query.value` yourself. |
 | `empty` | `query` | The no-results message. |
 | `loading` | — | The spinner shown while blocked. |
+| `action` | `active`, `query` | Adds a Row after the Options, pinned at the bottom. Put a `SelectAction` in it. See [Action Row](#action-row). |
 
 The `#search` slot has no `onKeydown` prop on purpose — the container already handles keydown,
 and binding it to your field too would handle every key twice.
@@ -273,7 +323,7 @@ listeners) lands on the focusable trigger.
 
 | Key | Does |
 | --- | --- |
-| `ArrowDown` / `ArrowUp` | Open, highlighting the selection (or first / last). With ⌘ on an Apple platform, the same |
+| `ArrowDown` / `ArrowUp` | Open, highlighting the selection (or the first / last Option, never the action Row). With ⌘ on an Apple platform, the same |
 | `Alt`+`ArrowDown` | Open without highlighting anything |
 | `Enter` / `Space` | Open |
 | `Delete` / `Backspace` | Clear, when `clearable` and something is selected |
@@ -284,11 +334,11 @@ listeners) lands on the focusable trigger.
 | Key | Does |
 | --- | --- |
 | `ArrowDown` / `ArrowUp` | Move one row. Clamps at the ends — deliberately does not wrap |
-| `Home` / `End` | First / last enabled Option |
+| `Home` / `End` | First / last enabled Row. `Home` reaches the select-all Row; `End` stops at the last Option, before the action Row |
 | `PageUp` / `PageDown` | Move 10 |
-| ⌘+`ArrowUp` / ⌘+`ArrowDown` | First / last enabled Option, on an Apple platform |
+| ⌘+`ArrowUp` / ⌘+`ArrowDown` | The same as `Home` / `End`, on an Apple platform |
 | Ctrl+`P` / Ctrl+`N` | Move one row, on an Apple platform |
-| `Enter` | Select the active Option |
+| `Enter` | Select the active Option. On the action Row, emit `select` on its `SelectAction` and close, with no change to `v-model` |
 | `Space` | Select — unless `searchable`, where it types a space, or inside a Typeahead buffer, where it is part of the typed text |
 | `Tab` | Close **without** committing |
 | `Escape` | Close |
@@ -329,7 +379,8 @@ redeclaring a token. Layout lives in `assets/css/components/select.css`.
 
 Stable hooks for overrides: `data-slot="select-control"`, `select-trigger`, `select-popup`,
 `select-search`, `listbox`, `option-group`, `group-label`, `option`, `listbox-loading-more`,
-`select-more`, `clear`. The select-all Row is an `option` with `aria-checked`.
+`listbox-trailing`, `select-more`, `clear`. The select-all Row is an `option`
+with `aria-checked`. The action Row is the `option` in `listbox-trailing`.
 
 ## Gotchas
 

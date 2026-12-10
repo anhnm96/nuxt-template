@@ -1,5 +1,7 @@
 import { mount } from '@vue/test-utils'
+import { h } from 'vue'
 import Select from './Select.vue'
+import SelectAction from './SelectAction.vue'
 
 /** Registered by a Nuxt plugin that unit mounts never run. */
 const clickOutside = {}
@@ -277,5 +279,231 @@ describe('select — maxLabels', () => {
     const wrapper = mountSelect({ multiple: true, maxLabels: 2, modelValue: ['g1', 'g2'] })
     expect(trigger(wrapper).text()).toContain('Alpha Strike, Battle Chasm')
     expect(wrapper.find('[data-slot="select-more"]').exists()).toBe(false)
+  })
+})
+
+describe('select — action Row', () => {
+  const rows = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+  const actionRow = () => document.querySelector<HTMLElement>('[data-slot="listbox-trailing"] [role="option"]')!
+
+  async function search(text: string) {
+    const input = document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+    input.value = text
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+  }
+
+  /** The `#action` slot, with a `SelectAction` that records what it receives. */
+  function mountWithAction(props: Record<string, any> = {}, onSelect = vi.fn(), optionProps: { disabled?: boolean } = {}) {
+    const host = document.createElement('div')
+    host.className = 'popovers'
+    document.body.appendChild(host)
+    const wrapper = mount(Select, {
+      props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', ...props },
+      slots: {
+        action: ({ query }: { query: string }) => h(
+          SelectAction,
+          { disabled: optionProps.disabled, onSelect: () => onSelect(query) },
+          () => 'Create game',
+        ),
+      },
+      attachTo: document.body,
+      global: { directives: { clickOutside } },
+    })
+    return { wrapper, onSelect }
+  }
+
+  it('puts the Row after the Options, in the listbox, and an open lands on an Option', async () => {
+    const { wrapper } = mountWithAction()
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    expect(rows().map(row => row.textContent?.trim())).toEqual([...games.map(game => game.gameName), 'Create game'])
+    expect(actionRow().closest('[role="listbox"]')).not.toBeNull()
+    expect(trigger(wrapper).attributes('aria-activedescendant')).toBe(rows()[0]!.id)
+  })
+
+  it('is skipped by `End`, which stops on the last Option', async () => {
+    const { wrapper } = mountWithAction()
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await trigger(wrapper).trigger('keydown', { key: 'End' })
+    await nextTick()
+    expect(trigger(wrapper).attributes('aria-activedescendant')).toBe(rows()[games.length - 1]!.id)
+  })
+
+  it('is reached by `End` when no Option matches', async () => {
+    const { wrapper } = mountWithAction({ searchable: true })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    await search('zzz')
+    const input = document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    await nextTick()
+    expect(input.getAttribute('aria-activedescendant')).toBe(actionRow().id)
+  })
+
+  it('is skipped by an open from the end', async () => {
+    const { wrapper } = mountWithAction()
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowUp' })
+    await nextTick()
+    expect(trigger(wrapper).attributes('aria-activedescendant')).toBe(rows()[2]!.id)
+  })
+
+  it('is reached with ArrowDown, and Enter emits `select` and closes', async () => {
+    const { wrapper, onSelect } = mountWithAction()
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowUp' })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    expect(trigger(wrapper).attributes('aria-activedescendant')).toBe(actionRow().id)
+    expect(actionRow().hasAttribute('data-active')).toBe(true)
+
+    await trigger(wrapper).trigger('keydown', { key: 'Enter' })
+    await nextTick()
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    expect(trigger(wrapper).attributes('aria-expanded')).toBe('false')
+  })
+
+  it('shows with the empty state, and the slot has the Search Query', async () => {
+    const { wrapper, onSelect } = mountWithAction({ searchable: true })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    await search('zzz')
+    expect(document.querySelector('[role="listbox"]')?.textContent).toContain('No results')
+    expect(rows()).toEqual([actionRow()])
+
+    const input = document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    await nextTick()
+    expect(input.getAttribute('aria-activedescendant')).toBe(actionRow().id)
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await nextTick()
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('zzz')
+  })
+
+  it('emits `select` on a click', async () => {
+    const { wrapper, onSelect } = mountWithAction()
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    actionRow().click()
+    await nextTick()
+    expect(onSelect).toHaveBeenCalledOnce()
+  })
+
+  it('does not emit `select` when disabled', async () => {
+    const { wrapper, onSelect } = mountWithAction({}, vi.fn(), { disabled: true })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    expect(actionRow().getAttribute('aria-disabled')).toBe('true')
+    actionRow().click()
+    await trigger(wrapper).trigger('keydown', { key: 'End' })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    // The arrows skip a disabled Row, as they skip a disabled Option.
+    expect(trigger(wrapper).attributes('aria-activedescendant')).not.toBe(actionRow().id)
+    await nextTick()
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('warns in development when `#action` has no `SelectAction`', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const host = document.createElement('div')
+    host.className = 'popovers'
+    document.body.appendChild(host)
+    const wrapper = mount(Select, {
+      props: { items: games, itemLabel: 'gameName', itemValue: 'gameId' },
+      slots: { action: 'Create game' },
+      attachTo: document.body,
+      global: { directives: { clickOutside } },
+    })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no `<SelectAction>`'))
+    // `Enter` on the Row closes the popup and does nothing else.
+    await trigger(wrapper).trigger('keydown', { key: 'End' })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await trigger(wrapper).trigger('keydown', { key: 'Enter' })
+    await nextTick()
+    expect(trigger(wrapper).attributes('aria-expanded')).toBe('false')
+    warn.mockRestore()
+  })
+
+  it('ignores a `SelectAction` outside `#action`', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fromOption = vi.fn()
+    const host = document.createElement('div')
+    host.className = 'popovers'
+    document.body.appendChild(host)
+    const onAction = vi.fn()
+    const wrapper = mount(Select, {
+      props: { items: games, itemLabel: 'gameName', itemValue: 'gameId' },
+      slots: {
+        option: ({ option }: { option: { label: string } }) => h(SelectAction, { onSelect: fromOption }, () => option.label),
+        action: () => h(SelectAction, { onSelect: onAction }, () => 'Create game'),
+      },
+      attachTo: document.body,
+      global: { directives: { clickOutside } },
+    })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('only inside the `#action` slot'))
+    await trigger(wrapper).trigger('keydown', { key: 'End' })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await trigger(wrapper).trigger('keydown', { key: 'Enter' })
+    await nextTick()
+    expect(onAction).toHaveBeenCalledOnce()
+    expect(fromOption).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('warns when `#action` has two `SelectAction`s', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const host = document.createElement('div')
+    host.className = 'popovers'
+    document.body.appendChild(host)
+    const wrapper = mount(Select, {
+      props: { items: games, itemLabel: 'gameName', itemValue: 'gameId' },
+      slots: { action: () => [h(SelectAction, () => 'One'), h(SelectAction, () => 'Two')] },
+      attachTo: document.body,
+      global: { directives: { clickOutside } },
+    })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('more than one `<SelectAction>`'))
+    warn.mockRestore()
+  })
+
+  it('adds and removes the Row when a conditional `#action` comes and goes', async () => {
+    const host = document.createElement('div')
+    host.className = 'popovers'
+    document.body.appendChild(host)
+    const canCreate = ref(true)
+    const Parent = defineComponent(() => () => h(
+      Select,
+      { items: games, itemLabel: 'gameName', itemValue: 'gameId' },
+      canCreate.value ? { action: () => h(SelectAction, () => 'Create game') } : {},
+    ))
+    const wrapper = mount(Parent, { attachTo: document.body, global: { directives: { clickOutside } } })
+    const control = wrapper.get('[data-slot="select-trigger"]')
+    await control.trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    expect(document.querySelector('[data-slot="listbox-trailing"]')).not.toBeNull()
+
+    canCreate.value = false
+    await nextTick()
+    await nextTick()
+    expect(document.querySelector('[data-slot="listbox-trailing"]')).toBeNull()
+    expect(rows()).toHaveLength(games.length)
+
+    canCreate.value = true
+    await nextTick()
+    await nextTick()
+    expect(document.querySelector('[data-slot="listbox-trailing"]')).not.toBeNull()
+  })
+
+  it('has no Row without `#action`', async () => {
+    const wrapper = mountSelect()
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    expect(document.querySelector('[data-slot="listbox-trailing"]')).toBeNull()
   })
 })

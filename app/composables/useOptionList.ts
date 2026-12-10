@@ -147,6 +147,12 @@ export interface UseOptionListOptions<T> {
    * Its Key must not be the Key of an Option.
    */
   leading?: (matched: ListOption<T>[]) => ListOption<T> | null
+  /**
+   * Gives one Row after all Groups, such as the action Row of a `Select`. It is not in `groups`,
+   * because the view pins it below them, but it is the last of the Visible Options. It is not in
+   * `allOptions`, and its Key must not be the Key of an Option.
+   */
+  trailing?: () => ListOption<T> | null
 }
 
 /**
@@ -363,6 +369,8 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
   })
 
   const leadingRow = computed(() => options.leading?.(matchedOptions.value) ?? null)
+  // It does not read the matches, so a change of the Query does not build it again.
+  const trailingRow = computed(() => options.trailing?.() ?? null)
 
   /**
    * Groups in **first-appearance order**: a Group takes the position of its first member,
@@ -395,9 +403,16 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
 
   /**
    * Visible Options — what every keyboard behaviour navigates. Never `items`.
-   * Flattened in *visual* order, so arrows and Home/End follow what the user sees.
+   * Flattened in *visual* order, so arrows and Home/End follow what the user sees. The trailing
+   * Row is last, where the view pins it.
    */
-  const visibleOptions = computed(() => groups.value.flatMap(g => g.options))
+  const visibleOptions = computed(() => {
+    const rows = groups.value.flatMap(g => g.options)
+    const trailing = trailingRow.value
+    // `flatMap` gives a new array, so the push copies nothing.
+    if (trailing) rows.push(trailing)
+    return rows
+  })
 
   const activeIndex = computed(() => {
     if (activeKey.value === null) return -1
@@ -430,13 +445,26 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
 
   // ---------------------------------------------------------------- navigation
 
+  /** An Option of `items`: not the leading Row and not the trailing Row. */
+  function isItemOption(option: ListOption<T>) {
+    return option !== leadingRow.value && option !== trailingRow.value
+  }
+
   /**
-   * The index of the first enabled Option after the leading Row. An open, a new Query or a lost
-   * Active Option moves the Active Option here, so `Enter` does not use the leading Row by
-   * accident. `Home` still reaches the leading Row.
+   * The index of the first enabled Option of `items`. An open, a new Query or a lost Active
+   * Option moves the Active Option here, so `Enter` does not use the leading or the trailing Row
+   * by accident. The arrows still reach both Rows.
    */
   function firstEnabledIndex() {
-    return visibleOptions.value.findIndex(option => option !== leadingRow.value && !option.disabled)
+    return visibleOptions.value.findIndex(option => isItemOption(option) && !option.disabled)
+  }
+
+  /**
+   * The index of the last enabled Option of `items`. An open from the end lands here, and the
+   * end of the list for `loadMore` is here.
+   */
+  function lastEnabledIndex() {
+    return visibleOptions.value.findLastIndex(option => isItemOption(option) && !option.disabled)
   }
 
   /** Pure state change. Pointer hover uses this: see `navigate` for why it must not scroll. */
@@ -493,6 +521,7 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
     allOptions,
     matchedOptions,
     groups,
+    trailingRow,
     visibleOptions,
     activeKey,
     activeIndex,
@@ -507,6 +536,7 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
     navigate,
     nav,
     firstEnabledIndex,
+    lastEnabledIndex,
   }
 }
 

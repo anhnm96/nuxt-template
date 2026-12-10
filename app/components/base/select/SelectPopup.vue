@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ListboxState } from '~/components/base/listbox/Listbox.vue'
 import Listbox from '~/components/base/listbox/Listbox.vue'
-import { injectSelectContext } from './context'
+import { injectSelectContext, SelectActionScope } from './context'
 
 const ctx = injectSelectContext()
 const { select } = ctx
@@ -46,14 +46,21 @@ const isBlockingLoad = select.isBlocked
 /** Results are stale but usable — keep the list live rather than flickering to a spinner. */
 const isRefreshing = computed(() => ctx.loading.value && select.allOptions.value.length > 0)
 
+// Not `visibleOptions`: the action Row is in it, and it shows also when nothing matches.
 const listboxState = computed<ListboxState>(() => {
   if (isBlockingLoad.value) return 'loading'
-  return select.visibleOptions.value.length > 0 ? 'options' : 'empty'
+  return select.groups.value.length > 0 ? 'options' : 'empty'
 })
+
+const slots = useSlots()
 
 onMounted(() => {
   // The popup only mounts while open, so this is "focus the search field on open".
   if (ctx.searchable.value) focusSearchField()
+  // Children mount before this hook, so a `SelectAction` has registered by now.
+  if ((import.meta.dev || import.meta.env.DEV) && slots.action && !ctx.action.value) {
+    console.warn('[Select] The `#action` slot has no `<SelectAction>`: the Row does nothing when the user uses it.')
+  }
 })
 </script>
 
@@ -100,6 +107,7 @@ onMounted(() => {
       :empty-text="ctx.emptyText.value"
       :query="select.query.value"
       :loading-more="select.isLoadingMore.value"
+      :trailing="select.actionRow.value"
     >
       <template #loading>
         <slot name="loading" />
@@ -112,6 +120,11 @@ onMounted(() => {
       </template>
       <template #empty="slotProps">
         <slot name="empty" v-bind="slotProps" />
+      </template>
+      <template #trailing="{ active }">
+        <SelectActionScope>
+          <slot name="action" :active="active" :query="select.query.value" />
+        </SelectActionScope>
       </template>
     </Listbox>
   </div>

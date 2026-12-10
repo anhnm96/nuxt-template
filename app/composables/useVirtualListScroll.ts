@@ -50,6 +50,11 @@ export function useVirtualListScroll(options: {
   rowHeight?: () => number | undefined
   /** The number of Rows rendered outside the view on each side. `undefined` uses `VIRTUAL_LIST_OVERSCAN`. */
   overscan?: () => number | undefined
+  /**
+   * The height of a sticky element at the bottom of the view, such as a pinned Row. It hides the
+   * Rows above it, and the padding below it. `scrollToRow` keeps a Row above it.
+   */
+  stickyBottom?: () => number
 }) {
   const { scroller, fallbackHeight } = options
 
@@ -98,25 +103,27 @@ export function useVirtualListScroll(options: {
    * the layout.
    * @param rowTop distance from the start of the list to the Row
    * @param rowHeight height of the Row
-   * @param stickyHeight height of a sticky element at the top of the view, which hides the Rows below it
+   * @param stickyTop height of a sticky element at the top of the view, which hides the Rows below it
    * @param align `nearest` scrolls the smallest distance, as `scrollIntoView({ block: 'nearest' })`
-   * does. `center` puts the Row in the middle of the part of the view below the sticky element.
+   * does. `center` puts the Row in the middle of the part of the view between the sticky elements.
    */
-  function scrollToRow(rowTop: number, rowHeight: number, stickyHeight = 0, align: ScrollAlign = 'nearest') {
+  function scrollToRow(rowTop: number, rowHeight: number, stickyTop = 0, align: ScrollAlign = 'nearest') {
     const el = scroller.value
     if (!el) return
     // the Rows start after the padding of the element
     const style = getComputedStyle(el)
     const paddingTop = pixels(style.paddingTop)
     // a sticky element sticks at the padding and not at the edge, so it hides the padding too
-    const hiddenTop = stickyHeight ? stickyHeight + paddingTop : 0
+    const hiddenTop = stickyTop ? stickyTop + paddingTop : 0
+    // the element at the bottom covers the padding, as `stickyBottom` says
+    const hiddenBottom = options.stickyBottom?.() || pixels(style.paddingBottom)
     // the element can have no height yet, for example in a popup that just opened
     const height = el.clientHeight || fallbackHeight
     // the browser clamps the value to the start and the end of the list
-    if (align === 'center') el.scrollTop = rowTop + paddingTop + rowHeight / 2 - (height + hiddenTop) / 2
-    else if (rowTop + paddingTop - hiddenTop < el.scrollTop) el.scrollTop = rowTop - stickyHeight
-    else if (rowTop + paddingTop + rowHeight > el.scrollTop + height)
-      el.scrollTop = rowTop + paddingTop + rowHeight + pixels(style.paddingBottom) - height
+    if (align === 'center') el.scrollTop = rowTop + paddingTop + rowHeight / 2 - (height + hiddenTop - hiddenBottom) / 2
+    else if (rowTop + paddingTop - hiddenTop < el.scrollTop) el.scrollTop = rowTop - stickyTop
+    else if (rowTop + paddingTop + rowHeight > el.scrollTop + height - hiddenBottom)
+      el.scrollTop = rowTop + paddingTop + rowHeight + hiddenBottom - height
     // the `scroll` event is later than the render that follows this call
     readScroller()
   }

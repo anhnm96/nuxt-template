@@ -234,6 +234,8 @@ export function useVirtualRows<T>(options: {
   scroller: Readonly<ShallowRef<HTMLElement | null>>
   /** Index within Visible Options of an Option that stays rendered, or `-1`. */
   keep?: MaybeRefOrGetter<number>
+  /** See `useVirtualListScroll`. */
+  stickyBottom?: () => number
 }) {
   const layout = computed(() => layoutRows(toValue(options.groups), toValue(options.heights)))
   const { rangeFrom, rangeTo, scrollToRow } = useVirtualListScroll({
@@ -242,6 +244,7 @@ export function useVirtualRows<T>(options: {
     fallbackHeight: FALLBACK_VIEW_HEIGHT,
     rowHeight: () => toValue(options.heights)?.optionHeight,
     overscan: options.overscan,
+    stickyBottom: options.stickyBottom,
   })
 
   /**

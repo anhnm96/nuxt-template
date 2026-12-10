@@ -113,6 +113,20 @@
   @apply grid w-4 shrink-0 place-items-center text-primary;
 }
 
+/*
+ * Pinned at the bottom of the scrolling list. The negative offset and the padding cover the
+ * padding of the list, so no Option shows below the Row during a scroll. The line is inset by
+ * the top padding, so the last Option above it has the same space as the other Options.
+ */
+.select-trailing {
+  @apply sticky -bottom-1 z-10 -mx-1 mt-auto bg-surface px-1 pt-2 pb-1 -mb-1;
+}
+
+.select-trailing::before {
+  @apply absolute inset-x-0 top-1 border-t border-elevated;
+  content: '';
+}
+
 .select-list {
   /* `relative` makes the list the `offsetParent` of its Options. See `rowTopIn`. */
   @apply relative flex max-h-64 flex-col overflow-y-auto overscroll-contain p-1 select-none;

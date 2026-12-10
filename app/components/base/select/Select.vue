@@ -4,6 +4,7 @@ import type { FilterFn, ListOption, OptionAccessor, OptionAccessors, OptionTypeO
 </script>
 
 <script setup lang="ts" generic="I extends Record<string, any>, CK extends keyof I | ((item: I) => any[]) | undefined = undefined, VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined, M extends boolean = false">
+import type { ActionHandle } from './context'
 import type { VirtualProp } from '~/components/base/listbox/useVirtualRows'
 import { provideListbox } from '~/components/base/listbox/context'
 import { provideSelectContext } from './context'
@@ -111,6 +112,24 @@ const props = withDefaults(defineProps<SelectProps<I, CK, VK, M>>(), {
   selectAllLabel: 'Select all',
 })
 
+const slots = useSlots()
+
+/**
+ * Set by the `SelectAction` in the `#action` slot. The `#action` slot adds the Row, and this
+ * handle gives the Row its state and its handler. See DESIGN.md — "Action Row".
+ */
+const action = shallowRef<ActionHandle | null>(null)
+
+/**
+ * Whether the `#action` slot exists. `slots` is not reactive, so a computed over it would not see
+ * a `<template v-if>` slot come or go. Vue updates `slots` before `onBeforeUpdate`, and state set
+ * there renders in the same update.
+ */
+const hasActionSlot = ref(!!slots.action)
+onBeforeUpdate(() => {
+  hasActionSlot.value = !!slots.action
+})
+
 /**
  * No `default`: the two modes would need different ones (`null` vs `[]`), and a prop can only
  * carry one. Undefined is normalised where it is read instead, which also means an
@@ -153,6 +172,7 @@ const select = useSelect<OptionTypeOf<I, CK>>({
   onClear,
   selectedValues: () => selectedValues.value,
   selectAll: () => isMultiple.value && props.selectAll ? props.selectAllLabel : undefined,
+  action: () => hasActionSlot.value ? { disabled: action.value?.disabled ?? false } : null,
   onSelect,
 })
 
@@ -188,6 +208,12 @@ const moreCount = computed(() =>
   selectedOptions.value.length - shownOptions.value.length + unresolvedCount.value)
 
 function onSelect(option: ListOption<OptionTypeOf<I, CK>>) {
+  if (select.isAction(option)) {
+    // Before the close: the handler may read what the slot rendered for the Search Query.
+    action.value?.run()
+    isOpen.value = false
+    return
+  }
   if (select.isSelectAll(option)) {
     const values = (modelValue.value as unknown[] | undefined) ?? []
     modelValue.value = select.toggleAll(values) as SelectModel<OptionTypeOf<I, CK>, VK, M>
@@ -236,6 +262,7 @@ function onClear() {
 
 provideSelectContext({
   select,
+  action,
   // A getter, so `multiple` stays live without widening the context type to a ref.
   get multiple() {
     return isMultiple.value
@@ -316,6 +343,9 @@ defineExpose({
         </template>
         <template v-if="$slots.loading" #loading>
           <slot name="loading" />
+        </template>
+        <template v-if="$slots.action" #action="slotProps">
+          <slot name="action" v-bind="slotProps" />
         </template>
       </SelectPopup>
     </template>

@@ -204,6 +204,52 @@ the trigger says "3 selected" while none are visible.
   read a field of `undefined`.
 - Typeahead matches its Label, as it matches any Row that the user can see.
 
+## Action Row
+
+The `#action` slot adds a Row after the Groups, pinned at the bottom of the list, for an action
+such as "Create new". The slot holds a `SelectAction`.
+
+- **The slot adds the Row, and `SelectAction` gives it a handler.** The keyboard model is data:
+  `useOptionList` flattens Options and one `trailing` Row, so a component that only renders could
+  not join it. `Select` therefore adds the Row when `$slots.action` exists, and `SelectAction`
+  registers `{ disabled, run }` when it mounts. A self-registering row would make order,
+  filtering, the Virtual List and the pinned offset depend on mount order.
+- **`$slots` is not reactive.** A computed over `slots.action` does not see a
+  `<template v-if>` slot come or go. `Select` copies it into a ref in `onBeforeUpdate`: Vue
+  updates the slots before that hook, and the ref renders in the same update.
+- **`SelectAction` registers only inside `#action`.** `SelectContext` reaches every slot, the
+  `#option` slot too, so a `SelectAction` there would take the handler of the Row. The popup
+  wraps the `#action` content in `SelectActionScope`, which provides the handle, and
+  `SelectAction` injects only that. Elsewhere it finds nothing, does nothing and warns in
+  development. A second `SelectAction` in the slot also warns, because only the last one
+  handles the Row. The popup warns when `#action` has no `SelectAction`.
+- **The Row has no Label.** The consumer draws the content, so Typeahead cannot match it.
+
+- **The Row is an Option in the listbox, for the same reason as the select-all Row.** A button
+  in a footer below the listbox cannot be the Active Option, so the keyboard cannot reach it:
+  the control keeps DOM focus, and `Tab` closes the popup. For that reason `Select` has no footer
+  slot. A footer that takes DOM focus would make the popup a dialog, with a different
+  `aria-haspopup` and a different keymap. `useOptionList` takes the
+  Row as `trailing`. It is the last Visible Option, so the arrows reach it, but it is not in
+  `groups`, because `Listbox` draws it outside the scrolling Groups.
+- **`End` stops before it.** `End` goes to `lastEnabledIndex`, the last Option. If `End` went to
+  the Row, which never scrolls, the list would not scroll to its end, and `End` would not load
+  the next page. `ArrowDown` goes on to the Row. With no Option, `End` goes to the Row.
+- **It is pinned.** `Listbox` draws it as the last child of the `role="listbox"` element with
+  `position: sticky`, so it stays in the listbox and in view. `scrollToIndex` does nothing for it.
+  The Row hides the Options behind it, so `scrollToRow` gets its height as `stickyBottom` and
+  keeps the Active Option above it.
+- **Automatic moves skip it.** `firstEnabledIndex` and `lastEnabledIndex` skip both Rows. An
+  open from either end, a new Search Query and a lost Active Option therefore land on an Option.
+- **The end of the list is before it.** `useListEnd` uses `lastEnabledIndex`, so the last
+  Option loads the next page. Otherwise only the Row would load it.
+- **It shows when the Search Query matches nothing.** The select-all Row does not, because it
+  acts on the matches. The action Row acts on the Search Query, which the `#action` slot reads. The
+  listbox state therefore comes from `groups`, not from the Visible Options.
+- **It closes the popup and changes no Value.** An action usually opens something else, such as
+  a dialog. `run` is called before the close, so a handler that reads the Search Query still has
+  it: the close resets it.
+
 ## Typeahead vs Search
 
 Mutually exclusive, keyed off `searchable`. Both configurations will exist in this app

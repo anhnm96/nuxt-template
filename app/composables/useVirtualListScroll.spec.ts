@@ -43,7 +43,7 @@ describe('useVirtualListScroll', () => {
   })
 
   /** A scroller with a view of 100px, because the test DOM has no layout. */
-  function setup(options: { total: number, padding?: string }) {
+  function setup(options: { total: number, padding?: string, stickyBottom?: number }) {
     const el = document.createElement('div')
     Object.defineProperty(el, 'clientHeight', { value: VIEW })
     if (options.padding) el.style.padding = options.padding
@@ -51,7 +51,12 @@ describe('useVirtualListScroll', () => {
     const total = ref(options.total)
     const scope = effectScope()
     scopes.push(scope)
-    const api = scope.run(() => useVirtualListScroll({ scroller: shallowRef(el), total, fallbackHeight: 50 }))!
+    const api = scope.run(() => useVirtualListScroll({
+      scroller: shallowRef(el),
+      total,
+      fallbackHeight: 50,
+      stickyBottom: options.stickyBottom === undefined ? undefined : () => options.stickyBottom!,
+    }))!
     return { el, total, ...api }
   }
 
@@ -77,6 +82,20 @@ describe('useVirtualListScroll', () => {
     el.scrollTop = 500
     scrollToRow(300, 20, 30)
     expect(el.scrollTop).toBe(300 - 30)
+  })
+
+  it('scrolls down to show a row above a sticky element at the bottom', () => {
+    const { el, scrollToRow } = setup({ total: 1000, padding: '8px 0', stickyBottom: 30 })
+    scrollToRow(200, 20)
+    // the element covers the bottom padding, so the padding does not count again
+    expect(el.scrollTop).toBe(200 + 8 + 20 + 30 - VIEW)
+  })
+
+  it('scrolls to a row that a sticky element at the bottom hides', () => {
+    const { el, scrollToRow } = setup({ total: 1000, stickyBottom: 30 })
+    el.scrollTop = 100
+    scrollToRow(160, 20)
+    expect(el.scrollTop).toBe(160 + 20 + 30 - VIEW)
   })
 
   it('does not scroll to a row that is in view', () => {

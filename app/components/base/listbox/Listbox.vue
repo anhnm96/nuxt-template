@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { RowHeights } from './useVirtualRows'
-import type { ListGroup } from '~/composables/useOptionList'
+import type { ListGroup, ListOption } from '~/composables/useOptionList'
 import type { ScrollAlign } from '~/composables/useVirtualListScroll'
 import { injectListboxContext } from './context'
 import ListboxOption from './ListboxOption.vue'
@@ -39,6 +39,12 @@ const props = defineProps<{
   query?: string
   /** The host loads the next page. A row with a spinner shows at the end of the list. */
   loadingMore?: boolean
+  /**
+   * A Row after `groups` that stays pinned at the bottom of the list, also in the `empty`
+   * state. It must be the last of the host's Visible Options. Its content is the `#trailing`
+   * slot.
+   */
+  trailing?: ListOption<any> | null
 }>()
 
 const { activeKey, virtual, setScrollToIndex, onEndReached, canLoadMore } = injectListboxContext()
@@ -69,12 +75,19 @@ const indexByKey = computed(() => {
 })
 const activeIndex = computed(() => activeKey.value === null ? -1 : indexByKey.value.get(activeKey.value) ?? -1)
 
+/** The index of the trailing Row in the Visible Options: after every Option of `groups`. */
+const trailingIndex = computed(() => props.groups.reduce((count, group) => count + group.options.length, 0))
+
+const trailingEl = useTemplateRef('trailingEl')
+
 const { rendered, scrollToIndex: scrollToVirtualIndex, scrollToRow } = useVirtualRows({
   groups: () => props.groups,
   heights,
   overscan: () => overscanOf(virtual()),
   scroller: list,
   keep: activeIndex,
+  // The trailing Row is pinned at the bottom, so it hides the Options behind it.
+  stickyBottom: () => trailingEl.value?.offsetHeight ?? 0,
 })
 
 function heightStyle(height: number) {
@@ -92,6 +105,8 @@ const labelStyle = computed(() => heights.value && heightStyle(heights.value.gro
  * @param index index within Visible Options
  */
 function scrollToIndex(index: number, align?: ScrollAlign) {
+  // The trailing Row is pinned, so it is always in view.
+  if (props.trailing && index >= trailingIndex.value) return
   if (heights.value) return scrollToVirtualIndex(index, align)
   // every Option is in the document, in the order of Visible Options
   const option = list.value?.querySelectorAll<HTMLElement>('[role="option"]')[index]
@@ -223,6 +238,15 @@ watch(() => canLoadMore?.(), ready => ready && checkEnd(false), { flush: 'post' 
       <slot name="empty" :query="query ?? ''">
         {{ emptyText }}
       </slot>
+    </div>
+
+    <!-- trailing -->
+    <div v-if="trailing" ref="trailingEl" class="select-trailing" data-slot="listbox-trailing">
+      <ListboxOption :option="trailing" :index="trailingIndex">
+        <template #default="optionSlot">
+          <slot name="trailing" v-bind="optionSlot" />
+        </template>
+      </ListboxOption>
     </div>
   </div>
 </template>

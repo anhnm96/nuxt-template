@@ -41,7 +41,7 @@ export interface UseListboxOpenOptions {
  * take `isOpen`.
  */
 export function useListboxOpen<T>(list: UseOptionListReturn<T>, options: UseListboxOpenOptions) {
-  const { visibleOptions, activeKey, activeIndex, isSelected, setActiveIndex, scrollActiveIntoView, navigate, nav } = list
+  const { visibleOptions, activeKey, activeIndex, isSelected, setActiveIndex, scrollActiveIntoView, navigate } = list
 
   /**
    * Positions the Active Option for a freshly-opened popup. The Selected Option goes to the
@@ -60,7 +60,7 @@ export function useListboxOpen<T>(list: UseOptionListReturn<T>, options: UseList
       activeKey.value = null
       return
     }
-    navigate(position === 'selected-or-first' ? list.firstEnabledIndex() : nav.lastEnabled())
+    navigate(position === 'selected-or-first' ? list.firstEnabledIndex() : list.lastEnabledIndex())
   }
 
   /**

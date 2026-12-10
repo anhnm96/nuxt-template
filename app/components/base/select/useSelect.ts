@@ -48,6 +48,13 @@ export interface UseSelectOptions<T> {
    * and that is enabled, or unselects them when all are selected. Omit for no Row. See DESIGN.md — "Select all".
    */
   selectAll?: MaybeRefOrGetter<string | undefined>
+  /**
+   * A Row after the Options that the view pins at the end of the list, such as "Create new".
+   * Give an object to add the Row, with `disabled` for its state. Using it calls `onSelect` with
+   * that Row, which `isAction` tells apart. Omit, or give `null`, for no Row. The Row has no
+   * Label: the consumer draws its content. See DESIGN.md — "Action Row".
+   */
+  action?: MaybeRefOrGetter<{ disabled: boolean } | null | undefined>
   /** The currently selected Values — zero or one in single mode, many when `multiple`. */
   selectedValues: MaybeRefOrGetter<unknown[]>
   /** The component decides whether this replaces or toggles, and whether to close. */
@@ -57,19 +64,23 @@ export interface UseSelectOptions<T> {
 /** The Key of the select-all Row. A symbol, so it is never the Key of an Option. */
 const SELECT_ALL_KEY = Symbol('select-all')
 
+/** The Key of the action Row. A symbol, so it is never the Key of an Option. */
+const ACTION_KEY = Symbol('action')
+
+/** A Row that is not an Item, such as the select-all Row. It has no Item and no Value. */
+function syntheticRow<T>(key: symbol, label: string, disabled: boolean, id: string): ListOption<T> {
+  return { item: undefined as T, key, value: undefined, label, keywords: [], disabled, id, group: '' }
+}
+
+/** The action Row shows also when the Search Query matches nothing: it can act on the Search Query. */
+function actionRow<T>(state: { disabled: boolean } | null | undefined, id: string): ListOption<T> | null {
+  return state ? syntheticRow(ACTION_KEY, '', state.disabled, `${id}-opt-action`) : null
+}
+
 /** No Row when the Search Query matches nothing, so the empty state still shows. */
 function selectAllRow<T>(label: string | undefined, id: string, matched: ListOption<T>[]): ListOption<T> | null {
   if (!label || !matched.length) return null
-  return {
-    item: undefined as T,
-    key: SELECT_ALL_KEY,
-    value: undefined,
-    label,
-    keywords: [],
-    disabled: matched.every(option => option.disabled),
-    id: `${id}-opt-all`,
-    group: '',
-  }
+  return syntheticRow(SELECT_ALL_KEY, label, matched.every(option => option.disabled), `${id}-opt-all`)
 }
 
 function isPrintableKey(event: KeyboardEvent) {
@@ -95,6 +106,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     typeahead: () => !(toValue(options.searchable) ?? false),
     componentName: 'Select',
     leading: matched => selectAllRow(toValue(options.selectAll), toValue(options.id), matched),
+    trailing: () => actionRow(toValue(options.action), toValue(options.id)),
   })
 
   const { allOptions, matchedOptions, groups, visibleOptions, activeKey, activeOption, activeDescendantId, keyOfValue, selectedKeys, isSelected, setActiveIndex, setScrollToIndex, navigate, nav } = list
@@ -112,6 +124,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
   })
 
   const isSelectAll = (option: ListOption<T>) => option.key === SELECT_ALL_KEY
+  const isAction = (option: ListOption<T>) => option.key === ACTION_KEY
 
   /**
    * The checked state of a Row that is a checkbox over other Options. Other Rows give
@@ -256,6 +269,16 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     query.value = event.key
   }
 
+  /**
+   * Where `End` goes: the last enabled Option, before the action Row. `End` then reaches the end
+   * of the list and loads the next page, and `ArrowDown` goes on to the Row. With no Option,
+   * `End` goes to the Row.
+   */
+  function lastForEnd() {
+    const index = list.lastEnabledIndex()
+    return index === -1 ? nav.lastEnabled() : index
+  }
+
   function handleOpenKeydown(event: KeyboardEvent, searchable: boolean) {
     // `Home`, `End` and ⌘+arrow on an Apple platform do not go through the shared keymap, which
     // ignores an edge it cannot reach. Passing `-1` on to `navigate` is what clears the Active
@@ -263,7 +286,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     const edge = nav.edgeOf(event)
     if (edge) {
       event.preventDefault()
-      navigate(edge === 'first' ? nav.firstEnabled() : nav.lastEnabled())
+      navigate(edge === 'first' ? nav.firstEnabled() : lastForEnd())
       return onUserMove()
     }
     switch (event.key) {
@@ -306,6 +329,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     query,
     allOptions,
     groups,
+    actionRow: list.trailingRow,
     visibleOptions,
     isBlocked,
     activeKey,
@@ -323,6 +347,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     reachEnd: end.reachEnd,
     checkedState,
     isSelectAll,
+    isAction,
     toggleAll,
   }
 }
