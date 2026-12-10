@@ -488,7 +488,7 @@ watch(weekStart, () => nextTick(() => scrollToFocus('smooth')))
             :style="{ left: `${timelineLeft + nowLeft}px` }"
           />
           <AccordionPanel v-for="group in layout" :key="group.title" :value="group.id">
-            <!-- Group heading -->
+            <!-- group heading -->
             <AccordionHeader class="items-center gap-0! border-b border-elevated/80" :style="{ height: `${groupHeight}px` }">
               <template #custom>
                 <div
@@ -551,7 +551,7 @@ watch(weekStart, () => nextTick(() => scrollToFocus('smooth')))
                   :style="{ width: `${timelineWidth}px` }"
                   @pointerdown="startCreate($event, row.calendar.id)"
                 >
-                  <!-- Drag-selection preview -->
+                  <!-- drag-selection preview -->
                   <div
                     v-if="createDrag && createDrag.calendarId === row.calendar.id"
                     class="pointer-events-none absolute inset-y-1 rounded-lg border border-primary/60 bg-primary/15"

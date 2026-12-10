@@ -421,7 +421,7 @@ function onEventsKeydown(nativeEvent: KeyboardEvent) {
           dragging
         />
 
-        <!-- Drag-to-create selection -->
+        <!-- drag-to-create selection -->
         <div
           v-if="createStyle && createStyle.dayIndex === col"
           class="pointer-events-none absolute inset-x-0.5 rounded-md border border-dashed border-primary bg-primary/15"
@@ -437,7 +437,7 @@ function onEventsKeydown(nativeEvent: KeyboardEvent) {
           {{ dragBadge.label }}
         </div>
 
-        <!-- Current-time indicator -->
+        <!-- current-time indicator -->
         <div
           v-if="showNow && day.key === todayKey"
           class="pointer-events-none absolute inset-x-0 z-40 flex items-center"

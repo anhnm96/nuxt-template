@@ -154,7 +154,7 @@ const textareaValue = ref('')
       ColorPicker
     </h1>
 
-    <!-- Basic -->
+    <!-- basic -->
     <div class="mt-4 flex flex-col gap-2">
       <Label>Basic</Label>
       <div class="flex flex-col gap-1">
@@ -173,7 +173,7 @@ const textareaValue = ref('')
       </div>
     </div>
 
-    <!-- Disabled -->
+    <!-- disabled -->
     <div class="mt-4 flex flex-col gap-2">
       <Label>Disabled</Label>
       <div class="flex flex-col gap-1">

@@ -61,8 +61,7 @@ const SkipNav: FunctionalComponent<SkipNavProps, { click: [event: MouseEvent] }>
 
     const target = findTarget(href, props.href === undefined)
     if (!target) {
-      // `import.meta.dev` is false under vitest and `import.meta.env.DEV` is the true one.
-      if (import.meta.dev || import.meta.env.DEV) {
+      if (isDev) {
         console.warn(`[SkipNav] No Skip Target for "${href}". Put that id on an element, or render a <main>.`)
       }
       return

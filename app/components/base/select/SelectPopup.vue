@@ -58,7 +58,7 @@ onMounted(() => {
   // The popup only mounts while open, so this is "focus the search field on open".
   if (ctx.searchable.value) focusSearchField()
   // Children mount before this hook, so a `SelectAction` has registered by now.
-  if ((import.meta.dev || import.meta.env.DEV) && slots.action && !ctx.action.value) {
+  if (isDev && slots.action && !ctx.action.value) {
     console.warn('[Select] The `#action` slot has no `<SelectAction>`: the Row does nothing when the user uses it.')
   }
 })

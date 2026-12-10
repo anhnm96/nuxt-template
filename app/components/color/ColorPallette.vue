@@ -386,7 +386,7 @@ onMounted(init)
           @keydown.enter="handleApplyColor"
         >
       </div>
-      <!-- Hex color -->
+      <!-- hex color -->
       <div class="flex items-center justify-between gap-1 text-xs">
         <span>HEX:</span>
         <MaskedInput

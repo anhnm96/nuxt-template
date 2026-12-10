@@ -26,11 +26,7 @@ const checked = computed(() => !!model.value)
 
 const attrs = useAttrs()
 
-/*
-  `import.meta.dev` is false under vitest and `import.meta.env.DEV` is the true one, so both
-  are tested. Both are compile-time literals, so a production build still drops the block.
-*/
-if (import.meta.dev || import.meta.env.DEV) {
+if (isDev) {
   /*
     A Switch takes its name from the author, never from its content, and a `<label>` cannot
     name a button. So the name has to arrive as an attribute, and nothing else prompts anyone

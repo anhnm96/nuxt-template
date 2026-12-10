@@ -452,7 +452,7 @@ provideChangeStatusAnswerContext({
       <!-- answer form -->
       <AnswerForm v-if="showAnswerForm" />
       <footer class="mt-4 flex justify-center">
-        <!-- Confirm button -->
+        <!-- confirm button -->
         <Button
           v-if="showChangeStatusForm || showAnswerForm"
           type="submit"

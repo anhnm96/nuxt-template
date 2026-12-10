@@ -125,7 +125,7 @@ function getPage(number: number) {
     <button v-if="hasFirstEllipsis" class="btn-page">
       &hellip;
     </button>
-    <!-- Pages -->
+    <!-- pages -->
     <button
       v-for="page in pagesInRange"
       :key="page.number"

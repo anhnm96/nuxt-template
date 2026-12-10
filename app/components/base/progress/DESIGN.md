@@ -113,10 +113,11 @@ wide and an `aria-valuenow` that ARIA forbids from leaving the declared range.
 
 ## Dev-only code, and why it is testable
 
-The warnings are guarded by `import.meta.dev || import.meta.env.DEV`. The second half is not
-redundancy: `import.meta.dev` is `false` under vitest, where `import.meta.env.DEV` is the true
-one. Both are compile-time literals, so a production build still drops the block, and the
-warnings stay covered by `ProgressBar.spec.ts` instead of being code nobody ever runs.
+The warnings are guarded by `isDev` from `utils/env.ts`, which is
+`import.meta.dev || import.meta.env.DEV`. The second half is not redundancy: `import.meta.dev`
+is `false` under vitest, where `import.meta.env.DEV` is the true one. Both are compile-time
+literals, so a production build still drops the block, and the warnings stay covered by
+`ProgressBar.spec.ts` instead of being code nobody ever runs.
 
 ## Deliberately not built
 

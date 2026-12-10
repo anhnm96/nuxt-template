@@ -27,11 +27,7 @@ function click(event: MouseEvent) {
   emit('click', event)
 }
 
-/*
-  `import.meta.dev` is false under vitest and `import.meta.env.DEV` is the true one, so both
-  are tested. Both are compile-time literals, so a production build still drops the block.
-*/
-if (import.meta.dev || import.meta.env.DEV) {
+if (isDev) {
   // An empty `aria-label` is ignored by a reader, so it is not a name either.
   const supplied = (attribute: unknown) => attribute !== undefined && attribute !== null && String(attribute).trim() !== ''
   const name = () => [props.label, attrs['aria-label'], attrs['aria-labelledby']].find(supplied)

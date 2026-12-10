@@ -123,11 +123,17 @@ describe('finding the Skip Target', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('[SkipNav]'))
   })
 
+  // `isDev` is a constant, so a production build can drop the warning. The test therefore gives
+  // a fresh copy of the component the production value.
   it('stays silent outside dev', async () => {
-    vi.stubEnv('DEV', false)
+    vi.resetModules()
+    vi.doMock('~/utils/env', () => ({ isDev: false }))
+    const { default: ProductionSkipNav } = await import('./SkipNav')
+    vi.doUnmock('~/utils/env')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const link = mountSkipNav('<div></div>')
-    await link.trigger('click')
+    document.body.insertAdjacentHTML('beforeend', '<div></div>')
+    wrapper = mount(ProductionSkipNav, { attachTo: document.body })
+    await wrapper.trigger('click')
     expect(warn).not.toHaveBeenCalled()
   })
 })

@@ -99,3 +99,12 @@ export function isPrimitive(val: unknown): val is Primitive {
 }
 
 export const isFalsy = (val: unknown): val is Falsy => !val
+
+/**
+ * Whether this is a development build or a test run. Guard dev-only warnings with it.
+ *
+ * `import.meta.dev` is false under vitest, where `import.meta.env.DEV` is the true one, so a
+ * guarded warning stays covered by its spec. Both are compile-time literals, and the bundler
+ * folds this constant across modules, so a production build drops each `if (isDev)` block.
+ */
+export const isDev = import.meta.dev || import.meta.env.DEV

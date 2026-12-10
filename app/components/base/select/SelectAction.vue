@@ -17,8 +17,6 @@ const emit = defineEmits<{
   select: []
 }>()
 
-const isDev = import.meta.dev || import.meta.env.DEV
-
 // `null` outside the `#action` slot: there the component draws its content and does nothing else.
 const scope = injectActionScope()
 

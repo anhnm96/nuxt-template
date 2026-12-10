@@ -535,7 +535,7 @@ defineExpose({
         perfectDrawEnabled: false,
       }"
     />
-    <!-- Corner handles -->
+    <!-- corner handles -->
     <v-transformer
       ref="cropTransformerRef"
       :config="{

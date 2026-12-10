@@ -222,7 +222,7 @@ function onKeydown(nativeEvent: KeyboardEvent) {
           @resize="(nativeEvent, edge) => gestures.startAllDayResize(nativeEvent, bar.event, edge, bar.startIndex, bar.endIndex)"
           @edit="gestures.onEventClick(bar.event)"
         />
-        <!-- Drag-to-create selection -->
+        <!-- drag-to-create selection -->
         <div
           v-if="createStyle"
           class="pointer-events-none absolute rounded-md border border-dashed border-primary bg-primary/15"

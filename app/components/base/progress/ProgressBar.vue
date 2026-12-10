@@ -58,11 +58,7 @@ const progress = computed(() => {
 
 const percent = computed(() => validMax.value ? (progress.value / props.max) * 100 : 0)
 
-/*
-  `import.meta.dev` is false under vitest and `import.meta.env.DEV` is the true one, so both
-  are tested. Both are compile-time literals, so a production build still drops the block.
-*/
-if (import.meta.dev || import.meta.env.DEV) {
+if (isDev) {
   /*
     Once per kind of fault, not once per instance. A value arrives per upload chunk, so a
     warning per chunk is noise; but a `max` that breaks after a bad value has its own message,
