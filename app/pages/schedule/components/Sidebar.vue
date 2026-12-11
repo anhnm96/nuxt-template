@@ -48,7 +48,7 @@ const currentLanguage = computed(() => {
       '--sidebar-width': openSidebar ? SIDEBAR_WIDTH_OPEN : SIDEBAR_WIDTH_CLOSED,
       '--sidebar-width-open': SIDEBAR_WIDTH_OPEN,
     }"
-    class="group z-(--sidebar) w-(--sidebar-width) shrink-0 overflow-x-hidden overflow-y-auto border-r border-elevated transition-[width] duration-200 ease-linear will-change-[width]"
+    class="group sticky top-0 z-(--sidebar) h-[100cqh] w-(--sidebar-width) shrink-0 self-start overflow-x-hidden overflow-y-auto border-r border-elevated transition-[width] duration-200 ease-linear will-change-[width]"
   >
     <!--
       Pinned to the open width so the contents do not reflow while the sidebar animates

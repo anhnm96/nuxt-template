@@ -224,6 +224,9 @@ such as "Create new". The slot holds a `SelectAction`.
   development. A second `SelectAction` in the slot also warns, because only the last one
   handles the Row. The popup warns when `#action` has no `SelectAction`.
 - **The Row has no Label.** The consumer draws the content, so Typeahead cannot match it.
+- **The Row has no tick column.** The Row is never Selected, so the column is always empty. An
+  empty column moved the content to the right of the Option labels. `select.css` hides the
+  column, and a consumer icon in a box of `w-4` takes its place.
 
 - **The Row is an Option in the listbox, for the same reason as the select-all Row.** A button
   in a footer below the listbox cannot be the Active Option, so the keyboard cannot reach it:

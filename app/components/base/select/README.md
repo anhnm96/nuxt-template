@@ -87,7 +87,9 @@ function createGame(query: string) {
   <Select v-model="id" searchable :items="games" item-label="name" item-value="id">
     <template #action="{ query }">
       <SelectAction @select="createGame(query)">
-        <Icon name="ph:plus-bold" aria-hidden="true" />
+        <span class="grid w-4 shrink-0 place-items-center">
+          <Icon name="ph:plus-bold" aria-hidden="true" />
+        </span>
         <span>Create game</span>
       </SelectAction>
     </template>
@@ -103,6 +105,9 @@ function createGame(query: string) {
   Read the Search Query from the `#action` slot props, as the example does. `v-model` does not
   change.
 - **`disabled` on the `SelectAction`** keeps the Row in the list, but the user cannot use it.
+- **It has no tick column.** The content starts where the ticks of the Options start. To put
+  the label in line with the Option labels, put a leading icon in a box of `w-4`, as the
+  example does.
 - **It shows also when the search matches nothing**, below the empty state. That is when a
   "Create" action is most useful.
 - **Without a `SelectAction`, the Row does nothing.** In development, the popup logs a warning.

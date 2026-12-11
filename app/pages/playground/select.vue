@@ -150,7 +150,9 @@ async function loadMorePaged() {
       <Select id="t-action" v-model="withAction" searchable :items="many" item-label="gameName" item-value="gameId">
         <template #action="{ query }">
           <SelectAction @select="lastAction = query">
-            <Icon size="14" name="ph:plus-bold" class="shrink-0 text-primary" aria-hidden="true" />
+            <span class="grid w-4 shrink-0 place-items-center">
+              <Icon size="14" name="ph:plus-bold" class="text-primary" aria-hidden="true" />
+            </span>
             <span class="truncate">{{ query ? `Create game "${query}"` : 'Create game' }}</span>
           </SelectAction>
         </template>

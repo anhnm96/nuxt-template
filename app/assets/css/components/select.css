@@ -127,6 +127,11 @@
   content: '';
 }
 
+/* The action Row is never Selected. See `base/select/DESIGN.md`, "Action Row". */
+.select-trailing .select-option-check {
+  display: none;
+}
+
 .select-list {
   /* `relative` makes the list the `offsetParent` of its Options. See `rowTopIn`. */
   @apply relative flex max-h-64 flex-col overflow-y-auto overscroll-contain p-1 select-none;

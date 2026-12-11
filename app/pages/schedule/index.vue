@@ -222,7 +222,7 @@ async function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, st
 </script>
 
 <template>
-  <main class="grid h-screen w-full grid-cols-[auto_1fr] overflow-auto">
+  <main class="@container-size grid h-screen w-full grid-cols-[auto_1fr] overflow-auto">
     <!-- sidebar -->
     <Sidebar
       v-model="selectedDay"
