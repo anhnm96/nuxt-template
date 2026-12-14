@@ -34,6 +34,9 @@ export interface LiteralItem {
   text: string
 }
 
+/** The `data-slot` of the row that holds the Segments and literals. */
+export const SEGMENTS_SLOT = 'segment-input-segments'
+
 const STEP_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'])
 
 export function useSegmentInput(options: UseSegmentInputOptions) {
@@ -310,28 +313,36 @@ export function useSegmentInput(options: UseSegmentInputOptions) {
   }
 
   /**
-   * A press on the box around the Segments or on a literal goes to the nearest Segment, so the
-   * whole box takes a click as one field does.
+   * The Segment that a click on the box focuses, so the whole box takes a click as one field
+   * does. A click after the last Segment, or on the suffix, starts the entry: it goes to the
+   * first empty Segment, else to the first Segment. A click on a literal or before the first
+   * Segment goes to the nearest Segment. A control in the suffix keeps its own click.
    */
-  function nearestSegment(event: MouseEvent) {
-    if (!editable() || (event.target as HTMLElement).closest('input[data-type]')) return null
+  function segmentForClick(event: MouseEvent) {
+    const target = event.target as HTMLElement
+    if (!editable() || target.closest(focusableSelector)) return null
     const elements = specs.value.map(spec => elementOf(spec.key)).filter(el => el !== null)
+    const [first] = elements
+    if (!first) return null
+    const inSuffix = target !== root.value && !target.closest(`[data-slot="${SEGMENTS_SLOT}"]`)
+    // The Segments always run left to right (DESIGN.md — Direction), so "after" is to the right.
+    if (inSuffix || event.clientX > elements.at(-1)!.getBoundingClientRect().right) {
+      const firstEmpty = items.value.find(item => item.kind === 'segment' && item.empty)
+      return (firstEmpty && elementOf(firstEmpty.key)) || first
+    }
     const distance = (el: HTMLElement) => {
       const { left, right } = el.getBoundingClientRect()
       return Math.max(left - event.clientX, event.clientX - right, 0)
     }
-    return elements.reduce<HTMLInputElement | null>(
-      (best, el) => (!best || distance(el) < distance(best) ? el : best),
-      null,
-    )
+    return elements.reduce((best, el) => (distance(el) < distance(best) ? el : best))
   }
 
   const rootOn = {
     mousedown(event: MouseEvent) {
-      if (nearestSegment(event)) event.preventDefault()
+      if (segmentForClick(event)) event.preventDefault()
     },
     click(event: MouseEvent) {
-      nearestSegment(event)?.focus({ preventScroll: true })
+      segmentForClick(event)?.focus({ preventScroll: true })
     },
   }
 

@@ -67,6 +67,10 @@ parts, which `Intl` does not give.
 `ArrowLeft` and `ArrowRight` follow document order, which is the order on screen inside the
 row.
 
+A click after the last Segment means the space to the right of it, also in an RTL page. That
+space acts as the empty part of a text box, so the click starts the entry at the first empty
+Segment. A click on a literal is aimed at a Segment, so it goes to the nearest one.
+
 ## The step grid anchors at 0
 
 `stepValue` snaps to the multiples of the step, not to `min` plus multiples. A 12-hour hour runs

@@ -237,6 +237,53 @@ describe('SegmentInput.vue', () => {
     })
   })
 
+  describe('pointer', () => {
+    // happy-dom has no layout, so each Segment gets a fixed box.
+    function placeSegments(wrapper: VueWrapper) {
+      const boxes: Record<string, [number, number]> = { hour: [0, 20], minute: [30, 50], dayPeriod: [60, 80] }
+      for (const [key, [left, right]] of Object.entries(boxes))
+        vi.spyOn(segment(wrapper, key), 'getBoundingClientRect').mockReturnValue({ left, right } as DOMRect)
+    }
+    async function clickAt(target: Element, clientX: number) {
+      target.dispatchEvent(new MouseEvent('click', { clientX, bubbles: true }))
+      await nextTick()
+    }
+
+    it('focuses the first Segment on a click after the last Segment', async () => {
+      const wrapper = mountInput()
+      placeSegments(wrapper)
+      await clickAt(wrapper.element, 150)
+      expect(document.activeElement).toBe(segment(wrapper, 'hour'))
+    })
+
+    it('focuses the first empty Segment on a click after the last Segment', async () => {
+      const wrapper = mountInput({ modelValue: { hour: 9, minute: null, dayPeriod: 0 } })
+      placeSegments(wrapper)
+      await clickAt(wrapper.element, 150)
+      expect(document.activeElement).toBe(segment(wrapper, 'minute'))
+    })
+
+    it('focuses the nearest Segment on a click on a literal', async () => {
+      const wrapper = mountInput()
+      placeSegments(wrapper)
+      await clickAt(wrapper.findAll('[data-type="literal"]')[1]!.element, 57)
+      expect(document.activeElement).toBe(segment(wrapper, 'dayPeriod'))
+    })
+
+    it('starts the entry on a click on the suffix, but not on a control in it', async () => {
+      const wrapper = mount(SegmentInput, {
+        props: { layout: LAYOUT, modelValue: { hour: null, minute: null, dayPeriod: null } },
+        slots: { suffix: '<span data-test="icon">i</span><button data-test="clear">x</button>' },
+        attachTo: document.body,
+      }) as VueWrapper
+      placeSegments(wrapper)
+      await clickAt(wrapper.get('[data-test="clear"]').element, 0)
+      expect(document.activeElement).toBe(document.body)
+      await clickAt(wrapper.get('[data-test="icon"]').element, 0)
+      expect(document.activeElement).toBe(segment(wrapper, 'hour'))
+    })
+  })
+
   describe('exposed', () => {
     it('focuses a Segment by key and clears every Segment', async () => {
       const wrapper = mountInput({ modelValue: { hour: 9, minute: 30, dayPeriod: 0 } })

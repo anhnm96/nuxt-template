@@ -123,23 +123,30 @@ const isDisabled = (key: string, value: number) => unreachable.value.has(`${key}
 /** The column elements. Read only to scroll an option into view, so they are not reactive. */
 const listEls: Record<string, HTMLElement | null> = {}
 
-function scrollIntoSelected(keys: string[]) {
+/**
+ * Centres the selected option and scrolls at once, so the selection stays still while
+ * `ArrowUp` moves the values under it. See DESIGN.md — The selection stays centred.
+ */
+function centreSelected(keys: string[]) {
   for (const key of keys) {
+    const list = listEls[key]
     const column = columns.value.find(item => item.key === key)
     const index = column?.options.findIndex(option => option.value === values.value[key]) ?? -1
-    listEls[key]?.children[index]?.scrollIntoView({ block: 'nearest' })
+    const option = list?.children[index] as HTMLElement | undefined
+    if (!list || !option) continue
+    list.scrollTop = option.offsetTop - (list.clientHeight - option.offsetHeight) / 2
   }
 }
 watch(open, async (isOpen) => {
   if (!isOpen) return
   await nextTick()
-  scrollIntoSelected(specs.value.map(spec => spec.key))
+  centreSelected(specs.value.map(spec => spec.key))
 })
 // Only the columns whose value changed scroll, because each scroll can force a layout.
 watch(values, (next, previous) => {
   if (!open.value) return
   const changed = Object.keys(next).filter(key => next[key] !== previous[key])
-  nextTick(() => scrollIntoSelected(changed))
+  nextTick(() => centreSelected(changed))
 })
 
 /**
@@ -212,13 +219,14 @@ defineExpose({
       -->
       <!-- popover -->
       <div class="flex" @mousedown.prevent>
+        <!-- `relative` makes the column the `offsetParent`, so `centreSelected` reads `offsetTop` from it. -->
         <!-- column -->
         <div
           v-for="column in columns"
           :id="column.id"
           :key="column.key"
           :ref="(el) => { listEls[column.key] = el as HTMLElement | null }"
-          class="flex max-h-[200px] scrollbar-none flex-col overflow-y-auto border-elevated p-1 not-last:border-r"
+          class="relative flex max-h-[200px] scrollbar-none flex-col overflow-y-auto border-elevated p-1 not-last:border-r"
           role="listbox"
           :aria-label="column.label"
         >

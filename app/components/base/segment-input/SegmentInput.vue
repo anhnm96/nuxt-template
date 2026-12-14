@@ -2,7 +2,7 @@
 import type { SegmentLayout, SegmentValues } from './segmentModel'
 import type { SegmentItem } from './useSegmentInput'
 import { digitsOf } from './segmentModel'
-import { useSegmentInput } from './useSegmentInput'
+import { SEGMENTS_SLOT, useSegmentInput } from './useSegmentInput'
 
 const props = withDefaults(defineProps<{
   layout: SegmentLayout
@@ -117,7 +117,7 @@ defineExpose({
       not the value. See DESIGN.md — Direction.
     -->
     <!-- segments -->
-    <div dir="ltr" class="flex min-w-0 flex-1 items-center">
+    <div dir="ltr" :data-slot="SEGMENTS_SLOT" class="flex min-w-0 flex-1 items-center">
       <template v-for="item in items" :key="item.key">
         <span
           v-if="item.kind === 'literal'"

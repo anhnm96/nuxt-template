@@ -1,4 +1,5 @@
-const tabStopSelector = [
+/** The elements that can take focus, `tabindex="-1"` included. Not every match is a tab stop. */
+export const focusableSelector = [
   'a[href]',
   'area[href]',
   'button',
@@ -45,7 +46,7 @@ interface TabScan {
 
 function scanTabStops(container: HTMLElement): TabScan {
   const tabOrder = (element: HTMLElement) => element.tabIndex || Number.MAX_SAFE_INTEGER
-  const candidates = [...container.querySelectorAll<HTMLElement>(tabStopSelector)]
+  const candidates = [...container.querySelectorAll<HTMLElement>(focusableSelector)]
     .filter(isTabStop)
     .sort((a, b) => tabOrder(a) - tabOrder(b))
 

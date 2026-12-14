@@ -18,6 +18,19 @@ A disabled option has `aria-disabled`, not `disabled`. A browser may not send th
 of a disabled button to the column, so the column could not cancel it, and focus would leave the
 field.
 
+## The selection stays centred
+
+`ArrowUp` adds to a Segment, as a spinbutton does, and each column lists its values in
+ascending order from the top. So `ArrowUp` moves the selected option down its column. Both
+conventions stay. A column that starts at 23 is slow to read. An `ArrowUp` that subtracts
+breaks the spinbutton contract that screen readers announce.
+
+Instead, each column scrolls the selected option to its centre at once, as a wheel picker
+does. The selection stays still and the values move under it. Near the ends of a column, the
+selection moves, because the column does not scroll past its first or last option. The scroll
+is not smooth: a smooth scroll is slower than a held arrow key. `scrollIntoView` is not used,
+because `block: 'center'` also scrolls the page.
+
 ## It does not use the shared listbox
 
 `Select` and `Autocomplete` share `useOptionList`, `useListboxOpen` and `base/listbox/`. These

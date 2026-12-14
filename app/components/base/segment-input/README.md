@@ -121,8 +121,10 @@ Other attributes go to the root: `aria-label`, `aria-labelledby`, `class`.
 
 Keys with `Alt`, `Ctrl` or `Meta` pass to the page.
 
-A paste on any Segment goes through `parse`. A click on the box or on a literal focuses the
-nearest Segment.
+A paste on any Segment goes through `parse`. A click after the last Segment, or on the
+`suffix`, focuses the first empty Segment, else the first Segment. A click on a literal or
+before the first Segment focuses the nearest Segment. A control in the `suffix` keeps its own
+click.
 
 ## Accessibility
 
@@ -147,6 +149,7 @@ invalid border.
 | --- | --- |
 | `[data-slot="segment-input"]` | The root. Also `[data-disabled]`, `[data-readonly]` and `[data-invalid]`. |
 | `[data-slot="segment-input-segment"]` | Each Segment. `[data-type]` is its key; also `[data-empty]` and `[data-pending]`. |
+| `[data-slot="segment-input-segments"]` | The row that holds the Segments and literals. |
 | `[data-slot="segment-input-literal"]` | Each literal, with `data-type="literal"`. |
 
 ## Gotchas

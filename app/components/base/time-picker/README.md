@@ -94,7 +94,7 @@ step is `hourStep` or `minuteStep`. `PageUp` and `PageDown` step the minute by t
 
 A click in the field opens the popover. `Escape`, a click outside, or focus that leaves the
 field closes it. A click on an option sets that Segment, keeps the popover open and focuses the
-Segment.
+Segment. Each column keeps its selected option in its centre.
 
 ## Accessibility
 
