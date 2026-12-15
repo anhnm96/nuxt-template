@@ -12,7 +12,7 @@ no focus: it only shows `aria-selected`, as the checkbox of a `Tree` does (ADR-0
 
 A native checkbox in each row costs one `Tab` stop for each row. The Transfer buttons come after
 the last row, so with 200 Items a keyboard user presses `Tab` about 200 times to reach them. A
-listbox is one stop. It also keeps a later Virtual List possible: `Listbox.vue` keeps the Active
+listbox is one stop. It also makes the Virtual List possible: `Listbox.vue` keeps the Active
 Option rendered.
 
 A screen reader announces a Checked Item as "selected". That is the word a multi-select listbox
@@ -116,11 +116,30 @@ Two Transfers of the same size give the same text. A screen reader may not read 
 again when its text does not change. So `announce` empties the region and writes the new text
 on the next tick.
 
+## A Virtual List is the Listbox one
+
+`virtual` goes to `Listbox.vue` through `provideListbox`, so both lists use the engine that
+`Select` uses: fixed row heights, the Active Option kept rendered, and the same overscan. Checks,
+Select all, a Shift range and a Transfer work on the Items, not on the rows, so they need no
+change.
+
+The row height is the consumer's to give. A description or the `#item` slot makes a row higher
+than 32px, and only the consumer knows its own content. A default that guessed from
+`itemDescription` would still be wrong for a slot. A warning in development covers the usual
+mistake.
+
+A list needs a fixed height, or a Virtual List renders every row. The list is `h-64` with
+`flex-auto`: the height is 256px, and the list grows when the TransferList has a height. With
+`flex-1`, the list took the height of its content and did not scroll.
+
+The `title` of a row button is made when the row first renders, and kept until the other list
+or the locale changes. A list of 10,000 Items then does not format 10,000 labels on each
+Transfer.
+
 ## Out of scope
 
 - **Reordering the Chosen List.** The model keeps an order so that a control for it can come
   later with no API change.
 - **A Transfer by double-click.** A double-click also toggles the check two times. The row
   button gives the one-click Transfer instead.
-- **Groups and a Virtual List.** `Listbox.vue` draws both for `Select`. A TransferList plans
-  for a few hundred Items, so neither is built yet.
+- **Groups.** `Listbox.vue` draws them for `Select`. A TransferList has no use for them yet.

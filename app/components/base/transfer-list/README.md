@@ -114,6 +114,33 @@ const group = reactive<Record<TransferListSide, string | null>>({ available: nul
 </template>
 ```
 
+## Virtual List
+
+`virtual` makes both lists Virtual Lists. Each list renders only its Rendered Rows: the rows in
+view and a few on each side. The document then holds some tens of rows, whatever the number of
+Items. Use it for more than a few hundred Items.
+
+```vue
+<template>
+  <TransferList v-model="chosen" virtual :items="products" item-value="id" item-label="name" />
+</template>
+```
+
+The keyboard, the checks and the Transfers do not change. Three things do:
+
+- **Every row has one height**, 32px by default. That is the height of a row with only a Label.
+  Content that is higher is cut. A row with a description is 46px high, so pass
+  `:virtual="{ optionHeight: 46 }"`. Measure the height of a row from the `#item` slot, and pass
+  it the same way. In development, a warning shows when `itemDescription` is set and `virtual`
+  has no `optionHeight`.
+- **Each row carries `aria-posinset` and `aria-setsize`**, because a screen reader cannot count
+  rows that are not in the document.
+- **Only the rendering changes.** Each Transfer and each keystroke of the search still reads
+  every Item. The design target is about 10,000 Items in each list.
+
+Four rows render outside the view on each side. If a fast drag of the scrollbar shows a gap,
+pass more: `:virtual="{ overscan: 10 }"`.
+
 ## Props
 
 | Prop | Type | Default | What it does |
@@ -131,6 +158,7 @@ const group = reactive<Record<TransferListSide, string | null>>({ available: nul
 | `searchPlaceholder` | `string` | `transfer_list.search` | The placeholder of both search fields. |
 | `emptyText` | `string` | `transfer_list.empty` | Shown in a list that has no Items. |
 | `noMatchText` | `string` | `transfer_list.no_match` | Shown in a list whose search or `filter` hides every Item. |
+| `virtual` | `boolean \| { optionHeight?: number, overscan?: number }` | `false` | Makes both lists Virtual Lists. See [Virtual List](#virtual-list). |
 | `modelValue` | `K[]` | `[]` | The Keys of the Chosen Items, in the order the Chosen List shows them. |
 
 A default in `code` is an i18n key in the `common` locale files.
@@ -210,7 +238,8 @@ on it.
 ## Styling
 
 The lists sit in a row from the `md` breakpoint and in a column below it. In a column the
-buttons turn their chevrons to point down and up. Each list is `h-64` and scrolls.
+buttons turn their chevrons to point down and up. Each list is `h-64` and scrolls. Give the
+TransferList a height, for example `class="h-[32rem]"`, and the lists grow to fill it.
 
 | Hook | Element |
 | --- | --- |
@@ -230,7 +259,9 @@ buttons turn their chevrons to point down and up. Each list is `h-64` and scroll
 
 - **The user cannot reorder the Chosen List.** The model keeps an order, but the component has
   no control to change it. Change the order in the model yourself.
-- **There is no Virtual List.** Every row is in the document. Plan for a few hundred Items.
+- **Without `virtual`, every row is in the document.** Plan for a few hundred Items, or turn on
+  `virtual`.
+- **A Virtual List cuts a row that is higher than `optionHeight`.** See [Virtual List](#virtual-list).
 - **Checks are internal.** No prop or event exposes the Checked Items, and changing `items`
   does not clear them.
 - **There are no Groups.** `items` is a flat array.

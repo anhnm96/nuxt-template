@@ -1,3 +1,5 @@
+import type { VirtualProp } from '../listbox/useVirtualRows'
+
 /** The normalised view of an Item that both lists draw. */
 export interface TransferOption<I, K extends Key = Key> {
   item: I
@@ -10,6 +12,12 @@ export interface TransferOption<I, K extends Key = Key> {
 }
 
 export type TransferListSide = 'available' | 'chosen'
+
+/**
+ * The `VirtualProp` of `Listbox` without `groupHeight`: the lists have no Groups. `true` uses a
+ * 32px row and the default overscan.
+ */
+export type TransferVirtualProp = boolean | Omit<Exclude<VirtualProp, boolean>, 'groupHeight'>
 
 /**
  * The chevron that points from each list at the other one. It points down and up when the lists

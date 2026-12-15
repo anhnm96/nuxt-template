@@ -61,6 +61,20 @@ const members = ref([1, 4])
 // One selected group for each list. `null` shows every group.
 const groupFilter = reactive<Record<TransferListSide, string | null>>({ available: null, chosen: null })
 
+interface Product {
+  id: number
+  name: string
+  sku: string
+}
+
+const products: Product[] = Array.from({ length: 10_000 }, (_, index) => ({
+  id: index,
+  name: `Product ${String(index + 1).padStart(5, '0')}`,
+  sku: `SKU-${(index * 7919 % 100_000).toString().padStart(5, '0')}`,
+}))
+const chosenProducts = ref([2, 40, 9_999])
+const chosenSkus = ref<number[]>([])
+
 function groupName(id: string) {
   return groups.find(g => g.id === id)?.name ?? id
 }
@@ -166,6 +180,40 @@ function hashColor(str: string) {
       </TransferList>
       <p class="text-sm text-muted">
         Model: <code>{{ members }}</code>
+      </p>
+    </section>
+    <!-- virtual lists -->
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-bold">
+        Virtual lists (10,000 products)
+      </h2>
+      <TransferList
+        v-model="chosenProducts"
+        :items="products"
+        item-value="id"
+        item-label="name"
+        :item-keywords="(p: Product) => [p.sku]"
+        available-label="Catalog"
+        chosen-label="Chosen products"
+        searchable
+        virtual
+      />
+      <p class="text-sm text-muted">
+        Chosen: {{ chosenProducts.length }}
+      </p>
+      <TransferList
+        v-model="chosenSkus"
+        :items="products"
+        item-value="id"
+        item-label="name"
+        :item-description="(p: Product) => p.sku"
+        available-label="Catalog with SKUs"
+        chosen-label="Chosen products"
+        searchable
+        :virtual="{ optionHeight: 46 }"
+      />
+      <p class="text-sm text-muted">
+        Chosen: {{ chosenSkus.length }}
       </p>
     </section>
   </main>

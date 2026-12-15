@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="I, K extends Key = Key">
-import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListSide, TransferOption } from './types'
+import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListSide, TransferOption, TransferVirtualProp } from './types'
 import type { ListOption } from '~/composables/useOptionList'
 import Checkbox from '~/components/Checkbox.vue'
 import { provideListbox } from '../listbox/context'
@@ -23,6 +23,7 @@ const props = defineProps<{
   searchPlaceholder: string
   emptyText: string
   noMatchText: string
+  virtual?: TransferVirtualProp
 }>()
 
 const emit = defineEmits<{ transfer: [list: TransferListSide, option: TransferOption<I, K>] }>()
@@ -44,7 +45,7 @@ type PaneOption = ListOption<TransferOption<I, K>>
 // Each Option holds a TransferOption, and its Value is the Key, so `checked` is the selection.
 const ACCESSORS = { itemValue: 'key', itemLabel: 'label', itemKeywords: 'keywords' } as const
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const id = useId()
 const listId = `${id}-listbox`
 const labelId = `${id}-label`
@@ -94,9 +95,23 @@ const checkedCount = computed(() => {
   return props.options.filter(o => set.has(o.key)).length
 })
 
-// Built when the list or the target changes, not on each check or each keystroke.
-const rowTransferLabels = computed(() => new Map(props.options.map(o =>
-  [o.key, t('transfer_list.move_item_to', { item: o.label, list: props.targetLabel })])))
+/**
+ * A cache for each target and locale. A row formats its label when it first renders, not on each
+ * check. A Transfer keeps the cache, and a Virtual List formats only the rows it renders.
+ */
+const rowTransferLabel = computed(() => {
+  const list = props.targetLabel
+  const lang = locale.value
+  const cache = new WeakMap<TransferOption<I, K>, string>()
+  return (option: TransferOption<I, K>) => {
+    let label = cache.get(option)
+    if (label === undefined) {
+      label = t('transfer_list.move_item_to', { item: option.label, list }, { locale: lang })
+      cache.set(option, label)
+    }
+    return label
+  }
+})
 
 const pane = useTemplateRef<HTMLElement>('pane')
 const listbox = useTemplateRef<{ $el: HTMLElement }>('listbox')
@@ -238,7 +253,7 @@ provideListbox({
   ...optionList,
   setActiveIndex: hoverIndex,
   isUnselectable: isLocked,
-}, onOptionClick)
+}, onOptionClick, () => props.virtual)
 </script>
 
 <template>
@@ -283,7 +298,7 @@ provideListbox({
     <Listbox
       :id="listId"
       ref="listbox"
-      class="h-64 max-h-none max-w-none min-w-0 flex-1 rounded-b-lg border-t border-elevated outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      class="h-64 max-h-none max-w-none min-w-0 flex-auto rounded-b-lg border-t border-elevated outline-none focus-visible:ring-2 focus-visible:ring-primary"
       tabindex="0"
       :labelled-by="labelId"
       :aria-activedescendant="activeDescendantId"
@@ -314,7 +329,7 @@ provideListbox({
           tabindex="-1"
           aria-hidden="true"
           class="btn btn-text -my-1 shrink-0 rounded-full p-1"
-          :title="rowTransferLabels.get(option.item.key)"
+          :title="rowTransferLabel(option.item)"
           data-slot="transfer-list-row-transfer"
           @click.stop="emit('transfer', side, option.item)"
         >

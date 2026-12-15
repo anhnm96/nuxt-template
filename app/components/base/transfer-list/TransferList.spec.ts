@@ -1,6 +1,6 @@
 import type { DOMWrapper, VueWrapper } from '@vue/test-utils'
 import { flushPromises, mount } from '@vue/test-utils'
-import { h, ref } from 'vue'
+import { h, nextTick, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import en from '../../../../i18n/locales/en/common.json'
 import ja from '../../../../i18n/locales/ja/common.json'
@@ -310,6 +310,20 @@ describe('transferList', () => {
       expect(w.get('[data-slot="transfer-list-announcement"]').text()).toBe('1 item moved to Chosen')
     })
 
+    it('updates its tooltip when the other list gets a new label', async () => {
+      const w = mountList()
+      await w.setProps({ chosenLabel: 'Shown' })
+      expect(rowButton(available(w), 'Email').attributes('title')).toBe('Move Email to Shown')
+    })
+
+    it('updates its tooltip when the locale changes', async () => {
+      // A fixed label, so only the locale changes.
+      const w = mountList({ chosenLabel: 'Chosen' })
+      ;(w.vm as any).$i18n.locale = 'ja'
+      await nextTick()
+      expect(rowButton(available(w), 'Email').attributes('title')).toBe('EmailをChosenへ移動')
+    })
+
     it('does not exist on a Locked Item', () => {
       const w = mountList()
       expect(rowButton(available(w), 'Name').exists()).toBe(false)
@@ -464,6 +478,71 @@ describe('transferList', () => {
         await press(input, 'Escape')
         expect(input.element.value).toBe('')
       })
+    })
+  })
+
+  describe('virtual', () => {
+    const many = Array.from({ length: 1000 }, (_, n) => ({ id: `i${n}`, label: `Item ${n}` }))
+    const rows = (pane: DOMWrapper<Element>) => pane.findAll('[role="option"]')
+    // `getElementById` finds only a rendered row, so a label here also says that the row is rendered.
+    const activeLabel = (pane: DOMWrapper<Element>) => {
+      const id = listbox(pane).attributes('aria-activedescendant')
+      return id ? document.getElementById(id)?.querySelector('[data-slot="transfer-list-option"]')?.textContent?.trim() : undefined
+    }
+    async function focusList(pane: DOMWrapper<Element>) {
+      listbox(pane).element.focus()
+      await listbox(pane).trigger('focus')
+    }
+
+    beforeEach(() => {
+      // The test DOM has no layout.
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(256)
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('renders only the rows near the view, in each list', () => {
+      const w = mountList({ items: many, virtual: true, modelValue: ['i0', 'i1'] })
+      // 256 / 32 rows in view, 1 for a row in view in part after a scroll, and 4 after them
+      expect(rows(available(w))).toHaveLength(13)
+      expect(rows(available(w))[0]!.attributes('aria-setsize')).toBe('998')
+      expect(rows(chosen(w))).toHaveLength(2)
+      expect(listbox(available(w)).attributes('data-virtual')).toBe('')
+    })
+
+    it('scrolls to the Active Option, and keeps it rendered', async () => {
+      const w = mountList({ items: many, virtual: true })
+      await focusList(available(w))
+      await listbox(available(w)).trigger('keydown', { key: 'End' })
+      await nextTick()
+      // 1000 rows of 32, less the 256 of the view
+      expect(listbox(available(w)).element.scrollTop).toBe(31744)
+      expect(activeLabel(available(w))).toBe('Item 999')
+    })
+
+    it('checks and Transfers the rows that are not rendered', async () => {
+      const w = mountList({ items: many, virtual: true })
+      await selectAll(available(w)).trigger('change')
+      expect(count(available(w))).toBe('1000 / 1000')
+      await toChosen(w).trigger('click')
+      expect(lastModel(w)).toHaveLength(1000)
+      expect(count(chosen(w))).toBe('1000')
+    })
+
+    it('moves the Active Option to the row at its position after a Transfer', async () => {
+      const w = mountList({ items: many, virtual: true })
+      await focusList(available(w))
+      await listbox(available(w)).trigger('keydown', { key: 'End' })
+      await listbox(available(w)).trigger('keydown', { key: ' ' })
+      await toChosen(w).trigger('click')
+      await nextTick()
+      expect(activeLabel(available(w))).toBe('Item 998')
+      // The row of Item 998 is the last one, at 998 * 32. The view of 256 shows it whole.
+      const top = listbox(available(w)).element.scrollTop
+      expect(top).toBeLessThanOrEqual(998 * 32)
+      expect(top).toBeGreaterThanOrEqual(999 * 32 - 256)
     })
   })
 })

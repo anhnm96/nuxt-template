@@ -3,9 +3,10 @@ import type { OptionAccessor } from '~/composables/useOptionList'
 </script>
 
 <script setup lang="ts" generic="I, K extends Key = Key">
-import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListSide, TransferOption } from './types'
+import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListSide, TransferOption, TransferVirtualProp } from './types'
 import Button from '~/components/base/button/Button.vue'
 import { readAccessor, readKey } from '~/composables/useOptionList'
+import { DEFAULT_HEIGHTS } from '../listbox/useVirtualRows'
 import TransferListPane from './TransferListPane.vue'
 import { TRANSFER_ICONS } from './types'
 
@@ -39,6 +40,11 @@ export interface TransferListProps<I, K extends Key = Key> {
   emptyText?: string
   /** Shown in a list whose search or List Filter hides every Item. */
   noMatchText?: string
+  /**
+   * Makes both lists Virtual Lists. All rows must have the same height: `true` uses 32px, the
+   * height of a row with no description. Give `optionHeight` for a higher row.
+   */
+  virtual?: TransferVirtualProp
 }
 
 const props = defineProps<TransferListProps<I, K>>()
@@ -56,6 +62,17 @@ defineSlots<{
  * in it untouched. See ADR-0024.
  */
 const model = defineModel<K[]>({ default: () => [] })
+
+if (import.meta.dev) {
+  // A missing `optionHeight` warns, and a given one does not: the consumer can mean 32px.
+  const noHeight = () => {
+    const { virtual } = props
+    return virtual === true || (!!virtual && virtual.optionHeight === undefined)
+  }
+  watch(() => !!props.itemDescription && noHeight(), (cut) => {
+    if (cut) console.warn(`[TransferList] \`itemDescription\` makes a row higher than ${DEFAULT_HEIGHTS.optionHeight}px, the default of \`virtual\`. Give \`optionHeight\`, or the list cuts each row.`)
+  }, { immediate: true })
+}
 
 const SIDES = ['available', 'chosen'] as const satisfies readonly TransferListSide[]
 const OTHER = { available: 'chosen', chosen: 'available' } as const satisfies Record<TransferListSide, TransferListSide>
@@ -149,6 +166,7 @@ function transferRow(from: TransferListSide, option: TransferOption<I, K>) {
         :searchable="searchable"
         :custom-filter="!!$slots.filter"
         :filter="filter"
+        :virtual="virtual"
         v-bind="paneTexts"
         @transfer="transferRow"
       >
