@@ -321,7 +321,7 @@ provideListbox({
     >
       <template #option="{ option, selected }">
         <span class="min-w-0 flex-1" data-slot="transfer-list-option">
-          <slot name="item" :item="option.item.item" :checked="selected" :locked="option.item.locked">
+          <slot name="item" :item="option.item.item" :list="side" :label="option.label" :description="option.item.description" :checked="selected" :locked="option.item.locked">
             <span class="flex flex-col">
               <span class="leading-tight font-medium">{{ option.label }}</span>
               <span v-if="option.item.description" class="text-xs text-muted">{{ option.item.description }}</span>

@@ -57,10 +57,17 @@ const props = withDefaults(defineProps<TransferListProps<I, K>>(), { indicator: 
 
 defineSlots<{
   /** Replaces the search field of each list, for example with a group select and a search field. */
-  filter?: (props: TransferFilterSlotProps) => any
-  /** Replaces the Label and the description of a row. The checkbox stays. */
-  item?: (props: TransferItemSlotProps<I>) => any
-  empty?: (props: TransferEmptySlotProps) => any
+  'filter'?: (props: TransferFilterSlotProps) => any
+  /**
+   * Replaces the Label and the description of a row in both lists. The checkbox and the row
+   * button stay.
+   */
+  'item'?: (props: TransferItemSlotProps<I>) => any
+  /** Replaces `#item` in the Available List only. */
+  'available-item'?: (props: TransferItemSlotProps<I, 'available'>) => any
+  /** Replaces `#item` in the Chosen List only. */
+  'chosen-item'?: (props: TransferItemSlotProps<I, 'chosen'>) => any
+  'empty'?: (props: TransferEmptySlotProps) => any
 }>()
 
 /**
@@ -180,8 +187,14 @@ function transferRow(from: TransferListSide, option: TransferOption<I, K>) {
         <template #filter="slotProps">
           <slot name="filter" v-bind="slotProps" />
         </template>
+        <!-- The slot of the list comes first. When it renders nothing, `#item` renders. -->
         <template #item="slotProps">
-          <slot name="item" v-bind="slotProps" />
+          <slot v-if="slotProps.list === 'available'" name="available-item" v-bind="slotProps" list="available">
+            <slot name="item" v-bind="slotProps" />
+          </slot>
+          <slot v-else name="chosen-item" v-bind="slotProps" list="chosen">
+            <slot name="item" v-bind="slotProps" />
+          </slot>
         </template>
         <template #empty="slotProps">
           <slot name="empty" v-bind="slotProps" />

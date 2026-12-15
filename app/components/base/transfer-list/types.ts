@@ -31,8 +31,18 @@ export const TRANSFER_ICONS = {
 /** A List Filter. Return `false` to hide the Item from that list. See CONTEXT.md. */
 export type TransferListFilter<I> = (item: I, list: TransferListSide) => boolean
 
-export interface TransferItemSlotProps<I> {
+/**
+ * The props of the `#item` slot. `#available-item` and `#chosen-item` get the same props, with
+ * `L` set to their own list.
+ */
+export interface TransferItemSlotProps<I, L extends TransferListSide = TransferListSide> {
   item: I
+  /** The list that shows the row. */
+  list: L
+  /** The Label, from `itemLabel`. */
+  label: string
+  /** The description, from `itemDescription`. */
+  description: string | undefined
   checked: boolean
   locked: boolean
 }

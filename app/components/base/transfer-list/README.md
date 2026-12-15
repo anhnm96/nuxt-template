@@ -130,7 +130,7 @@ The keyboard, the checks and the Transfers do not change. Three things do:
 
 - **Every row has one height**, 32px by default. That is the height of a row with only a Label.
   Content that is higher is cut. A row with a description is 46px high, so pass
-  `:virtual="{ optionHeight: 46 }"`. Measure the height of a row from the `#item` slot, and pass
+  `:virtual="{ optionHeight: 46 }"`. Measure the height of a row from an item slot, and pass
   it the same way. In development, a warning shows when `itemDescription` is set and `virtual`
   has no `optionHeight`.
 - **Each row carries `aria-posinset` and `aria-setsize`**, because a screen reader cannot count
@@ -175,7 +175,9 @@ A default in `code` is an i18n key in the `common` locale files.
 | Slot | Props | Content |
 | --- | --- | --- |
 | `filter` | `{ list, query, setQuery }` | The area above the rows of each list, in place of the search field. `setQuery(text)` sets the Search Query. |
-| `item` | `{ item, checked, locked }` | The content of a row, in place of the Label and the description. The checkbox stays, and the slot content is the accessible name of the row. |
+| `item` | `{ item, list, label, description, checked, locked }` | The content of a row in both lists, in place of the Label and the description. The checkbox and the row button stay, and the slot content is the accessible name of the row. `label` and `description` come from `itemLabel` and `itemDescription`. |
+| `available-item` | same as `item`, with `list: 'available'` | The content of a row in the Available List only. Without it, the Available List uses `item`. |
+| `chosen-item` | same as `item`, with `list: 'chosen'` | The content of a row in the Chosen List only. Without it, the Chosen List uses `item`. |
 | `empty` | `{ list, query, filtered }` | The content of a list with no rows. `query` is the trimmed Search Query, or `''` when the list has no Items. `filtered` is `true` when the list has Items, but the search or `filter` hides all of them. |
 
 `TransferListSide`, `TransferListFilter` and the slot prop types are exported from
@@ -249,7 +251,7 @@ TransferList a height, for example `class="h-[32rem]"`, and the lists grow to fi
 | `data-slot="transfer-list-count"` | The count in a list header. |
 | `data-slot="transfer-list-filter"` | The area that holds the search field or the `#filter` slot. |
 | `data-slot="option"` | A row, the `role="option"` element. |
-| `data-slot="transfer-list-option"` | The content of a row: the Label and the description, or the `#item` slot. |
+| `data-slot="transfer-list-option"` | The content of a row: the Label and the description, or an item slot. |
 | `data-slot="transfer-list-row-transfer"` | The button at the end of a row. |
 | `data-slot="transfer-list-empty"` | The content of a list with no rows. |
 | `data-slot="transfer-list-to-chosen"` | The button that Transfers to the Chosen List. |
@@ -263,6 +265,11 @@ TransferList a height, for example `class="h-[32rem]"`, and the lists grow to fi
 - **Without `virtual`, every row is in the document.** Plan for a few hundred Items, or turn on
   `virtual`.
 - **A Virtual List cuts a row that is higher than `optionHeight`.** See [Virtual List](#virtual-list).
+  Both lists use one `optionHeight`, so `#available-item` and `#chosen-item` must give rows of
+  the same height.
+- **A row holds content only.** Each row is a `role="option"`, and an option cannot hold
+  interactive children. Put text, an avatar or a badge in an item slot, not a button, a link or
+  a field.
 - **Checks are internal.** No prop or event exposes the Checked Items, and changing `items`
   does not clear them.
 - **There are no Groups.** `items` is a flat array.

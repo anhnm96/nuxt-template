@@ -227,6 +227,47 @@ describe('transferList', () => {
     expect(available(w).findAll('b').map(b => b.text())).toEqual(['name!', 'email', 'company', 'role', 'plan'])
     expect(chosen(w).text()).toContain('none in chosen')
   })
+
+  describe('item slots of each list', () => {
+    const tagged = (tag: string) => ({ item, list }: { item: Column, list: string }) => h('b', `${tag}:${list}:${item.id}`)
+    const texts = (pane: DOMWrapper<Element>) => pane.findAll('b').map(b => b.text())
+
+    it('renders each list slot only in its own list', () => {
+      const w = mountList({ modelValue: ['email'] }, { 'available-item': tagged('a'), 'chosen-item': tagged('c') })
+      expect(texts(available(w))).toEqual(['a:available:name', 'a:available:company', 'a:available:role', 'a:available:plan'])
+      expect(texts(chosen(w))).toEqual(['c:chosen:email'])
+    })
+
+    it('falls back to #item, then to the Label and the description', () => {
+      const w = mountList({ modelValue: ['email'] }, { 'chosen-item': tagged('c') })
+      expect(available(w).findAll('b')).toHaveLength(0)
+      expect(labels(available(w))).toEqual(['Name', 'Company', 'Role', 'Plan'])
+
+      const both = mountList({ modelValue: ['email'] }, { 'item': tagged('i'), 'chosen-item': tagged('c') })
+      expect(texts(available(both))).toEqual(['i:available:name', 'i:available:company', 'i:available:role', 'i:available:plan'])
+      expect(texts(chosen(both))).toEqual(['c:chosen:email'])
+    })
+
+    it('gives the slot the Label, the description and the state of the row', async () => {
+      const seen: Record<string, unknown>[] = []
+      const w = mountList({ modelValue: ['email', 'name'] }, {
+        'chosen-item': (props: Record<string, unknown>) => {
+          seen.push(props)
+          return h('b', String(props.label))
+        },
+      })
+      await rowCheckbox(chosen(w), 'Email').trigger('click')
+      const last = (label: string) => seen.findLast(p => p.label === label)!
+      expect(last('Email')).toMatchObject({ list: 'chosen', label: 'Email', description: 'Primary contact address', checked: true, locked: false })
+      expect(last('Name')).toMatchObject({ list: 'chosen', description: undefined, checked: false, locked: true })
+    })
+
+    it('keeps the checkbox and the row button around the slot content', () => {
+      const w = mountList({ modelValue: ['email'] }, { 'chosen-item': tagged('c') })
+      expect(row(chosen(w), 'c:chosen:email').find('input[type="checkbox"]').exists()).toBe(true)
+      expect(row(chosen(w), 'c:chosen:email').find('[data-slot="transfer-list-row-transfer"]').exists()).toBe(true)
+    })
+  })
   describe('list filter', () => {
     it('narrows each list, and runs again when its own state changes', async () => {
       const hideRole = ref(true)

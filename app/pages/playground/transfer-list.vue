@@ -124,11 +124,18 @@ function hashColor(str: string) {
         searchable
         indicator="tick"
       >
-        <template #item="{ item }">
+        <!-- Each list has its own row. Both rows are one line high. -->
+        <template #available-item="{ item, label }">
+          <span class="flex items-center gap-2">
+            <span>{{ label }}</span>
+            <span class="text-xs text-muted">{{ item.owner }}</span>
+          </span>
+        </template>
+        <template #chosen-item="{ item, label }">
           <span class="flex items-center gap-2">
             <span class="inline-block size-3 shrink-0 rounded-full" :style="{ backgroundColor: hashColor(item.name) }" />
-            <span>{{ item.name }}</span>
-            <span class="text-xs text-muted">{{ item.owner }}</span>
+            <span class="font-medium">{{ label }}</span>
+            <span class="rounded-full border border-elevated px-1.5 text-xs leading-tight text-muted">{{ item.owner }}</span>
           </span>
         </template>
         <template #empty="{ list, query }">

@@ -118,6 +118,22 @@ the List Filter applies on top of the search. Narrowing `items` instead would br
 an Item filtered out of `items` leaves the Chosen List too, and its Key becomes an Unresolved
 Value.
 
+## Each list has its own item slot
+
+The two lists often show an Item differently: a short row to pick from, and a richer row for
+what is chosen. `#available-item` and `#chosen-item` give each list its own template, and each
+falls back to `#item`, so one template for both lists still works.
+
+Compound components were the other option: the consumer writes out the two panes, and the
+panes share the model, the checks and the live region through a context. That gives more
+control of the layout, but each consumer then writes out both panes and the buttons to get a
+TransferList at all. Named slots give a template for each list at no such cost.
+
+`TransferList` passes one `#item` slot to each pane, always, and picks the slot of the list
+inside it. A slot under `v-if` would make the slots dynamic, and Vue would then render both
+lists again on each render of the parent. A slot that renders nothing lets the next one, and
+then the pane's own content, show.
+
 ## The live region is emptied before each message
 
 Two Transfers of the same size give the same text. A screen reader may not read a live region
@@ -131,7 +147,7 @@ on the next tick.
 Select all, a Shift range and a Transfer work on the Items, not on the rows, so they need no
 change.
 
-The row height is the consumer's to give. A description or the `#item` slot makes a row higher
+The row height is the consumer's to give. A description or an item slot makes a row higher
 than 32px, and only the consumer knows its own content. A default that guessed from
 `itemDescription` would still be wrong for a slot. A warning in development covers the usual
 mistake.
