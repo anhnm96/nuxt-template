@@ -159,6 +159,7 @@ host. The Select README shows the same mode from the consumer's side, in
 | `multiselectable` | `boolean` | `false` | Sets `aria-multiselectable`. It does not change what a click does. |
 | `emptyText` | `string` | — | The text of the empty state. It has no default, so the empty state is blank without it or the `#empty` slot. |
 | `query` | `string` | — | Passed to the `#empty` slot. |
+| `indicator` | `ListboxIndicator` (`'tick' \| 'checkbox'`) | `'tick'` | How a Row shows `aria-selected`: a check mark, or a checkbox that is only a picture of the state. A screen reader hears the same in both. |
 
 `Listbox` has no events. A click on an Option calls `onOptionSelect` from the context.
 
@@ -180,8 +181,10 @@ the `#option` slot of `Listbox`.
 
 ```ts
 function provideListbox(
-  list: Pick<ListboxContext, 'activeKey' | 'isSelected' | 'setActiveIndex' | 'setScrollToIndex'>,
-  onOptionSelect: (option: ListOption<any>) => void,
+  list: Pick<ListboxContext, 'activeKey' | 'isSelected' | 'setActiveIndex' | 'setScrollToIndex'
+  | 'checkedState' | 'isUnselectable' | 'onOptionPress'>
+  & { reachEnd?: (byUser: boolean) => void, canLoadMore?: Readonly<Ref<boolean>> },
+  onOptionSelect: (option: ListOption<any>, event?: MouseEvent) => void,
   virtual?: () => VirtualProp | undefined,
 ): void
 ```
@@ -191,7 +194,7 @@ function provideListbox(
 | Input | Result |
 | --- | --- |
 | Pointer moves over an Option | The Option becomes the Active Option. The list does not scroll. A disabled Option does not become active. |
-| Press on an Option | Focus stays where it is; `mousedown` is cancelled. |
+| Press on an Option | Focus stays where it is; `mousedown` is cancelled. Calls `onOptionPress(index)` when the host gives it. A disabled Option does not call it. |
 | Click on an Option | Calls `onOptionSelect(option)`. A disabled Option does nothing. |
 
 There is no Keyboard section, because the host owns the keys.

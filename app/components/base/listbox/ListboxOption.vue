@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T">
+import type { ListboxIndicator } from './Listbox.vue'
 import type { ListOption } from '~/composables/useOptionList'
 import { injectListboxContext } from './context'
 
@@ -14,10 +15,10 @@ const props = defineProps<{
   /** Index within Visible Options, so hovering can move the Active Option. */
   index: number
   /** See the `indicator` prop of `Listbox`. */
-  indicator?: 'tick' | 'checkbox'
+  indicator?: ListboxIndicator
 }>()
 
-const { activeKey, isSelected: isOptionSelected, setActiveIndex, onOptionSelect, checkedState, isUnselectable: isUnselectableOption } = injectListboxContext()
+const { activeKey, isSelected: isOptionSelected, setActiveIndex, onOptionSelect, checkedState, isUnselectable: isUnselectableOption, onOptionPress } = injectListboxContext()
 
 const checked = computed(() => checkedState?.(props.option))
 const isSelected = computed(() => checked.value === undefined ? isOptionSelected(props.option) : checked.value === true)
@@ -47,7 +48,7 @@ function onClick(event: MouseEvent) {
     :data-disabled="isUnselectable || undefined"
     data-slot="option"
     @mousemove="!isUnselectable && setActiveIndex(index)"
-    @mousedown.prevent
+    @mousedown.prevent="!isUnselectable && onOptionPress?.(index)"
     @click="onClick"
   >
     <span class="select-option-check" aria-hidden="true">

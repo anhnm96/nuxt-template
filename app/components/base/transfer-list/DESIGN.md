@@ -9,6 +9,8 @@ arrays, is in [ADR-0024](../../../../docs/adr/0024-transfer-list-model-is-the-ch
 Each list is a `role="listbox"` with `aria-multiselectable`, and each row is an option whose
 `aria-selected` says whether it is checked. The checkbox in the row is `aria-hidden` and takes
 no focus: it only shows `aria-selected`, as the checkbox of a `Tree` does (ADR-0018).
+`indicator="tick"` replaces it with the check mark of `Select`, another picture of the same
+state.
 
 A native checkbox in each row costs one `Tab` stop for each row. The Transfer buttons come after
 the last row, so with 200 Items a keyboard user presses `Tab` about 200 times to reach them. A
@@ -38,14 +40,20 @@ The field keeps the keys that a text field needs: `Space`, `Home`/`End`, `Shift`
 `Escape` clears the search. A combobox that is always expanded has nothing to close.
 
 A press on a row does not move the focus (see `ListboxOption`). The list then takes the focus
-itself, unless the pane has it already, so the keyboard continues from the row.
+itself, unless the pane has it already, so the keyboard continues from the row. A script gives
+that focus, and a browser shows the ring for a focus from a script. So the pane gives
+`focusVisible: false`: the ring shows for the keyboard, and not for a click.
 
 ## Where the Active Option goes
 
 - A list has no Active Option until it gets the focus. The focus puts it on the first row.
   APG also allows the first checked row, but a list can have many checks, far down.
-- Only the focus gives a list an Active Option. Without the focus, hover does not move it, and a
-  `:hover` style shows the row instead. A search does not make one either.
+- A press puts it on the pressed row at once, and a click does too. A press that gives the focus
+  does not put it on the first row: that would scroll the list, and the click would land on
+  another row. A press on a Locked Item does not move it, as hover does not. If that press gives
+  the focus, the focus puts it on the first row.
+- Only the focus or a press gives a list an Active Option. Without the focus, hover does not move
+  it, and a `:hover` style shows the row instead. A search does not make one either.
 - It stays when the focus leaves, so a return continues from the same row. A style hides it, and
   the chevron of its row, while the pane has no focus.
 - A new search puts it on the first match, and it follows the first match until the user moves

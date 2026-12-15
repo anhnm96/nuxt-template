@@ -15,9 +15,9 @@ The two halves are separate on purpose.
 
 - **Props on `Listbox`:** `state`, `groups`, `query`, the ids and the texts. These decide what
   is on screen.
-- **`ListboxContext` for `ListboxOption`:** `activeKey`, `isSelected`, `setActiveIndex` and
-  `onOptionSelect`. These decide how a row that is already on screen looks and what a click on
-  it does.
+- **`ListboxContext` for `ListboxOption`:** `activeKey`, `isSelected`, `setActiveIndex`,
+  `onOptionPress` and `onOptionSelect`. These decide how a row that is already on screen looks
+  and what a press or a click on it does.
 - **`ListboxContext` for `Listbox`:** `virtual` and `setScrollToIndex`. `virtual` is a mode and
   not content, so no host freezes it, and the context saves a prop through each host's popup.
 
@@ -45,7 +45,8 @@ While `state` is `loading`, no element carries the listbox `id`. A host must the
 
 Options render per Group and navigate as one flat list of Visible Options. `layoutRows` in
 `useVirtualRows.ts` computes each Group's offset one time for each list, and each row receives
-its index within Visible Options. Pointer hover passes that index to `setActiveIndex`.
+its index within Visible Options. Pointer hover passes that index to `setActiveIndex`, and a
+press passes it to `onOptionPress`.
 
 ## `Listbox` scrolls, and the model does not
 

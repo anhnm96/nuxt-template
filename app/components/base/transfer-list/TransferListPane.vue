@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="I, K extends Key = Key">
+import type { ListboxIndicator } from '../listbox/Listbox.vue'
 import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListSide, TransferOption, TransferVirtualProp } from './types'
 import type { ListOption } from '~/composables/useOptionList'
 import Checkbox from '~/components/Checkbox.vue'
@@ -24,6 +25,7 @@ const props = defineProps<{
   emptyText: string
   noMatchText: string
   virtual?: TransferVirtualProp
+  indicator: ListboxIndicator
 }>()
 
 const emit = defineEmits<{ transfer: [list: TransferListSide, option: TransferOption<I, K>] }>()
@@ -155,11 +157,15 @@ function onFocus() {
   if (activeIndex.value === -1) navigate(firstEnabledIndex())
 }
 
-// Only the focus gives the list an Active Option. Without it, the `:hover` style shows the row.
-function hoverIndex(index: number) {
-  if (!hasFocus.value || index === activeIndex.value) return
+/** Without a scroll: a scroll under the pointer would move another row under it. */
+function activate(index: number) {
   optionList.setActiveIndex(index)
   onUserMove()
+}
+
+// Only the focus gives the list an Active Option. Without it, the `:hover` style shows the row.
+function hoverIndex(index: number) {
+  if (hasFocus.value && index !== activeIndex.value) activate(index)
 }
 
 /** The Key of the Option that the user last toggled, or reached with `Shift` and an arrow. A range starts here. */
@@ -238,21 +244,24 @@ function onFieldKeydown(event: KeyboardEvent) {
 }
 
 function onOptionClick(option: PaneOption, event?: MouseEvent) {
+  // The press moved the Active Option already. A click with no press, such as one from
+  // assistive technology, must move it too.
+  activate(visibleOptions.value.indexOf(option))
   if (event?.shiftKey) checkRange(option)
   else toggle(option)
-  onUserMove()
 }
 
-// A press on a row does not move the focus (see `ListboxOption`). The list takes the focus, unless
-// the pane has it already, so the search field, or the `#filter` slot, keeps it.
+// The row's own press comes first, so `onFocus` finds its Active Option. See DESIGN.md, "The focus
+// stays on the list" and "Where the Active Option goes".
 function onListMousedown() {
-  if (!hasFocus.value) listbox.value?.$el.focus({ preventScroll: true })
+  if (!hasFocus.value) listbox.value?.$el.focus({ preventScroll: true, focusVisible: false })
 }
 
 provideListbox({
   ...optionList,
   setActiveIndex: hoverIndex,
   isUnselectable: isLocked,
+  onOptionPress: activate,
 }, onOptionClick, () => props.virtual)
 </script>
 
@@ -304,7 +313,7 @@ provideListbox({
       :aria-activedescendant="activeDescendantId"
       :state="visibleOptions.length ? 'options' : 'empty'"
       :groups="groups"
-      indicator="checkbox"
+      :indicator="indicator"
       multiselectable
       @focus="onFocus"
       @keydown="onListKeydown"

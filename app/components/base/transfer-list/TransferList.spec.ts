@@ -417,6 +417,34 @@ describe('transferList', () => {
       expect(active(available(w))).toBe('Role')
     })
 
+    it('moves the Active Option to a clicked row, also when the click gives the focus', async () => {
+      const w = mountList()
+      // `useFocusWithin` listens from the first render after the mount.
+      await nextTick()
+      await focusList(available(w))
+      await row(available(w), 'Email').trigger('mousemove')
+      expect(active(available(w))).toBe('Email')
+      ;(document.activeElement as HTMLElement).blur()
+      await row(available(w), 'Role').trigger('mousemove')
+      await row(available(w), 'Role').trigger('mousedown')
+      await row(available(w), 'Role').trigger('click')
+      expect(active(available(w))).toBe('Role')
+      expect(row(available(w), 'Role').attributes('aria-selected')).toBe('true')
+    })
+
+    it('moves the Active Option on a press, before the click', async () => {
+      const w = mountList()
+      await nextTick()
+      await focusList(available(w))
+      await row(available(w), 'Role').trigger('mousedown')
+      expect(active(available(w))).toBe('Role')
+      expect(row(available(w), 'Role').attributes('aria-selected')).toBe('false')
+      await row(available(w), 'Name').trigger('mousedown')
+      await row(available(w), 'Name').trigger('click')
+      expect(active(available(w))).toBe('Role')
+      expect(row(available(w), 'Name').attributes('aria-selected')).toBe('false')
+    })
+
     it('does not make an Active Option from a search while the list has no focus', async () => {
       const w = mountList({}, {
         filter: ({ setQuery }: { setQuery: (q: string) => void }) => h('button', { class: 'set-query', onClick: () => setQuery('pla') }),
@@ -481,6 +509,29 @@ describe('transferList', () => {
     })
   })
 
+  describe('indicator', () => {
+    const mark = (pane: DOMWrapper<Element>, label: string) => row(pane, label).get('.select-option-check')
+
+    it('shows a check mark, not a checkbox, with `tick`', async () => {
+      const w = mountList({ indicator: 'tick' })
+      expect(available(w).findAll('[role="option"] input[type="checkbox"]')).toHaveLength(0)
+      expect(mark(available(w), 'Email').element.children).toHaveLength(0)
+      await row(available(w), 'Email').trigger('click')
+      expect(row(available(w), 'Email').attributes('aria-selected')).toBe('true')
+      expect(mark(available(w), 'Email').element.children).toHaveLength(1)
+      await toChosen(w).trigger('click')
+      expect(lastModel(w)).toEqual(['email'])
+    })
+
+    it('keeps the Select all checkbox with `tick`', async () => {
+      const w = mountList({ indicator: 'tick' })
+      expect(available(w).findAll('input[type="checkbox"]')).toHaveLength(1)
+      await selectAll(available(w)).setValue(true)
+      expect((selectAll(available(w)).element as HTMLInputElement).checked).toBe(true)
+      expect(row(available(w), 'Email').attributes('aria-selected')).toBe('true')
+    })
+  })
+
   describe('virtual', () => {
     const many = Array.from({ length: 1000 }, (_, n) => ({ id: `i${n}`, label: `Item ${n}` }))
     const rows = (pane: DOMWrapper<Element>) => pane.findAll('[role="option"]')
@@ -529,6 +580,19 @@ describe('transferList', () => {
       await toChosen(w).trigger('click')
       expect(lastModel(w)).toHaveLength(1000)
       expect(count(chosen(w))).toBe('1000')
+    })
+
+    it('does not scroll to the first row when a click gives the focus', async () => {
+      const w = mountList({ items: many, virtual: true })
+      const list = listbox(available(w))
+      list.element.scrollTop = 3000
+      await list.trigger('scroll')
+      const target = rows(available(w)).find(r => r.text() === 'Item 95')!
+      await target.trigger('mousedown')
+      await target.trigger('click')
+      expect(list.element.scrollTop).toBe(3000)
+      expect(activeLabel(available(w))).toBe('Item 95')
+      expect(count(available(w))).toBe('1 / 1000')
     })
 
     it('moves the Active Option to the row at its position after a Transfer', async () => {

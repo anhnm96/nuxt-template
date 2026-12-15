@@ -122,6 +122,7 @@ function hashColor(str: string) {
         available-label="Other calendars"
         chosen-label="My calendars"
         searchable
+        indicator="tick"
       >
         <template #item="{ item }">
           <span class="flex items-center gap-2">

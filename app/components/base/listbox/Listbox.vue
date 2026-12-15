@@ -18,6 +18,12 @@ import { toRowHeights, useVirtualRows } from './useVirtualRows'
  */
 export type ListboxState = 'loading' | 'options' | 'empty'
 
+/**
+ * How a Row shows `aria-selected`. `tick` draws a check mark. `checkbox` draws a checkbox that
+ * is only a picture of the state, as `Tree` does. A screen reader hears the same in both.
+ */
+export type ListboxIndicator = 'tick' | 'checkbox'
+
 const props = defineProps<{
   /** The listbox id. The host's control names it in `aria-controls`. */
   id: string
@@ -45,12 +51,8 @@ const props = defineProps<{
    * slot.
    */
   trailing?: ListOption<any> | null
-  /**
-   * How a Row shows `aria-selected`. `checkbox` draws a checkbox that is only a picture of the
-   * state, as `Tree` does.
-   * @defaultValue 'tick'
-   */
-  indicator?: 'tick' | 'checkbox'
+  /** @defaultValue 'tick' */
+  indicator?: ListboxIndicator
 }>()
 
 const { activeKey, virtual, setScrollToIndex, onEndReached, canLoadMore } = injectListboxContext()

@@ -18,6 +18,11 @@ export interface ListboxContext {
    */
   onOptionSelect: (option: ListOption<any>, event?: MouseEvent) => void
   /**
+   * A press on a Row that the user can select, before the click. A host whose list takes the focus
+   * on a press moves the Active Option here, as `TransferList` does.
+   */
+  onOptionPress?: (index: number) => void
+  /**
    * `Listbox` gives the list the function that scrolls an Option into view. Only `Listbox`
    * knows which Rows are in the document.
    */
@@ -55,7 +60,7 @@ export const [provideListboxContext, injectListboxContext]
  * `useOptionList`, or of a composable that passes its members through.
  */
 export function provideListbox(
-  list: Pick<ListboxContext, 'activeKey' | 'isSelected' | 'setActiveIndex' | 'setScrollToIndex' | 'checkedState' | 'isUnselectable'>
+  list: Pick<ListboxContext, 'activeKey' | 'isSelected' | 'setActiveIndex' | 'setScrollToIndex' | 'checkedState' | 'isUnselectable' | 'onOptionPress'>
     & { reachEnd?: (byUser: boolean) => void, canLoadMore?: Readonly<Ref<boolean>> },
   onOptionSelect: ListboxContext['onOptionSelect'],
   virtual: ListboxContext['virtual'] = () => undefined,
@@ -71,5 +76,6 @@ export function provideListbox(
     canLoadMore: list.canLoadMore && (() => list.canLoadMore!.value),
     checkedState: list.checkedState,
     isUnselectable: list.isUnselectable,
+    onOptionPress: list.onOptionPress,
   })
 }

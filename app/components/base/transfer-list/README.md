@@ -158,6 +158,7 @@ pass more: `:virtual="{ overscan: 10 }"`.
 | `searchPlaceholder` | `string` | `transfer_list.search` | The placeholder of both search fields. |
 | `emptyText` | `string` | `transfer_list.empty` | Shown in a list that has no Items. |
 | `noMatchText` | `string` | `transfer_list.no_match` | Shown in a list whose search or `filter` hides every Item. |
+| `indicator` | `'checkbox' \| 'tick'` | `'checkbox'` | How a row shows that it is checked: a checkbox or a check mark. Both lists use it. A screen reader hears the same in both. |
 | `virtual` | `boolean \| { optionHeight?: number, overscan?: number }` | `false` | Makes both lists Virtual Lists. See [Virtual List](#virtual-list). |
 | `modelValue` | `K[]` | `[]` | The Keys of the Chosen Items, in the order the Chosen List shows them. |
 

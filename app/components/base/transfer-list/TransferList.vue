@@ -3,6 +3,7 @@ import type { OptionAccessor } from '~/composables/useOptionList'
 </script>
 
 <script setup lang="ts" generic="I, K extends Key = Key">
+import type { ListboxIndicator } from '../listbox/Listbox.vue'
 import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListSide, TransferOption, TransferVirtualProp } from './types'
 import Button from '~/components/base/button/Button.vue'
 import { readAccessor, readKey } from '~/composables/useOptionList'
@@ -45,9 +46,14 @@ export interface TransferListProps<I, K extends Key = Key> {
    * height of a row with no description. Give `optionHeight` for a higher row.
    */
   virtual?: TransferVirtualProp
+  /**
+   * How a row shows that it is checked: a checkbox or a check mark. Both lists use it.
+   * @defaultValue 'checkbox'
+   */
+  indicator?: ListboxIndicator
 }
 
-const props = defineProps<TransferListProps<I, K>>()
+const props = withDefaults(defineProps<TransferListProps<I, K>>(), { indicator: 'checkbox' })
 
 defineSlots<{
   /** Replaces the search field of each list, for example with a group select and a search field. */
@@ -167,6 +173,7 @@ function transferRow(from: TransferListSide, option: TransferOption<I, K>) {
         :custom-filter="!!$slots.filter"
         :filter="filter"
         :virtual="virtual"
+        :indicator="indicator"
         v-bind="paneTexts"
         @transfer="transferRow"
       >
