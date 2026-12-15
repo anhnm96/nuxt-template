@@ -650,6 +650,54 @@ be several Drop Targets: after the child, or after one of its ancestors. The use
 level.
 _Avoid_: Drop zone, landing spot (that is the `DragList` term), cursor
 
+### Transfer List
+
+**Transfer List**:
+A component that splits one set of Items into two lists, the Available List and the Chosen
+List, and lets the user move Items between them. What it reports is which Items are Chosen;
+every other Item is Available. A column picker and a calendar picker are both Transfer Lists.
+_Avoid_: Dual list, shuttle, list builder
+
+**Available List**:
+The list that holds every Item that is not Chosen.
+_Avoid_: Source list, left list, unselected list
+
+**Chosen List**:
+The list that holds the Chosen Items.
+_Avoid_: Target list, right list, selected list
+
+**Chosen Item**:
+An Item in the Chosen List. Being Chosen is what the model records. A Chosen Item is not a
+Checked Item: one is where the Item is, the other is what the user has ticked to move.
+_Avoid_: Selected item (that is a Select term), picked item
+
+**Checked Item**:
+An Item ticked in either list, waiting to be Transferred. Checking an Item changes nothing the
+consumer sees until a Transfer. Each list is a listbox, so a screen reader announces a Checked
+Item as "selected"; the term stays Checked Item, because a Selected Option is what a model holds.
+_Avoid_: Selected item, marked item, highlighted item
+
+**Transfer**:
+Moving Items of one list into the other: either all its Checked Items, or one Item from its
+own row. The only thing that changes which Items are Chosen.
+_Avoid_: Move (that is a Tree term), shift, swap
+
+**List Filter**:
+The consumer's own test that narrows one list, beside the Search Query. It hides Items; it
+never changes which Items are Chosen, and an Item it hides keeps its check.
+_Avoid_: Filter function, search (that is the Search Query), group
+
+**Visible Items**:
+The Items of one list that match the Search Query and pass the List Filter. Select all acts
+on them; a Transfer of the Checked Items does not stop at them.
+_Avoid_: Filtered items, shown items, Visible Options (that is a Select term)
+
+**Locked Item**:
+An Item that cannot be Checked, and so is never Transferred: it stays in whichever list it is
+in. Still shown, still counted and still reached by the keyboard, and never Checked by Select
+all.
+_Avoid_: Hidden item, fixed item
+
 ### Skip Nav
 
 **Skip Link**:

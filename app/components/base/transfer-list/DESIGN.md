@@ -1,0 +1,126 @@
+# TransferList — design
+
+Why this component is built the way it is. For how to *use* it — props, slots, keyboard —
+see [README.md](./README.md). Why the model is the Chosen Keys in the order they show, and not two
+arrays, is in [ADR-0024](../../../../docs/adr/0024-transfer-list-model-is-the-chosen-keys.md).
+
+## Rows are a listbox; the checkbox is a view
+
+Each list is a `role="listbox"` with `aria-multiselectable`, and each row is an option whose
+`aria-selected` says whether it is checked. The checkbox in the row is `aria-hidden` and takes
+no focus: it only shows `aria-selected`, as the checkbox of a `Tree` does (ADR-0018).
+
+A native checkbox in each row costs one `Tab` stop for each row. The Transfer buttons come after
+the last row, so with 200 Items a keyboard user presses `Tab` about 200 times to reach them. A
+listbox is one stop. It also keeps a later Virtual List possible: `Listbox.vue` keeps the Active
+Option rendered.
+
+A screen reader announces a Checked Item as "selected". That is the word a multi-select listbox
+has, and its support is better than `aria-checked` on an option. The glossary keeps the term
+Checked Item, because a Selected Option is what a model holds.
+
+The checked state comes from `useCheckbox`, one instance for each list, over the Visible
+Items of that list. The Locked Item rule comes from it too; the pane keeps the anchor of a Shift
+range itself, so a range from the keyboard and from the pointer starts at the same row. The list itself
+is `Listbox.vue` over `useOptionList`, the same pair that `Select` uses.
+
+## The focus stays on the list
+
+The list has the focus, and `aria-activedescendant` names the Active Option (ADR-0001), as in
+`Select`. With `searchable`, the search field is a `combobox` with `aria-expanded="true"`: it
+controls the list through `aria-controls` and names the same Active Option. A user can type and
+arrow without leaving the field. `aria-controls` from a `combobox` is the ARIA way for a field to
+point into a listbox. `aria-owns` from a `searchbox` also works in some libraries, but its support
+in screen readers is uneven.
+
+The field keeps the keys that a text field needs: `Space`, `Home`/`End`, `Shift` with an arrow and
+`Ctrl`+`A`. So it gives the list only the arrows and the page keys, and `Enter` toggles there.
+`Escape` clears the search. A combobox that is always expanded has nothing to close.
+
+A press on a row does not move the focus (see `ListboxOption`). The list then takes the focus
+itself, unless the pane has it already, so the keyboard continues from the row.
+
+## Where the Active Option goes
+
+- A list has no Active Option until it gets the focus. The focus puts it on the first row.
+  APG also allows the first checked row, but a list can have many checks, far down.
+- Only the focus gives a list an Active Option. Without the focus, hover does not move it, and a
+  `:hover` style shows the row instead. A search does not make one either.
+- It stays when the focus leaves, so a return continues from the same row. A style hides it, and
+  the chevron of its row, while the pane has no focus.
+- A new search puts it on the first match, and it follows the first match until the user moves
+  it, as in `Select`.
+- When a Transfer or the List Filter takes its row away, the row now at its position takes it.
+  A keyboard user can then check the next row and Transfer again. If it were cleared, the user
+  would start again at the top.
+
+## A Locked Item is reachable
+
+`option.disabled` takes an Option out of navigation, as `Select` does for a disabled Option. A
+Locked Item is real content, such as a column that must always show, so the keyboard reaches it.
+`ListboxContext.isUnselectable` marks it `aria-disabled`, and `useCheckbox` never checks it. APG
+lets a listbox keep a disabled option focusable.
+
+## A Shift range only checks
+
+`Shift` + `Space` and `Shift` + click check every row from the anchor to the row, and uncheck
+none. The anchor is the row the user last toggled, or reached with `Shift` and an arrow. Select
+all and `Ctrl`+`A` clear it, because they toggle no single row. A Locked Item never becomes the
+anchor, since nothing toggles it.
+
+## Select all and a Transfer read the search differently
+
+The search and the List Filter follow the same rules. Select all acts on the Items that the
+search shows: a user who types "date" and checks Select all means the date columns. A Transfer moves every Checked Item, hidden ones included: a user
+who searches for one Item, checks it, then searches for the next one is building one set. If a
+Transfer moved only the visible checks, the first check would stay behind with no sign.
+
+The header count shows the hidden checks (`3 / 11`), so the user can see what a Transfer will
+move.
+
+## The buttons use aria-disabled
+
+A Transfer empties the list of Checked Items it moved, so the button that the user pressed has
+nothing left to move. A `disabled` button loses focus, and the browser sends the focus to
+`<body>`. A keyboard user must then find the component again. The buttons use
+`aria-disabled="true"` instead, and `Button` ignores a click while it is set. `main.css`
+dims a button with `aria-disabled="true"` as it dims a disabled one.
+
+## The row button is a pointer shortcut
+
+The button at the end of a row Transfers one Item with one click. It moves only that Item and
+ignores the checks, because a row click that also moved the other Checked Items would surprise
+a user who did not see them (the search can hide them).
+
+It has `tabindex="-1"` and `aria-hidden="true"`. An option has no interactive children, so a
+screen reader would find a button there with no role and no name. A keyboard user already has
+the same action: `Space` on the row, then the Transfer button. Its `title` gives the pointer a
+tooltip.
+
+It shows only on hover or on the Active Option, so a long list does not show a column of
+chevrons. A device with no hover cannot reveal it, so there it always shows. The rule is in
+the `<style>` block of `TransferListPane.vue`, under `@media (hover: hover)`.
+
+## The `#filter` slot passes `setQuery`
+
+The slot replaces the markup of the search field, not the search. A consumer that adds a
+group select often wants a text search beside it, and the built-in matching on the Label and
+`itemKeywords` is the same one that Select uses. So the slot gets `query` and `setQuery`, and
+the List Filter applies on top of the search. Narrowing `items` instead would break the model:
+an Item filtered out of `items` leaves the Chosen List too, and its Key becomes an Unresolved
+Value.
+
+## The live region is emptied before each message
+
+Two Transfers of the same size give the same text. A screen reader may not read a live region
+again when its text does not change. So `announce` empties the region and writes the new text
+on the next tick.
+
+## Out of scope
+
+- **Reordering the Chosen List.** The model keeps an order so that a control for it can come
+  later with no API change.
+- **A Transfer by double-click.** A double-click also toggles the check two times. The row
+  button gives the one-click Transfer instead.
+- **Groups and a Virtual List.** `Listbox.vue` draws both for `Select`. A TransferList plans
+  for a few hundred Items, so neither is built yet.

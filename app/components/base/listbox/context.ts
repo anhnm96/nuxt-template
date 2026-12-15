@@ -12,8 +12,11 @@ export interface ListboxContext {
   isSelected: (option: ListOption<any>) => boolean
   /** Moves the Active Option without scrolling. Pointer hover calls it. */
   setActiveIndex: (index: number) => void
-  /** The host decides whether this replaces, toggles or commits, and whether to close. */
-  onOptionSelect: (option: ListOption<any>) => void
+  /**
+   * The host decides whether this replaces, toggles or commits, and whether to close. `event` is
+   * the click, so a host can read `shiftKey` for a range.
+   */
+  onOptionSelect: (option: ListOption<any>, event?: MouseEvent) => void
   /**
    * `Listbox` gives the list the function that scrolls an Option into view. Only `Listbox`
    * knows which Rows are in the document.
@@ -36,6 +39,12 @@ export interface ListboxContext {
    * `Select`. `undefined` for an Option, which shows `isSelected`.
    */
   checkedState?: (option: ListOption<any>) => boolean | 'mixed' | undefined
+  /**
+   * An Option that the keyboard reaches but that the user cannot select, such as a Locked Item of
+   * a `TransferList`. APG lets a listbox keep a disabled Option focusable. `option.disabled`
+   * instead takes the Option out of navigation.
+   */
+  isUnselectable?: (option: ListOption<any>) => boolean
 }
 
 export const [provideListboxContext, injectListboxContext]
@@ -46,7 +55,8 @@ export const [provideListboxContext, injectListboxContext]
  * `useOptionList`, or of a composable that passes its members through.
  */
 export function provideListbox(
-  list: Pick<ListboxContext, 'activeKey' | 'isSelected' | 'setActiveIndex' | 'setScrollToIndex' | 'checkedState'> & { reachEnd?: (byUser: boolean) => void, canLoadMore?: Readonly<Ref<boolean>> },
+  list: Pick<ListboxContext, 'activeKey' | 'isSelected' | 'setActiveIndex' | 'setScrollToIndex' | 'checkedState' | 'isUnselectable'>
+    & { reachEnd?: (byUser: boolean) => void, canLoadMore?: Readonly<Ref<boolean>> },
   onOptionSelect: ListboxContext['onOptionSelect'],
   virtual: ListboxContext['virtual'] = () => undefined,
 ) {
@@ -60,5 +70,6 @@ export function provideListbox(
     onEndReached: list.reachEnd,
     canLoadMore: list.canLoadMore && (() => list.canLoadMore!.value),
     checkedState: list.checkedState,
+    isUnselectable: list.isUnselectable,
   })
 }

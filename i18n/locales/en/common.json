@@ -224,6 +224,17 @@
   "timepicker": {
     "empty": "Empty"
   },
+  "transfer_list": {
+    "available": "Available",
+    "chosen": "Chosen",
+    "search": "Search",
+    "search_in": "Search {list}",
+    "empty": "No items",
+    "no_match": "No matches",
+    "move_to": "Move checked items to {list}",
+    "move_item_to": "Move {item} to {list}",
+    "moved": "{count} item moved to {list} | {count} items moved to {list}"
+  },
   "file_download": {
     "title": "Download Excel",
     "download_reason": "Reason for download",

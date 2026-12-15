@@ -1,0 +1,46 @@
+/** The normalised view of an Item that both lists draw. */
+export interface TransferOption<I, K extends Key = Key> {
+  item: I
+  key: K
+  label: string
+  description: string | undefined
+  keywords: readonly string[]
+  /** A Locked Item. See CONTEXT.md. */
+  locked: boolean
+}
+
+export type TransferListSide = 'available' | 'chosen'
+
+/**
+ * The chevron that points from each list at the other one. It points down and up when the lists
+ * sit in a column.
+ */
+export const TRANSFER_ICONS = {
+  available: { name: 'mdi:chevron-right', class: 'rotate-90 md:rotate-0' },
+  chosen: { name: 'mdi:chevron-left', class: 'rotate-90 md:rotate-0' },
+} as const satisfies Record<TransferListSide, { name: string, class: string }>
+
+/** A List Filter. Return `false` to hide the Item from that list. See CONTEXT.md. */
+export type TransferListFilter<I> = (item: I, list: TransferListSide) => boolean
+
+export interface TransferItemSlotProps<I> {
+  item: I
+  checked: boolean
+  locked: boolean
+}
+
+export interface TransferFilterSlotProps {
+  list: TransferListSide
+  /** The Search Query of the list, as typed. */
+  query: string
+  /** Sets the Search Query. The list matches it against the Label and `itemKeywords`. */
+  setQuery: (query: string) => void
+}
+
+export interface TransferEmptySlotProps {
+  list: TransferListSide
+  /** The trimmed Search Query of the list, or `''` when the list itself has no Items. */
+  query: string
+  /** True when the list has Items, but the search or the List Filter hides all of them. */
+  filtered: boolean
+}

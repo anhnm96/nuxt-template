@@ -1,0 +1,469 @@
+import type { DOMWrapper, VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import { h, ref } from 'vue'
+import { createI18n } from 'vue-i18n'
+import en from '../../../../i18n/locales/en/common.json'
+import ja from '../../../../i18n/locales/ja/common.json'
+import TransferList from './TransferList.vue'
+
+interface Column {
+  id: string
+  label: string
+  description?: string
+  locked?: boolean
+  keywords?: string[]
+}
+
+const columns: Column[] = [
+  { id: 'name', label: 'Name', locked: true },
+  { id: 'email', label: 'Email', description: 'Primary contact address' },
+  { id: 'company', label: 'Company', keywords: ['organization'] },
+  { id: 'role', label: 'Role' },
+  { id: 'plan', label: 'Plan' },
+]
+
+const i18n = (locale: 'en' | 'ja' = 'en') => createI18n({ legacy: false, locale, messages: { en, ja } })
+
+function mountList(props: Record<string, unknown> = {}, slots: Record<string, any> = {}, locale: 'en' | 'ja' = 'en') {
+  // A generic component infers `I` from literal props only. These props are spread from a record.
+  const wrapper = mount(TransferList as any, {
+    props: {
+      items: columns,
+      itemValue: 'id',
+      itemLabel: 'label',
+      itemDescription: 'description',
+      itemDisabled: 'locked',
+      itemKeywords: 'keywords',
+      modelValue: [],
+      ...props,
+    },
+    slots,
+    attachTo: document.body,
+    global: { plugins: [i18n(locale)] },
+  }) as VueWrapper
+  wrapper.setProps({ 'onUpdate:modelValue': (value: string[]) => wrapper.setProps({ modelValue: value }) })
+  return wrapper
+}
+
+const panes = (w: VueWrapper) => w.findAll('[data-slot="transfer-list-pane"]')
+const available = (w: VueWrapper) => panes(w)[0]!
+const chosen = (w: VueWrapper) => panes(w)[1]!
+const labels = (pane: DOMWrapper<Element>) => pane.findAll('[role="option"] .font-medium').map(n => n.text())
+const count = (pane: DOMWrapper<Element>) => pane.get('[data-slot="transfer-list-count"]').text()
+const listbox = (pane: DOMWrapper<Element>) => pane.get<HTMLElement>('[role="listbox"]')
+const listName = (pane: DOMWrapper<Element>) => document.getElementById(listbox(pane).attributes('aria-labelledby')!)?.textContent
+const row = (pane: DOMWrapper<Element>, label: string) => pane.findAll('[role="option"]').find(r => r.text().includes(label))!
+const rowCheckbox = (pane: DOMWrapper<Element>, label: string) => row(pane, label).get<HTMLInputElement>('input[type="checkbox"]')
+const selectAll = (pane: DOMWrapper<Element>) => pane.get<HTMLInputElement>('input[type="checkbox"]')
+const toChosen = (w: VueWrapper) => w.get('[data-slot="transfer-list-to-chosen"]')
+const toAvailable = (w: VueWrapper) => w.get('[data-slot="transfer-list-to-available"]')
+const lastModel = (w: VueWrapper) => w.emitted<string[][]>('update:modelValue')!.at(-1)![0]
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('transferList', () => {
+  it('shows every Item that is not Chosen in the Available List, in items order', () => {
+    const w = mountList({ modelValue: ['role'] })
+    expect(labels(available(w))).toEqual(['Name', 'Email', 'Company', 'Plan'])
+    expect(labels(chosen(w))).toEqual(['Role'])
+    expect(count(available(w))).toBe('4')
+  })
+
+  it('shows the Chosen List in model order, and skips Keys with no Item', () => {
+    const w = mountList({ modelValue: ['plan', 'gone', 'email'] })
+    expect(labels(chosen(w))).toEqual(['Plan', 'Email'])
+    expect(count(chosen(w))).toBe('2')
+  })
+
+  it('appends Transferred Keys to the model in items order, and they arrive unchecked', async () => {
+    const w = mountList({ modelValue: ['plan'] })
+    await row(available(w), 'Role').trigger('click')
+    await row(available(w), 'Email').trigger('click')
+    expect(count(available(w))).toBe('2 / 4')
+
+    await toChosen(w).trigger('click')
+    expect(lastModel(w)).toEqual(['plan', 'email', 'role'])
+    expect(labels(chosen(w))).toEqual(['Plan', 'Email', 'Role'])
+    expect(rowCheckbox(chosen(w), 'Email').element.checked).toBe(false)
+    expect(count(available(w))).toBe('2')
+  })
+
+  it('returns Items to their items position, and keeps Keys with no Item', async () => {
+    const w = mountList({ modelValue: ['gone', 'company', 'plan'] })
+    await row(chosen(w), 'Company').trigger('click')
+    await toAvailable(w).trigger('click')
+    expect(lastModel(w)).toEqual(['gone', 'plan'])
+    expect(labels(available(w))).toEqual(['Name', 'Email', 'Company', 'Role'])
+  })
+
+  it('never checks or moves a Locked Item', async () => {
+    const w = mountList({ modelValue: [] })
+    expect(rowCheckbox(available(w), 'Name').element.disabled).toBe(true)
+    await row(available(w), 'Name').trigger('click')
+    expect(count(available(w))).toBe('5')
+
+    await selectAll(available(w)).setValue(true)
+    expect(count(available(w))).toBe('4 / 5')
+    await toChosen(w).trigger('click')
+    expect(labels(available(w))).toEqual(['Name'])
+    expect(selectAll(available(w)).element.disabled).toBe(true)
+  })
+
+  it('keeps a Locked Item in the Chosen List', async () => {
+    const w = mountList({ modelValue: ['name', 'email'] })
+    await selectAll(chosen(w)).setValue(true)
+    await toAvailable(w).trigger('click')
+    expect(lastModel(w)).toEqual(['name'])
+  })
+
+  it('checks a range with Shift', async () => {
+    const w = mountList()
+    await row(available(w), 'Email').trigger('click')
+    await row(available(w), 'Plan').trigger('click', { shiftKey: true })
+    expect(count(available(w))).toBe('4 / 5')
+  })
+
+  describe('search', () => {
+    async function search(pane: DOMWrapper<Element>, text: string) {
+      await pane.get('input[type="search"]').setValue(text)
+    }
+
+    it('matches the Label and the Keywords, not the description', async () => {
+      const w = mountList({ searchable: true })
+      await search(available(w), 'organization')
+      expect(labels(available(w))).toEqual(['Company'])
+      await search(available(w), 'contact')
+      expect(available(w).get('[data-slot="transfer-list-empty"]').text()).toBe('No matches')
+    })
+
+    it('checks only the matching Items with Select all, and Transfers hidden checks too', async () => {
+      const w = mountList({ searchable: true })
+      await row(available(w), 'Plan').trigger('click')
+      await search(available(w), 'e')
+      expect(labels(available(w))).toEqual(['Name', 'Email', 'Role'])
+
+      await selectAll(available(w)).setValue(true)
+      expect(count(available(w))).toBe('3 / 5')
+      await toChosen(w).trigger('click')
+      expect(lastModel(w)).toEqual(['email', 'role', 'plan'])
+    })
+
+    it('clears the search when its list has no Items', async () => {
+      const w = mountList({ searchable: true, items: columns.slice(1, 2) })
+      await search(available(w), 'em')
+      await row(available(w), 'Email').trigger('click')
+      await toChosen(w).trigger('click')
+      expect(available(w).get<HTMLInputElement>('input[type="search"]').element.value).toBe('')
+      expect(available(w).get('[data-slot="transfer-list-empty"]').text()).toBe('No items')
+    })
+  })
+
+  it('keeps the Transfer button focusable when it has nothing to move', async () => {
+    const w = mountList()
+    expect(toChosen(w).attributes('aria-disabled')).toBe('true')
+    await toChosen(w).trigger('click')
+    expect(w.emitted('update:modelValue')).toBeUndefined()
+
+    await row(available(w), 'Role').trigger('click')
+    expect(toChosen(w).attributes('aria-disabled')).toBe('false')
+    ;(toChosen(w).element as HTMLButtonElement).focus()
+    await toChosen(w).trigger('click')
+    expect(toChosen(w).attributes('aria-disabled')).toBe('true')
+    expect(toChosen(w).attributes('disabled')).toBeUndefined()
+    expect(document.activeElement).toBe(toChosen(w).element)
+  })
+
+  it('announces each Transfer', async () => {
+    const w = mountList()
+    await row(available(w), 'Role').trigger('click')
+    await row(available(w), 'Plan').trigger('click')
+    await toChosen(w).trigger('click')
+    await flushPromises()
+    expect(w.get('[data-slot="transfer-list-announcement"]').text()).toBe('2 items moved to Chosen')
+  })
+
+  it('takes its default text from the locale', async () => {
+    const w = mountList({}, {}, 'ja')
+    expect(listName(available(w))).toBe('選択可能')
+    await row(available(w), 'Role').trigger('click')
+    await toChosen(w).trigger('click')
+    await flushPromises()
+    expect(w.get('[data-slot="transfer-list-announcement"]').text()).toBe('1件を選択済みへ移動しました')
+  })
+
+  it('names the lists and the buttons from the labels', () => {
+    const w = mountList({ availableLabel: 'Hidden columns', chosenLabel: 'Shown columns' })
+    expect(listName(available(w))).toBe('Hidden columns')
+    expect(selectAll(available(w)).attributes('aria-label')).toBe('Select all in Hidden columns')
+    expect(toChosen(w).attributes('aria-label')).toBe('Move checked items to Shown columns')
+  })
+
+  it('is one multi-select listbox for each list, with a checkbox that is only a picture', () => {
+    const w = mountList({ modelValue: [] })
+    const list = listbox(available(w))
+    expect(list.attributes('tabindex')).toBe('0')
+    expect(list.attributes('aria-multiselectable')).toBe('true')
+    expect(row(available(w), 'Email').attributes('aria-selected')).toBe('false')
+    const box = rowCheckbox(available(w), 'Email')
+    expect(box.attributes('tabindex')).toBe('-1')
+    expect(box.element.closest('[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  it('keeps an empty list in the Tab order, and shows its empty text in the listbox', () => {
+    const w = mountList({ modelValue: [] })
+    const list = listbox(chosen(w))
+    expect(list.attributes('tabindex')).toBe('0')
+    expect(list.attributes('aria-activedescendant')).toBeUndefined()
+    expect(list.get('[data-slot="transfer-list-empty"]').text()).toBe('No items')
+  })
+
+  it('renders the item and empty slots', () => {
+    const w = mountList({ modelValue: [] }, {
+      item: ({ item, locked }: { item: Column, locked: boolean }) => h('b', `${item.id}${locked ? '!' : ''}`),
+      empty: ({ list }: { list: string }) => h('i', `none in ${list}`),
+    })
+    expect(available(w).findAll('b').map(b => b.text())).toEqual(['name!', 'email', 'company', 'role', 'plan'])
+    expect(chosen(w).text()).toContain('none in chosen')
+  })
+  describe('list filter', () => {
+    it('narrows each list, and runs again when its own state changes', async () => {
+      const hideRole = ref(true)
+      const filter = (c: Column, list: string) => list === 'chosen' || !hideRole.value || c.id !== 'role'
+      const w = mountList({ modelValue: ['plan'], filter })
+      expect(labels(available(w))).toEqual(['Name', 'Email', 'Company'])
+      expect(labels(chosen(w))).toEqual(['Plan'])
+      hideRole.value = false
+      await flushPromises()
+      expect(labels(available(w))).toEqual(['Name', 'Email', 'Company', 'Role'])
+    })
+
+    it('checks only the Visible Items with Select all, and Transfers hidden checks too', async () => {
+      const hideRole = ref(false)
+      const w = mountList({ filter: (c: Column) => !hideRole.value || c.id !== 'role' })
+      await row(available(w), 'Role').trigger('click')
+      hideRole.value = true
+      await flushPromises()
+      await selectAll(available(w)).setValue(true)
+      expect(count(available(w))).toBe('4 / 5')
+      await toChosen(w).trigger('click')
+      expect(lastModel(w)).toEqual(['email', 'company', 'role', 'plan'])
+    })
+
+    it('tells the empty slot whether the List Filter hid every Item', () => {
+      const w = mountList({ filter: (_c: Column, list: string) => list !== 'available' }, {
+        empty: ({ list, filtered }: { list: string, filtered: boolean }) => h('i', `${list}:${filtered}`),
+      })
+      expect(available(w).get('i').text()).toBe('available:true')
+      expect(chosen(w).get('i').text()).toBe('chosen:false')
+    })
+
+    it('replaces the search field with the filter slot, and setQuery still searches', async () => {
+      const w = mountList({}, {
+        filter: ({ list, query, setQuery }: { list: string, query: string, setQuery: (q: string) => void }) =>
+          h('button', { class: 'set-query', onClick: () => setQuery('pla') }, `${list}:${query}`),
+      })
+      expect(w.find('input[type="search"]').exists()).toBe(false)
+      await available(w).get('.set-query').trigger('click')
+      expect(labels(available(w))).toEqual(['Plan'])
+      expect(available(w).get('.set-query').text()).toBe('available:pla')
+      expect(chosen(w).get('.set-query').text()).toBe('chosen:')
+    })
+  })
+
+  describe('row button', () => {
+    const rowButton = (pane: DOMWrapper<Element>, label: string) => row(pane, label).find('[data-slot="transfer-list-row-transfer"]')
+
+    it('Transfers only its own Item, and leaves the other checks', async () => {
+      const w = mountList({ modelValue: ['plan'] })
+      await row(available(w), 'Email').trigger('click')
+      await rowButton(available(w), 'Role').trigger('click')
+      expect(lastModel(w)).toEqual(['plan', 'role'])
+      expect(count(available(w))).toBe('1 / 3')
+      expect(rowCheckbox(chosen(w), 'Role').element.checked).toBe(false)
+    })
+
+    it('drops the check of the Item it Transfers', async () => {
+      const w = mountList()
+      await row(available(w), 'Role').trigger('click')
+      await rowButton(available(w), 'Role').trigger('click')
+      expect(count(available(w))).toBe('4')
+      expect(toChosen(w).attributes('aria-disabled')).toBe('true')
+    })
+
+    it('returns an Item to its items position', async () => {
+      const w = mountList({ modelValue: ['company', 'plan'] })
+      await rowButton(chosen(w), 'Company').trigger('click')
+      expect(lastModel(w)).toEqual(['plan'])
+      expect(labels(available(w))).toEqual(['Name', 'Email', 'Company', 'Role'])
+    })
+
+    it('is hidden from the keyboard and a screen reader, has a tooltip, and announces', async () => {
+      const w = mountList()
+      const button = rowButton(available(w), 'Email')
+      expect(button.attributes('tabindex')).toBe('-1')
+      expect(button.attributes('aria-hidden')).toBe('true')
+      expect(button.attributes('title')).toBe('Move Email to Chosen')
+      await button.trigger('click')
+      await flushPromises()
+      expect(w.get('[data-slot="transfer-list-announcement"]').text()).toBe('1 item moved to Chosen')
+    })
+
+    it('does not exist on a Locked Item', () => {
+      const w = mountList()
+      expect(rowButton(available(w), 'Name').exists()).toBe(false)
+    })
+  })
+
+  describe('keyboard', () => {
+    const active = (pane: DOMWrapper<Element>) => {
+      const id = listbox(pane).attributes('aria-activedescendant')
+      return id ? document.getElementById(id)?.querySelector('.font-medium')?.textContent : undefined
+    }
+    async function press(target: Pick<DOMWrapper<Element>, 'trigger'>, key: string, init: KeyboardEventInit = {}) {
+      await target.trigger('keydown', { key, ...init })
+    }
+    async function focusList(pane: DOMWrapper<Element>) {
+      listbox(pane).element.focus()
+      await listbox(pane).trigger('focus')
+    }
+
+    it('starts with no Active Option, and focus puts it on the first row', async () => {
+      const w = mountList()
+      expect(active(available(w))).toBeUndefined()
+      await focusList(available(w))
+      expect(active(available(w))).toBe('Name')
+    })
+
+    it('moves with the arrows without checking, and toggles with Space and Enter', async () => {
+      const w = mountList()
+      await focusList(available(w))
+      await press(listbox(available(w)), 'ArrowDown')
+      expect(active(available(w))).toBe('Email')
+      expect(count(available(w))).toBe('5')
+      await press(listbox(available(w)), ' ')
+      expect(row(available(w), 'Email').attributes('aria-selected')).toBe('true')
+      await press(listbox(available(w)), 'Enter')
+      expect(count(available(w))).toBe('5')
+    })
+
+    it('reaches a Locked Item, and never checks it', async () => {
+      const w = mountList()
+      await focusList(available(w))
+      expect(row(available(w), 'Name').attributes('aria-disabled')).toBe('true')
+      await press(listbox(available(w)), ' ')
+      expect(count(available(w))).toBe('5')
+    })
+
+    it('checks each row that Shift+ArrowDown reaches, and a range with Shift+Space', async () => {
+      const w = mountList()
+      await focusList(available(w))
+      await press(listbox(available(w)), 'ArrowDown', { shiftKey: true })
+      await press(listbox(available(w)), 'ArrowDown', { shiftKey: true })
+      expect(count(available(w))).toBe('2 / 5')
+
+      await press(listbox(available(w)), 'End')
+      await press(listbox(available(w)), ' ', { shiftKey: true })
+      expect(count(available(w))).toBe('4 / 5')
+    })
+
+    it('only checks with Shift+Space, also when the Active Option is checked', async () => {
+      const w = mountList()
+      await focusList(available(w))
+      await press(listbox(available(w)), 'ArrowDown')
+      await press(listbox(available(w)), ' ')
+      await press(listbox(available(w)), 'End')
+      await press(listbox(available(w)), ' ', { shiftKey: true })
+      expect(count(available(w))).toBe('4 / 5')
+      await press(listbox(available(w)), ' ', { shiftKey: true })
+      expect(count(available(w))).toBe('4 / 5')
+    })
+
+    it('starts a range from a click, and Ctrl+A clears the anchor', async () => {
+      const w = mountList()
+      await row(available(w), 'Email').trigger('click')
+      await focusList(available(w))
+      await press(listbox(available(w)), 'End')
+      await press(listbox(available(w)), ' ', { shiftKey: true })
+      expect(count(available(w))).toBe('4 / 5')
+
+      await press(listbox(available(w)), 'a', { ctrlKey: true })
+      expect(count(available(w))).toBe('5')
+      await press(listbox(available(w)), ' ', { shiftKey: true })
+      expect(count(available(w))).toBe('1 / 5')
+    })
+
+    it('does not move the Active Option on hover while the list has no focus', async () => {
+      const w = mountList()
+      await row(available(w), 'Email').trigger('mousemove')
+      expect(active(available(w))).toBeUndefined()
+      await focusList(available(w))
+      await row(available(w), 'Role').trigger('mousemove')
+      expect(active(available(w))).toBe('Role')
+    })
+
+    it('does not make an Active Option from a search while the list has no focus', async () => {
+      const w = mountList({}, {
+        filter: ({ setQuery }: { setQuery: (q: string) => void }) => h('button', { class: 'set-query', onClick: () => setQuery('pla') }),
+      })
+      await available(w).get('.set-query').trigger('click')
+      expect(labels(available(w))).toEqual(['Plan'])
+      expect(active(available(w))).toBeUndefined()
+    })
+
+    it('toggles every Visible Item that is not locked with Ctrl+A', async () => {
+      const w = mountList()
+      await focusList(available(w))
+      await press(listbox(available(w)), 'a', { ctrlKey: true })
+      expect(count(available(w))).toBe('4 / 5')
+      await press(listbox(available(w)), 'a', { ctrlKey: true })
+      expect(count(available(w))).toBe('5')
+    })
+
+    it('gives the Active Option to the row now at its position after a Transfer', async () => {
+      const w = mountList()
+      await focusList(available(w))
+      await press(listbox(available(w)), 'ArrowDown')
+      await press(listbox(available(w)), ' ')
+      await toChosen(w).trigger('click')
+      expect(active(available(w))).toBe('Company')
+    })
+
+    describe('search field', () => {
+      const field = (pane: DOMWrapper<Element>) => pane.get<HTMLInputElement>('input[type="search"]')
+
+      it('is a combobox that controls the list', () => {
+        const w = mountList({ searchable: true })
+        const input = field(available(w))
+        expect(input.attributes('role')).toBe('combobox')
+        expect(input.attributes('aria-expanded')).toBe('true')
+        expect(input.attributes('aria-controls')).toBe(listbox(available(w)).attributes('id'))
+      })
+
+      it('moves the Active Option with the arrows, toggles with Enter, and keeps Space and Home', async () => {
+        const w = mountList({ searchable: true })
+        const input = field(available(w))
+        await input.trigger('focus')
+        await press(input, 'ArrowDown')
+        expect(input.attributes('aria-activedescendant')).toBe(row(available(w), 'Email').attributes('id'))
+        await press(input, 'Enter')
+        expect(count(available(w))).toBe('1 / 5')
+        await press(input, ' ')
+        await press(input, 'Home')
+        expect(active(available(w))).toBe('Email')
+        expect(count(available(w))).toBe('1 / 5')
+      })
+
+      it('puts the Active Option on the first match, and clears the search with Escape', async () => {
+        const w = mountList({ searchable: true })
+        const input = field(available(w))
+        input.element.focus()
+        await input.setValue('pl')
+        expect(active(available(w))).toBe('Plan')
+        await press(input, 'Escape')
+        expect(input.element.value).toBe('')
+      })
+    })
+  })
+})

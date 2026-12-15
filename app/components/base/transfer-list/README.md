@@ -1,0 +1,236 @@
+# TransferList
+
+Two lists side by side, the Available List and the Chosen List. The user checks Items and
+Transfers them from one list to the other. `v-model` holds the Keys of the Chosen Items, in the
+order the Chosen List shows them. Use it to pick and keep a subset of a known set, such as the
+columns a table shows. To pick values in a form field, use [Select](../select/README.md) with
+`multiple`.
+
+This file is how to **use** it. For why it is built this way (a listbox with a checkbox as a
+picture, what Select all and a Transfer do under a search, why the buttons stay focusable) see
+[DESIGN.md](./DESIGN.md). Terms in Title Case are defined in
+[CONTEXT.md](../../../../CONTEXT.md).
+
+```vue
+<script setup lang="ts">
+const columns = [
+  { id: 'name', label: 'Name', required: true },
+  { id: 'email', label: 'Email' },
+  { id: 'plan', label: 'Plan' },
+]
+const shown = ref(['name'])
+</script>
+
+<template>
+  <TransferList
+    v-model="shown"
+    :items="columns"
+    item-value="id"
+    item-label="label"
+    item-disabled="required"
+    available-label="Hidden columns"
+    chosen-label="Shown columns"
+  />
+</template>
+```
+
+> **The component needs vue-i18n.** It reads its default text from the `transfer_list` keys and
+> from `select_all_in` in the `common` locale files. Without an i18n instance, `useI18n` throws.
+
+## Model
+
+`v-model` is an array of Keys. `itemValue` reads the Key of an Item. Omit `itemValue` when the
+Items are Keys themselves, for example an array of strings.
+
+- The Chosen List shows the Items in model order.
+- The Available List shows every other Item, in `items` order.
+- A Transfer to the Chosen List adds the Keys at the end of the model, in `items` order among
+  themselves.
+- A Transfer to the Available List removes the Keys from the model. The Items go back to their
+  `items` position.
+- A Key with no Item in `items` stays in the model. The component does not show or count it,
+  and no Transfer removes it. Saved settings that name a column which no longer exists stay
+  valid.
+- A Key that is in the model two times shows one row.
+
+The component writes a new array on each Transfer. It never changes the array you give it.
+
+## Locked Items
+
+`itemDisabled` makes an Item a Locked Item. Its checkbox is disabled, and the keyboard reaches
+it, but no key and no click checks it. Select all skips it, and no Transfer moves it. It stays
+in the list that the model puts it in, and the count includes it. To keep a column always shown, put its Key in the model and lock it.
+
+## Search and filter
+
+`searchable` shows a search field above each list. The search matches the Label and
+`itemKeywords`, as a substring, and ignores case and accents. It does not match
+`itemDescription`.
+
+`filter` is a List Filter: a function of an Item and its list (`'available'` or `'chosen'`)
+that returns `false` to hide the Item. Keep its state, such as a selected group, in your own
+refs. The lists run it again when those refs change. A row shows only when it matches the
+search **and** `filter` accepts it. These rows are the Visible Items of the list.
+
+- Select all checks only the Visible Items.
+- Checks on Items that the search or `filter` hides stay. A Transfer moves them too. The count
+  in the header (`2 / 11`) includes them, so the user can see that they exist.
+- When a list has no Items, its search clears. The component does not change your `filter`
+  state.
+
+The `#filter` slot replaces the search field of each list with your own controls. It shows
+whether or not `searchable` is set. Call `setQuery` from it to keep the built-in search:
+
+```vue
+<script setup lang="ts">
+import type { TransferListSide } from '~/components/base/transfer-list/types'
+
+interface User { id: number, name: string, groupId: string }
+
+const groups = [{ id: 'eng', name: 'Engineering' }, { id: 'sales', name: 'Sales' }]
+const users: User[] = [{ id: 1, name: 'Aiko', groupId: 'eng' }, { id: 2, name: 'Ben', groupId: 'sales' }]
+const members = ref<number[]>([])
+const group = reactive<Record<TransferListSide, string | null>>({ available: null, chosen: null })
+</script>
+
+<template>
+  <TransferList
+    v-model="members"
+    :items="users"
+    item-value="id"
+    item-label="name"
+    :filter="(u: User, list: TransferListSide) => !group[list] || u.groupId === group[list]"
+  >
+    <template #filter="{ list, query, setQuery }">
+      <Select v-model="group[list]" :items="groups" item-label="name" item-value="id" clearable aria-label="Group" />
+      <input
+        type="search"
+        aria-label="Search"
+        :value="query"
+        @input="setQuery(($event.target as HTMLInputElement).value)"
+      >
+    </template>
+  </TransferList>
+</template>
+```
+
+## Props
+
+| Prop | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `items` | `I[]` | — *(required)* | Every Item. Its order is the order of the Available List. |
+| `itemValue` | `OptionAccessor<I, K>` | the Item | The Key of an Item, which `v-model` holds. A key of the Item or a function. |
+| `itemLabel` | `OptionAccessor<I, string>` | the Item | The text of a row, and what the search matches. |
+| `itemDescription` | `OptionAccessor<I, string \| undefined>` | — | A second line under the Label. Not searched. |
+| `itemDisabled` | `OptionAccessor<I, boolean>` | — | Makes the Item a Locked Item. |
+| `itemKeywords` | `OptionAccessor<I, string[]>` | — | Other words that the search matches. Never shown. |
+| `availableLabel` | `string` | `transfer_list.available` | The heading and the accessible name of the Available List. |
+| `chosenLabel` | `string` | `transfer_list.chosen` | The heading and the accessible name of the Chosen List. |
+| `searchable` | `boolean` | `false` | Shows a search field above each list. |
+| `filter` | `(item: I, list: TransferListSide) => boolean` | — | A List Filter. Return `false` to hide the Item from that list. |
+| `searchPlaceholder` | `string` | `transfer_list.search` | The placeholder of both search fields. |
+| `emptyText` | `string` | `transfer_list.empty` | Shown in a list that has no Items. |
+| `noMatchText` | `string` | `transfer_list.no_match` | Shown in a list whose search or `filter` hides every Item. |
+| `modelValue` | `K[]` | `[]` | The Keys of the Chosen Items, in the order the Chosen List shows them. |
+
+A default in `code` is an i18n key in the `common` locale files.
+
+## Events
+
+| Event | Payload | When |
+| --- | --- | --- |
+| `update:modelValue` | `K[]` | After each Transfer. Checking an Item does not emit. |
+
+## Slots
+
+| Slot | Props | Content |
+| --- | --- | --- |
+| `filter` | `{ list, query, setQuery }` | The area above the rows of each list, in place of the search field. `setQuery(text)` sets the Search Query. |
+| `item` | `{ item, checked, locked }` | The content of a row, in place of the Label and the description. The checkbox stays, and the slot content is the accessible name of the row. |
+| `empty` | `{ list, query, filtered }` | The content of a list with no rows. `query` is the trimmed Search Query, or `''` when the list has no Items. `filtered` is `true` when the list has Items, but the search or `filter` hides all of them. |
+
+`TransferListSide`, `TransferListFilter` and the slot prop types are exported from
+`~/components/base/transfer-list/types`.
+
+## Keyboard
+
+| Key | Where | Action |
+| --- | --- | --- |
+| `Tab` | Anywhere | Moves through Select all, the search field (or the `#filter` slot) and the list, then the two buttons, then the other list. Each list is one stop. |
+| `ArrowDown`, `ArrowUp` | The list or the search field | Moves the Active Option one row. A move does not check a row. |
+| `PageDown`, `PageUp` | The list or the search field | Moves the Active Option 10 rows. |
+| `Home`, `End` | The list | Moves the Active Option to the first or the last row. In the search field they move the caret. |
+| A printable character | The list | Moves the Active Option to the next row whose Label starts with the typed text. |
+| `Space`, `Enter` | The list | Checks or unchecks the Active Option. |
+| `Enter` | The search field | Checks or unchecks the Active Option. `Space` types a space. |
+| `Shift` + `ArrowDown`, `Shift` + `ArrowUp` | The list | Moves the Active Option and checks the row it reaches. |
+| `Shift` + `Space` | The list | Checks the rows from the anchor to the Active Option, and unchecks none. The anchor is the last row you toggled, or reached with `Shift` and an arrow. |
+| `Ctrl` + `A` (`⌘` + `A` on Apple) | The list | Checks every Visible Item that is not locked, or unchecks them all when all are checked. |
+| `Escape` | The search field | Clears the search. With an empty search it does nothing. |
+| `Space` | Select all | Checks or unchecks all Visible Items. |
+| `Enter`, `Space` | A button | Transfers the Checked Items. |
+
+A list has no Active Option until it gets the focus. The focus then puts it on the first row.
+Hover does not move it while the list has no focus. It stays when the focus leaves, so a return
+continues from the same row. A new search puts it on the first match. When a Transfer takes its
+row away, the row now at its position takes it.
+
+A pointer click anywhere on a row checks it, and `Shift` + click checks the rows from the anchor,
+as `Shift` + `Space` does.
+
+Each row that is not locked has a button at its end, with a chevron that points at the other
+list. A click on it Transfers that one Item at once. It does not change the check of the row
+or of any other row, and the Item arrives unchecked. It shows when the pointer is over the row
+or the row is the Active Option. On a device with no hover it always shows. `Tab` does not stop
+on it.
+
+## Accessibility
+
+- Each list is a `role="listbox"` with `aria-multiselectable`, named by its heading through
+  `aria-labelledby`. The focus stays on the list, and `aria-activedescendant` names the Active
+  Option (ADR-0001). Each row is a `role="option"` whose `aria-selected` says whether it is
+  checked. A screen reader therefore announces a Checked Item as "selected".
+- The checkbox in a row is a picture of `aria-selected`. It is `aria-hidden` and takes no focus.
+- A Locked Item has `aria-disabled="true"`. The keyboard reaches it, so a screen reader user
+  hears it.
+- The search field is a `role="combobox"` with `aria-expanded="true"`. It controls the list
+  through `aria-controls` and names the Active Option through `aria-activedescendant`.
+- A list with no rows stays in the Tab order and shows its empty text inside the listbox.
+- The Select all checkbox shows the list label, and its accessible name is "Select all in"
+  the label. It is indeterminate when some, but not all, of the Visible Items are checked.
+- The two buttons are named "Move checked items to" the target label. When a list has no
+  Checked Item that can move, its button has `aria-disabled="true"` and ignores clicks. It is
+  never `disabled`, so the focus stays on it after a Transfer.
+- The row button is a pointer shortcut. It has `tabindex="-1"` and `aria-hidden="true"`,
+  because an option has no interactive children. Its `title` is "Move" the Label "to" the
+  target label, for example "Move Email to Chosen". The keyboard and a screen reader reach the
+  same action through `Space` and the Transfer buttons.
+- A polite live region announces each Transfer, for example "3 items moved to Chosen".
+
+## Styling
+
+The lists sit in a row from the `md` breakpoint and in a column below it. In a column the
+buttons turn their chevrons to point down and up. Each list is `h-64` and scrolls.
+
+| Hook | Element |
+| --- | --- |
+| `data-slot="transfer-list"` | The root. |
+| `data-slot="transfer-list-pane"` | Each list, with its header and search field. |
+| `data-slot="transfer-list-count"` | The count in a list header. |
+| `data-slot="transfer-list-filter"` | The area that holds the search field or the `#filter` slot. |
+| `data-slot="option"` | A row, the `role="option"` element. |
+| `data-slot="transfer-list-option"` | The content of a row: the Label and the description, or the `#item` slot. |
+| `data-slot="transfer-list-row-transfer"` | The button at the end of a row. |
+| `data-slot="transfer-list-empty"` | The content of a list with no rows. |
+| `data-slot="transfer-list-to-chosen"` | The button that Transfers to the Chosen List. |
+| `data-slot="transfer-list-to-available"` | The button that Transfers to the Available List. |
+| `data-slot="transfer-list-announcement"` | The live region. |
+
+## Gotchas
+
+- **The user cannot reorder the Chosen List.** The model keeps an order, but the component has
+  no control to change it. Change the order in the model yourself.
+- **There is no Virtual List.** Every row is in the document. Plan for a few hundred Items.
+- **Checks are internal.** No prop or event exposes the Checked Items, and changing `items`
+  does not clear them.
+- **There are no Groups.** `items` is a flat array.

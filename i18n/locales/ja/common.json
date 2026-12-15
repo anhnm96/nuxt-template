@@ -208,6 +208,17 @@
   "timepicker": {
     "empty": "未入力"
   },
+  "transfer_list": {
+    "available": "選択可能",
+    "chosen": "選択済み",
+    "search": "検索",
+    "search_in": "{list}を検索",
+    "empty": "項目がありません",
+    "no_match": "一致する項目がありません",
+    "move_to": "チェックした項目を{list}へ移動",
+    "move_item_to": "{item}を{list}へ移動",
+    "moved": "{count}件を{list}へ移動しました"
+  },
   "file_download": {
     "title": "Excelダウンロード",
     "download_reason": "ダウンロード理由",

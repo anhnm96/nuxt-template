@@ -13,17 +13,20 @@ const props = defineProps<{
   option: ListOption<T>
   /** Index within Visible Options, so hovering can move the Active Option. */
   index: number
+  /** See the `indicator` prop of `Listbox`. */
+  indicator?: 'tick' | 'checkbox'
 }>()
 
-const { activeKey, isSelected: isOptionSelected, setActiveIndex, onOptionSelect, checkedState } = injectListboxContext()
+const { activeKey, isSelected: isOptionSelected, setActiveIndex, onOptionSelect, checkedState, isUnselectable: isUnselectableOption } = injectListboxContext()
 
 const checked = computed(() => checkedState?.(props.option))
 const isSelected = computed(() => checked.value === undefined ? isOptionSelected(props.option) : checked.value === true)
 const isActive = computed(() => activeKey.value === props.option.key)
+const isUnselectable = computed(() => props.option.disabled || !!isUnselectableOption?.(props.option))
 
-function onClick() {
-  if (props.option.disabled) return
-  onOptionSelect(props.option)
+function onClick(event: MouseEvent) {
+  if (isUnselectable.value) return
+  onOptionSelect(props.option, event)
 }
 </script>
 
@@ -39,16 +42,25 @@ function onClick() {
     class="select-option"
     :aria-selected="isSelected"
     :aria-checked="checked"
-    :aria-disabled="option.disabled || undefined"
+    :aria-disabled="isUnselectable || undefined"
     :data-active="isActive || undefined"
-    :data-disabled="option.disabled || undefined"
+    :data-disabled="isUnselectable || undefined"
     data-slot="option"
-    @mousemove="!option.disabled && setActiveIndex(index)"
+    @mousemove="!isUnselectable && setActiveIndex(index)"
     @mousedown.prevent
     @click="onClick"
   >
     <span class="select-option-check" aria-hidden="true">
-      <Icon v-if="checked === 'mixed'" size="14" name="ph:minus-bold" />
+      <!-- A picture of the state: it takes no focus and no pointer events, so a click reaches the Row. -->
+      <input
+        v-if="indicator === 'checkbox'"
+        type="checkbox"
+        tabindex="-1"
+        class="pointer-events-none"
+        :checked="isSelected"
+        :disabled="isUnselectable"
+      >
+      <Icon v-else-if="checked === 'mixed'" size="14" name="ph:minus-bold" />
       <Icon v-else-if="isSelected" size="14" name="ph:check-bold" />
     </span>
     <!-- A checkbox Row has no Item, so the `#option` slot of the consumer does not draw it. -->

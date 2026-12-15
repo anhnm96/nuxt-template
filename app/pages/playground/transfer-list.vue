@@ -1,0 +1,172 @@
+<script setup lang="ts">
+import type { TransferListSide } from '~/components/base/transfer-list/types'
+import TransferList from '~/components/base/transfer-list/TransferList.vue'
+
+interface Column {
+  id: string
+  label: string
+  description: string
+  required?: boolean
+}
+
+interface Calendar {
+  id: number
+  name: string
+  owner: string
+}
+
+const columns: Column[] = [
+  { id: 'name', label: 'Name', description: 'Full customer name', required: true },
+  { id: 'email', label: 'Email', description: 'Primary contact address' },
+  { id: 'company', label: 'Company', description: 'Organization name' },
+  { id: 'role', label: 'Role', description: 'Job title' },
+  { id: 'status', label: 'Status', description: 'Active / inactive' },
+  { id: 'plan', label: 'Plan', description: 'Subscription tier' },
+  { id: 'mrr', label: 'MRR', description: 'Monthly recurring revenue' },
+  { id: 'signup', label: 'Signed up', description: 'Registration date' },
+  { id: 'lastseen', label: 'Last seen', description: 'Most recent activity' },
+  { id: 'location', label: 'Location', description: 'City & country' },
+  { id: 'source', label: 'Source', description: 'Acquisition channel' },
+  { id: 'tags', label: 'Tags', description: 'Assigned labels' },
+]
+const shownColumns = ref(['name', 'email', 'plan'])
+
+const owners = ['Me', 'Team', 'Holidays']
+const calendars: Calendar[] = Array.from({ length: 20 }, (_, index) => ({
+  id: index,
+  name: `Calendar ${index + 1}`,
+  owner: owners[index % owners.length]!,
+}))
+const myCalendars = ref([0, 3])
+
+interface Group {
+  id: string
+  name: string
+}
+
+interface User {
+  id: number
+  name: string
+  groupId: string
+}
+
+const groups: Group[] = [
+  { id: 'eng', name: 'Engineering' },
+  { id: 'design', name: 'Design' },
+  { id: 'sales', name: 'Sales' },
+]
+const firstNames = ['Aiko', 'Ben', 'Chloe', 'Daichi', 'Emma', 'Felix', 'Hana', 'Ivan', 'Jun', 'Kate', 'Leo', 'Mio']
+const users: User[] = firstNames.map((name, index) => ({ id: index, name, groupId: groups[index % groups.length]!.id }))
+const members = ref([1, 4])
+// One selected group for each list. `null` shows every group.
+const groupFilter = reactive<Record<TransferListSide, string | null>>({ available: null, chosen: null })
+
+function groupName(id: string) {
+  return groups.find(g => g.id === id)?.name ?? id
+}
+
+function hashColor(str: string) {
+  let h = 0
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) % 360
+  return `hsl(${h} 62% 52%)`
+}
+</script>
+
+<template>
+  <main class="page flex flex-col gap-8 p-4">
+    <!-- column picker -->
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-bold">
+        Table columns
+      </h2>
+      <TransferList
+        v-model="shownColumns"
+        :items="columns"
+        item-value="id"
+        item-label="label"
+        item-description="description"
+        item-disabled="required"
+        available-label="Hidden columns"
+        chosen-label="Shown columns"
+        searchable
+      />
+      <p class="text-sm text-muted">
+        Model: <code>{{ shownColumns }}</code>
+      </p>
+    </section>
+    <!-- calendar picker -->
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-bold">
+        Calendar Settings
+      </h2>
+      <TransferList
+        v-model="myCalendars"
+        :items="calendars"
+        item-value="id"
+        item-label="name"
+        :item-keywords="(c: Calendar) => [c.owner]"
+        available-label="Other calendars"
+        chosen-label="My calendars"
+        searchable
+      >
+        <template #item="{ item }">
+          <span class="flex items-center gap-2">
+            <span class="inline-block size-3 shrink-0 rounded-full" :style="{ backgroundColor: hashColor(item.name) }" />
+            <span>{{ item.name }}</span>
+            <span class="text-xs text-muted">{{ item.owner }}</span>
+          </span>
+        </template>
+        <template #empty="{ list, query }">
+          <span v-if="query">No calendar matches "{{ query }}"</span>
+          <span v-else-if="list === 'chosen'">Move calendars here to show them</span>
+          <span v-else>Every calendar is shown</span>
+        </template>
+      </TransferList>
+      <p class="text-sm text-muted">
+        Model: <code>{{ myCalendars }}</code>
+      </p>
+    </section>
+    <!-- grouped users -->
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-bold">
+        Team members
+      </h2>
+      <TransferList
+        v-model="members"
+        :items="users"
+        item-value="id"
+        item-label="name"
+        :item-description="(u: User) => groupName(u.groupId)"
+        :filter="(u: User, list: TransferListSide) => !groupFilter[list] || u.groupId === groupFilter[list]"
+        available-label="Other users"
+        chosen-label="Members"
+      >
+        <template #filter="{ list, query, setQuery }">
+          <div class="flex gap-2">
+            <Select
+              v-model="groupFilter[list]"
+              :items="groups"
+              item-label="name"
+              item-value="id"
+              placeholder="All groups"
+              clearable
+              class="w-40 shrink-0"
+              :aria-label="`Group of ${list === 'chosen' ? 'Members' : 'Other users'}`"
+            />
+            <input
+              type="search"
+              class="inputtext min-w-0 flex-1"
+              placeholder="Search"
+              :aria-label="`Search ${list === 'chosen' ? 'Members' : 'Other users'}`"
+              :value="query"
+              @input="setQuery(($event.target as HTMLInputElement).value)"
+            >
+          </div>
+        </template>
+      </TransferList>
+      <p class="text-sm text-muted">
+        Model: <code>{{ members }}</code>
+      </p>
+    </section>
+  </main>
+</template>

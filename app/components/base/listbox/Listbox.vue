@@ -7,10 +7,10 @@ import ListboxOption from './ListboxOption.vue'
 import { toRowHeights, useVirtualRows } from './useVirtualRows'
 
 /**
- * The listbox that `Select` and `Autocomplete` show in their Popover: Groups, Options, the
- * empty state and the first-load state.
+ * The listbox that `Select` and `Autocomplete` show in their Popover, and that each list of a
+ * `TransferList` shows in its pane: Groups, Options, the empty state and the first-load state.
  *
- * Internal to those two hosts. It is not a component that a consumer composes with.
+ * Internal to those three hosts. It is not a component that a consumer composes with.
  *
  * What it draws arrives as props and not through `ListboxContext`. `AutocompletePopup` must
  * be able to pass a frozen snapshot while it closes, and a view that read the list itself
@@ -45,6 +45,12 @@ const props = defineProps<{
    * slot.
    */
   trailing?: ListOption<any> | null
+  /**
+   * How a Row shows `aria-selected`. `checkbox` draws a checkbox that is only a picture of the
+   * state, as `Tree` does.
+   * @defaultValue 'tick'
+   */
+  indicator?: 'tick' | 'checkbox'
 }>()
 
 const { activeKey, virtual, setScrollToIndex, onEndReached, canLoadMore } = injectListboxContext()
@@ -207,6 +213,7 @@ watch(() => canLoadMore?.(), ready => ready && checkEnd(false), { flush: 'post' 
               :key="option.key"
               :option="option"
               :index="firstIndex + optionIndex"
+              :indicator="indicator"
               :style="optionStyle"
               :aria-posinset="heights ? start + optionIndex + 1 : undefined"
               :aria-setsize="heights ? group.options.length : undefined"
