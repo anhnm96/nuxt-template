@@ -159,9 +159,9 @@ describe('select — review regressions', () => {
   })
 
   it('keeps the combobox aria when Dropdown merges its own onto the trigger', () => {
-    // Dropdown contributes `aria-haspopup="true"` through `Slot`. SelectControl spreads
-    // `{ ...triggerAttrs, ...triggerAria }` in that order so the combobox values win; swap
-    // the two and a screen reader is told the popup is a menu, with nothing else failing.
+    // Dropdown contributes `aria-haspopup="true"` through `Slot`. SelectControl binds its
+    // attributes after `v-bind="triggerAttrs"`, so the combobox values win; move them before it
+    // and a screen reader is told the popup is a menu, with nothing else failing.
     const wrapper = mountSelect()
     const el = trigger(wrapper)
     expect(el.attributes('role')).toBe('combobox')

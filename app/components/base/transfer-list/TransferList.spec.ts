@@ -125,6 +125,34 @@ describe('transferList', () => {
     expect(count(available(w))).toBe('4 / 5')
   })
 
+  describe('checked model', () => {
+    const lastChecked = (w: VueWrapper) => w.emitted<Record<string, string[]>[]>('update:checked')!.at(-1)![0]
+
+    it('emits the checks of each list', async () => {
+      const w = mountList({ modelValue: ['plan'] })
+      await row(available(w), 'Role').trigger('click')
+      expect(lastChecked(w)).toEqual({ available: ['role'], chosen: [] })
+      await row(chosen(w), 'Plan').trigger('click')
+      expect(lastChecked(w)).toEqual({ available: ['role'], chosen: ['plan'] })
+    })
+
+    it('shows the checks it is given, and a Transfer drops the moved ones', async () => {
+      const w = mountList({ modelValue: [], checked: { available: ['email', 'role'], chosen: [] } })
+      expect(rowCheckbox(available(w), 'Email').element.checked).toBe(true)
+      expect(count(available(w))).toBe('2 / 5')
+      await toChosen(w).trigger('click')
+      expect(lastModel(w)).toEqual(['email', 'role'])
+      expect(lastChecked(w)).toEqual({ available: [], chosen: [] })
+    })
+
+    it('does not emit when a row button moves an unchecked row', async () => {
+      const w = mountList({ checked: { available: ['role'], chosen: [] } })
+      await row(available(w), 'Email').find('[data-slot="transfer-list-row-transfer"]').trigger('click')
+      expect(lastModel(w)).toEqual(['email'])
+      expect(w.emitted('update:checked')).toBeUndefined()
+    })
+  })
+
   describe('search', () => {
     async function search(pane: DOMWrapper<Element>, text: string) {
       await pane.get('input[type="search"]').setValue(text)

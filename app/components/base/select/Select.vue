@@ -1,4 +1,5 @@
 <script lang="ts">
+import type { ButtonHTMLAttributes } from 'vue'
 import type { SelectModel } from './useSelect'
 import type { FilterFn, ListOption, OptionAccessor, OptionAccessors, OptionTypeOf } from '~/composables/useOptionList'
 </script>
@@ -99,6 +100,12 @@ export interface SelectProps<
    * "Virtual list".
    */
   virtual?: VirtualProp
+  /**
+   * Attributes for the trigger button, for example `{ trigger: 'py-1 text-sm' }`. `class` on the
+   * Select goes to the control box. Keep the right padding: it holds the chevron. See README,
+   * "Gotchas".
+   */
+  pt?: Pt<{ trigger: ButtonHTMLAttributes }>
 }
 
 defineOptions({ inheritAttrs: false })
@@ -306,6 +313,7 @@ defineExpose({
         :resolving="resolving"
         :active-descendant-id="select.activeDescendantId.value"
         :clear-label="clearLabel"
+        :pt="pt"
         v-bind="$attrs"
         @click="toggleShow()"
         @clear="onClear"

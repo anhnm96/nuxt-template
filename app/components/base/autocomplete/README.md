@@ -340,6 +340,7 @@ async function loadMore() {
 | `invalid` | `boolean` | `false` | |
 | `required` | `boolean` | `false` | |
 | `virtual` | `boolean \| { optionHeight?: number, groupHeight?: number, overscan?: number }` | `false` | Renders only the Options in view. See [Virtual list](#virtual-list) |
+| `pt` | `{ input?: InputHTMLAttributes \| ClassValue }` | — | Attributes for the input. A string or an array is a class. See [Styling](#styling) |
 
 ### Models
 
@@ -422,12 +423,28 @@ The field reuses `.select-control` for its surface and the whole `.select-list` 
 `Select` in both themes. Only the Trigger has rules of its own, in
 [`assets/css/components/autocomplete.css`](../../../assets/css/components/autocomplete.css).
 
+`class` and `style` land on the control box, and every other attribute lands on the input. The
+input holds the padding of the control, so a class on the Autocomplete cannot change its
+height. Put the class on the input with `pt`:
+
+```html
+<Autocomplete v-model="country" :items="countries" class="w-48" :pt="{ input: 'py-1 text-sm' }" />
+```
+
+A `pt.input` class adds to `autocomplete-input`. Other `pt.input` attributes lose to the
+attributes on the Autocomplete, and both lose to the attributes the Autocomplete sets itself,
+such as `id`, `role` and `aria-expanded`.
+
 `data-slot` hooks: `autocomplete-control`, `autocomplete-input`, `autocomplete-toggle`,
 `clear`, `autocomplete-popup`, `listbox`, `option`, `option-group`, `group-label`.
 Rows also carry `data-active` and `data-disabled`.
 
 ## Gotchas
 
+- **Keep the right padding of the input.** `autocomplete-input` uses `pr-8`, and `pr-15` with
+  the clear button, so the text stays clear of the chevron. A `px-*` or `pr-*` class in
+  `pt.input` replaces it, and the text then runs under the chevron. Change the vertical padding
+  and the text size freely.
 - **Typing after choosing emits `null` before it emits anything else.** A `watch(modelValue)`
   that starts a request sees that `null` on every edit, including edits the user abandons. Guard
   on the value rather than on the change.

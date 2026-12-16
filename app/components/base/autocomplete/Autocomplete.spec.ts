@@ -217,4 +217,23 @@ describe('autocomplete — stable styling hooks', () => {
     await nextTick()
     expect(document.querySelector('[role="listbox"]')?.getAttribute('data-slot')).toBe('listbox')
   })
+
+  it('adds `pt.input` to the input, and keeps its own wiring', () => {
+    const wrapper = mountAutocomplete(
+      { id: 'game', pt: { input: { 'class': 'py-1', 'id': 'other', 'role': 'textbox', 'data-probe': 'pt' } } },
+      { 'class': 'w-32', 'data-probe': 'attrs' },
+    )
+    const el = input(wrapper)
+
+    expect(el.classes()).toEqual(expect.arrayContaining(['autocomplete-input', 'py-1']))
+    expect(wrapper.get('[data-slot="autocomplete-control"]').classes()).toContain('w-32')
+    expect(el.attributes('id')).toBe('game')
+    expect(el.attributes('role')).toBe('combobox')
+    expect(el.attributes('data-probe')).toBe('attrs')
+  })
+
+  it('accepts a class string as `pt.input`', () => {
+    const el = input(mountAutocomplete({ pt: { input: 'py-1 text-sm' } }))
+    expect(el.classes()).toEqual(expect.arrayContaining(['autocomplete-input', 'py-1', 'text-sm']))
+  })
 })

@@ -75,6 +75,33 @@ const products: Product[] = Array.from({ length: 10_000 }, (_, index) => ({
 const chosenProducts = ref([2, 40, 9_999])
 const chosenSkus = ref<number[]>([])
 
+type Permission = 'view' | 'edit'
+
+const permissionOptions: { value: Permission, label: string }[] = [
+  { value: 'view', label: 'Can view' },
+  { value: 'edit', label: 'Can edit' },
+]
+const sharedWith = ref([2, 5])
+const sharedChecked = ref<Record<TransferListSide, number[]>>({ available: [], chosen: [] })
+// A user that arrives in the Chosen List has no entry, and `permissionOf` gives `view`.
+const permissions = ref<Record<number, Permission>>({ 5: 'edit' })
+
+function permissionOf(id: number): Permission {
+  return permissions.value[id] ?? 'view'
+}
+
+// The checks can hold a Key that is no longer Chosen, for example after a change to `sharedWith`.
+const checkedShared = computed(() => sharedChecked.value.chosen.filter(id => sharedWith.value.includes(id)))
+
+function setPermission(id: number, permission: Permission) {
+  permissions.value = { ...permissions.value, [id]: permission }
+}
+
+// The checks stay after the change, so the user can change the same rows again.
+function setCheckedPermission(permission: Permission) {
+  permissions.value = { ...permissions.value, ...Object.fromEntries(checkedShared.value.map(id => [id, permission])) }
+}
+
 function groupName(id: string) {
   return groups.find(g => g.id === id)?.name ?? id
 }
@@ -188,6 +215,66 @@ function hashColor(str: string) {
       </TransferList>
       <p class="text-sm text-muted">
         Model: <code>{{ members }}</code>
+      </p>
+    </section>
+    <!-- bulk edit -->
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-bold">
+        Share with a permission
+      </h2>
+      <p class="text-sm text-muted">
+        Check rows in the Chosen List, then set the permission of all of them at one time.
+      </p>
+      <!-- The Select of a row changes that row. This Select changes every checked row. -->
+      <div class="flex items-center gap-3">
+        <span class="text-sm">Set permission of {{ checkedShared.length }} checked users</span>
+        <Select
+          :model-value="null"
+          :items="permissionOptions"
+          item-label="label"
+          item-value="value"
+          placeholder="Permission"
+          class="w-36"
+          :disabled="!checkedShared.length"
+          :aria-label="`Set permission of ${checkedShared.length} checked users`"
+          @update:model-value="(value: Permission) => setCheckedPermission(value)"
+        />
+      </div>
+      <TransferList
+        v-model="sharedWith"
+        v-model:checked="sharedChecked"
+        :items="users"
+        item-value="id"
+        item-label="name"
+        :item-keywords="(u: User) => [groupName(u.groupId)]"
+        available-label="Users"
+        chosen-label="Shared with"
+        searchable
+      >
+        <template #chosen-item="{ item, label }">
+          <span class="flex items-center gap-2">
+            <span class="min-w-0 flex-1 truncate font-medium">{{ label }}</span>
+            <!--
+              The wrapper stops the events, so a press on the Select does not check the row or move
+              the focus to the list. See the Gotchas in the TransferList README.
+            -->
+            <span class="shrink-0" @mousedown.stop @click.stop @keydown.stop>
+              <Select
+                :model-value="permissionOf(item.id)"
+                :items="permissionOptions"
+                item-label="label"
+                item-value="value"
+                class="w-32"
+                :pt="{ trigger: 'py-1 text-sm' }"
+                :aria-label="`Permission of ${label}`"
+                @update:model-value="(value: Permission) => setPermission(item.id, value)"
+              />
+            </span>
+          </span>
+        </template>
+      </TransferList>
+      <p class="text-sm text-muted">
+        Model: <code>{{ sharedWith.map(id => `${id}:${permissionOf(id)}`) }}</code>
       </p>
     </section>
     <!-- virtual lists -->

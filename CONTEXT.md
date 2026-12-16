@@ -672,8 +672,8 @@ Checked Item: one is where the Item is, the other is what the user has ticked to
 _Avoid_: Selected item (that is a Select term), picked item
 
 **Checked Item**:
-An Item ticked in either list, waiting to be Transferred. Checking an Item changes nothing the
-consumer sees until a Transfer. Each list is a listbox, so a screen reader announces a Checked
+An Item ticked in either list, waiting to be Transferred. Checking an Item does not make it
+Chosen. Each list is a listbox, so a screen reader announces a Checked
 Item as "selected"; the term stays Checked Item, because a Selected Option is what a model holds.
 _Avoid_: Selected item, marked item, highlighted item
 

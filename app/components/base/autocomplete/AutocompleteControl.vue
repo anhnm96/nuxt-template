@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { InputHTMLAttributes } from 'vue'
+import { mergeProps } from 'vue'
+
 /**
  * The control box: wrapper, input, clear button, chevron.
  *
@@ -7,7 +10,7 @@
  */
 defineOptions({ inheritAttrs: false })
 
-defineProps<{
+const props = defineProps<{
   id: string
   listboxId: string
   query: string
@@ -28,6 +31,8 @@ defineProps<{
   activeDescendantId?: string
   clearLabel?: string
   toggleLabel?: string
+  /** Attributes for the input. `pt.input` loses to `$attrs`, and both lose to the attributes this component sets. */
+  pt?: Pt<{ input: InputHTMLAttributes }>
 }>()
 
 const emit = defineEmits<{
@@ -54,7 +59,8 @@ const wrapperAttrs = computed(() => {
 
 const inputAttrs = computed(() => {
   const { class: _class, style: _style, ...rest } = attrs
-  return rest
+  // `mergeProps` adds the classes, the styles and the listeners together. `$attrs` wins on the rest.
+  return mergeProps(getPtValue(props.pt, 'input') ?? {}, rest)
 })
 
 const inputRef = useTemplateRef<HTMLInputElement>('inputRef')
@@ -97,14 +103,14 @@ defineExpose({ inputRef, focus: () => inputRef.value?.focus(), selectAll })
   >
     <!--
       `inputAttrs` is spread *first* so the attributes below win. With `inheritAttrs: false`
-      here, anything that arrives through `$attrs` lands on this input, and it could otherwise
-      replace the combobox's own `data-slot` or narrow `aria-haspopup="listbox"` without a
-      warning. `SelectControl` orders its trigger the same way, for the same reason.
+      here, anything that arrives through `$attrs` or `pt.input` lands on this input, and it
+      could otherwise replace the combobox's own `id`, `data-slot` or `aria-haspopup="listbox"`
+      without a warning. `SelectControl` orders its trigger the same way, for the same reason.
     -->
     <input
+      v-bind="inputAttrs"
       :id="id"
       ref="inputRef"
-      v-bind="inputAttrs"
       type="text"
       role="combobox"
       class="autocomplete-input"

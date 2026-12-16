@@ -122,13 +122,22 @@ const listOptions = computed<Record<TransferListSide, TransferOption<I, K>[]>>((
   }
 })
 
-// Shallow: each write assigns a new array. A deep `reactive` would also unwrap the type of `K`.
-const checked = shallowReactive<Record<TransferListSide, K[]>>({ available: [], chosen: [] })
+/**
+ * The Keys of the Checked Items of each list. Optional: without `v-model:checked`, the component
+ * keeps them itself. Each write assigns a new object, so a consumer gets each change.
+ */
+const checked = defineModel<Record<TransferListSide, K[]>>('checked', {
+  default: () => ({ available: [], chosen: [] }),
+})
+
+function setChecked(side: TransferListSide, keys: K[]) {
+  checked.value = { ...checked.value, [side]: keys }
+}
 
 /** The Checked Items that a Transfer from each list takes. No Locked Item is in them. */
 const transferable = computed(() => {
   const pick = (from: TransferListSide) => {
-    const set = new Set(checked[from])
+    const set = new Set(checked.value[from])
     return listOptions.value[from].filter(o => set.has(o.key) && !o.locked)
   }
   return { available: pick('available'), chosen: pick('chosen') }
@@ -151,7 +160,9 @@ function transfer(from: TransferListSide, options: TransferOption<I, K>[] = tran
   model.value = from === 'available'
     ? [...model.value, ...keys]
     : model.value.filter(k => !keys.has(k))
-  checked[from] = checked[from].filter(k => !keys.has(k))
+  const kept = checked.value[from].filter(k => !keys.has(k))
+  // Write only on a change. A Transfer of an unchecked row must not emit `update:checked`.
+  if (kept.length !== checked.value[from].length) setChecked(from, kept)
   announce(keys.size, labels.value[OTHER[from]])
 }
 
@@ -171,7 +182,7 @@ function transferRow(from: TransferListSide, option: TransferOption<I, K>) {
         renders nothing lets the list show its own fallback.
       -->
       <TransferListPane
-        v-model:checked="checked[side]"
+        :checked="checked[side]"
         :side="side"
         :options="listOptions[side]"
         :label="labels[side]"
@@ -182,6 +193,7 @@ function transferRow(from: TransferListSide, option: TransferOption<I, K>) {
         :virtual="virtual"
         :indicator="indicator"
         v-bind="paneTexts"
+        @update:checked="setChecked(side, $event)"
         @transfer="transferRow"
       >
         <template #filter="slotProps">

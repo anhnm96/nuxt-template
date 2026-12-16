@@ -282,6 +282,7 @@ async function loadMore() {
 | `selectAll` | `boolean` | `false` | Adds a "Select all" Row under `multiple`. See "Several values". |
 | `selectAllLabel` | `string` | `'Select all'` | The text of that Row. |
 | `virtual` | `boolean \| { optionHeight?: number, groupHeight?: number, overscan?: number }` | `false` | Renders only the Options in view. See [Virtual list](#virtual-list). |
+| `pt` | `{ trigger?: ButtonHTMLAttributes \| ClassValue }` | — | Attributes for the trigger button. A string or an array is a class. See [Styling](#styling). |
 
 | Event | Payload | When |
 | --- | --- | --- |
@@ -320,7 +321,8 @@ and binding it to your field too would handle every key twice.
 | `toggleShow` | `(value?: boolean) => void` | Opens or closes the popup. Omit the argument to toggle. |
 
 `class` and `style` land on the control box; every other attribute (`aria-*`, `data-*`,
-listeners) lands on the focusable trigger.
+listeners) lands on the focusable trigger. To put a class or a style on the trigger, use
+`pt.trigger`.
 
 ## Keyboard
 
@@ -382,6 +384,17 @@ Colour, border, focus ring, invalid and disabled states come from the shared fie
 `assets/css/components/input.css` — a Select matches `.inputtext` in both themes without
 redeclaring a token. Layout lives in `assets/css/components/select.css`.
 
+The trigger holds the padding of the control, so a class on the Select cannot change its
+height. Put the class on the trigger with `pt`:
+
+```html
+<Select v-model="permission" :items="permissions" class="w-32" :pt="{ trigger: 'py-1 text-sm' }" />
+```
+
+A `pt.trigger` class adds to `select-trigger`. Other `pt.trigger` attributes lose to the
+attributes on the Select, and both lose to the attributes the Select sets itself, such as
+`role` and `aria-expanded`.
+
 Stable hooks for overrides: `data-slot="select-control"`, `select-trigger`, `select-popup`,
 `select-search`, `listbox`, `option-group`, `group-label`, `option`, `listbox-loading-more`,
 `listbox-trailing`, `select-more`, `clear`. The select-all Row is an `option`
@@ -394,6 +407,12 @@ with `aria-checked`. The action Row is the `option` in `listbox-trailing`.
 - **`multiple` must stay `M & boolean` in the source.** A bare `M` compiles to `type: null`,
   Vue skips Boolean casting, and `<Select multiple>` silently becomes single-select. Guarded by
   `pages/playground/select-types.vue` and `SelectModes.spec.ts` — don't delete either.
+- **Keep the right padding of the trigger.** `select-trigger` uses `pr-8`, and `pr-15` with
+  the clear button, so the text stays clear of the chevron. A `px-*` or `pr-*` class in
+  `pt.trigger` replaces it, and the text then runs under the chevron. Change the vertical
+  padding and the text size freely.
+- **A Button size class does not size the trigger.** `.select-trigger` comes after `.btn-sm`
+  in the same CSS layer, so its padding wins. Use utility classes such as `py-1`.
 - **`Tab` closes without committing.** Moving focus is not choosing.
 - **There is no `update:search` emit.** `externalFilter` exists, but the Search Query is
   reachable only through the `#search` slot, which means re-declaring the field and its ARIA

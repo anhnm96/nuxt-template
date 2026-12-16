@@ -161,6 +161,7 @@ pass more: `:virtual="{ overscan: 10 }"`.
 | `indicator` | `'checkbox' \| 'tick'` | `'checkbox'` | How a row shows that it is checked: a checkbox or a check mark. Both lists use it. A screen reader hears the same in both. |
 | `virtual` | `boolean \| { optionHeight?: number, overscan?: number }` | `false` | Makes both lists Virtual Lists. See [Virtual List](#virtual-list). |
 | `modelValue` | `K[]` | `[]` | The Keys of the Chosen Items, in the order the Chosen List shows them. |
+| `checked` | `Record<TransferListSide, K[]>` | `{ available: [], chosen: [] }` | The Keys of the Checked Items of each list. Optional. Use `v-model:checked` to read the checks, for example to edit all Checked Items at one time. |
 
 A default in `code` is an i18n key in the `common` locale files.
 
@@ -169,13 +170,14 @@ A default in `code` is an i18n key in the `common` locale files.
 | Event | Payload | When |
 | --- | --- | --- |
 | `update:modelValue` | `K[]` | After each Transfer. Checking an Item does not emit. |
+| `update:checked` | `Record<TransferListSide, K[]>` | After each check or uncheck, and after a Transfer drops the checks of the Items it moved. |
 
 ## Slots
 
 | Slot | Props | Content |
 | --- | --- | --- |
 | `filter` | `{ list, query, setQuery }` | The area above the rows of each list, in place of the search field. `setQuery(text)` sets the Search Query. |
-| `item` | `{ item, list, label, description, checked, locked }` | The content of a row in both lists, in place of the Label and the description. The checkbox and the row button stay, and the slot content is the accessible name of the row. `label` and `description` come from `itemLabel` and `itemDescription`. |
+| `item` | `{ item, list, label, description, checked, locked }` | The content of a row in both lists, in place of the Label and the description. The checkbox and the row button stay, and the slot content is the accessible name of the row. `label` and `description` come from `itemLabel` and `itemDescription`. `checked` is `true` when this row is checked. For the checks of all rows, use `v-model:checked`. |
 | `available-item` | same as `item`, with `list: 'available'` | The content of a row in the Available List only. Without it, the Available List uses `item`. |
 | `chosen-item` | same as `item`, with `list: 'chosen'` | The content of a row in the Chosen List only. Without it, the Chosen List uses `item`. |
 | `empty` | `{ list, query, filtered }` | The content of a list with no rows. `query` is the trimmed Search Query, or `''` when the list has no Items. `filtered` is `true` when the list has Items, but the search or `filter` hides all of them. |
@@ -187,7 +189,7 @@ A default in `code` is an i18n key in the `common` locale files.
 
 | Key | Where | Action |
 | --- | --- | --- |
-| `Tab` | Anywhere | Moves through Select all, the search field (or the `#filter` slot) and the list, then the two buttons, then the other list. Each list is one stop. |
+| `Tab` | Anywhere | Moves through Select all, the search field (or the `#filter` slot) and the list, then the two buttons, then the other list. Each list is one stop, and each Select in its rows is one more. |
 | `ArrowDown`, `ArrowUp` | The list or the search field | Moves the Active Option one row. A move does not check a row. |
 | `PageDown`, `PageUp` | The list or the search field | Moves the Active Option 10 rows. |
 | `Home`, `End` | The list | Moves the Active Option to the first or the last row. In the search field they move the caret. |
@@ -267,9 +269,27 @@ TransferList a height, for example `class="h-[32rem]"`, and the lists grow to fi
 - **A Virtual List cuts a row that is higher than `optionHeight`.** See [Virtual List](#virtual-list).
   Both lists use one `optionHeight`, so `#available-item` and `#chosen-item` must give rows of
   the same height.
-- **A row holds content only.** Each row is a `role="option"`, and an option cannot hold
-  interactive children. Put text, an avatar or a badge in an item slot, not a button, a link or
-  a field.
-- **Checks are internal.** No prop or event exposes the Checked Items, and changing `items`
-  does not clear them.
+- **A row can hold a Select, in a wrapper that stops events.** Each row is a `role="option"`,
+  so the list reads a press and a key on any of its children. Put the Select in an element with
+  `@mousedown.stop @click.stop @keydown.stop`. Without the wrapper, a press on the Select checks
+  the row and moves the focus to the list, and the keys of the list act on the Select. Also:
+  - `Tab` stops at the Select of each row, after the list. With `virtual`, only rows in the
+    document have a stop.
+  - Give each Select an `aria-label` that names its row. An option hides the role of its
+    children, so a screen reader may not show the Select while the user moves through the list.
+    The user reaches it with `Tab`.
+  - The value of the Select is part of the row text, so a screen reader reads it with the Label.
+  - The list does not cut the popup of the Select, because the popup opens at the end of the
+    document.
+  - Other interactive content, such as a button or a link, is not supported in a row.
+
+  A worked example is in `pages/playground/transfer-list.vue`.
+- **The component does not clear the checks you give it.** A list shows and moves only the
+  Keys of its own Items that are not Locked. Other Keys stay in `v-model:checked`: the Key of an
+  Item that is no longer in `items`, of an Item in the other list, or of a Locked Item. A Key in
+  the wrong list shows again when its Item moves into that list. Filter the Keys yourself if that
+  matters.
+- **Use `v-model:checked`, not `:checked`.** With `:checked` and no `update:checked` listener,
+  the component keeps the checks itself and does not write them back to your value. Your value
+  then no longer shows the checks.
 - **There are no Groups.** `items` is a flat array.

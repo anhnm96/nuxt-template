@@ -250,6 +250,26 @@ describe('select — attrs split', () => {
     expect(el.attributes('data-probe')).toBe('x')
     expect(el.classes()).not.toContain('max-w-60')
   })
+
+  it('adds `pt.trigger` to the trigger, and keeps its own wiring', () => {
+    const wrapper = mountSelect(
+      { id: 'game', pt: { trigger: { 'class': 'py-1', 'id': 'other', 'role': 'button', 'aria-haspopup': 'menu', 'data-probe': 'pt' } } },
+      { 'class': 'w-32', 'data-probe': 'attrs' },
+    )
+    const el = trigger(wrapper)
+
+    expect(el.classes()).toEqual(expect.arrayContaining(['select-trigger', 'py-1']))
+    expect(wrapper.get('[data-slot="select-control"]').classes()).toContain('w-32')
+    expect(el.attributes('id')).toBe('game')
+    expect(el.attributes('role')).toBe('combobox')
+    expect(el.attributes('aria-haspopup')).toBe('listbox')
+    expect(el.attributes('data-probe')).toBe('attrs')
+  })
+
+  it('accepts a class string as `pt.trigger`', () => {
+    const el = trigger(mountSelect({ pt: { trigger: 'py-1 text-sm' } }))
+    expect(el.classes()).toEqual(expect.arrayContaining(['select-trigger', 'py-1', 'text-sm']))
+  })
 })
 
 describe('select — multiple', () => {

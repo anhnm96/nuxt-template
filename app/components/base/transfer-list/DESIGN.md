@@ -134,6 +134,17 @@ inside it. A slot under `v-if` would make the slots dynamic, and Vue would then 
 lists again on each render of the parent. A slot that renders nothing lets the next one, and
 then the pane's own content, show.
 
+## The checks are an optional model
+
+A consumer can need the Checked Items. For example, a row slot shows a setting, and a change on
+a checked row applies to every Checked Item. So `v-model:checked` exposes the checks of both
+lists. It is optional: without it, `defineModel` keeps a local value, and the component keeps the
+checks itself.
+
+The model is one object with a list of Keys for each list, not two models. A Transfer changes
+the checks of one list, and a consumer reads both from one place. Each write assigns a new
+object, so the consumer gets an `update:checked` for each change and never a mutation.
+
 ## The live region is emptied before each message
 
 Two Transfers of the same size give the same text. A screen reader may not read a live region

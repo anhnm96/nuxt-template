@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { ButtonHTMLAttributes } from 'vue'
+import { mergeProps } from 'vue'
+
 /**
  * The control box: wrapper, trigger, clear button, chevron.
  *
@@ -28,6 +31,8 @@ const props = defineProps<{
   resolving?: boolean
   activeDescendantId?: string
   clearLabel?: string
+  /** Attributes for the trigger. `pt.trigger` loses to `$attrs`, and both lose to the attributes this component sets. */
+  pt?: Pt<{ trigger: ButtonHTMLAttributes }>
 }>()
 
 /**
@@ -61,7 +66,8 @@ const wrapperAttrs = computed(() => {
 
 const triggerAttrs = computed(() => {
   const { class: _class, style: _style, ...rest } = attrs
-  return rest
+  // `mergeProps` adds the classes, the styles and the listeners together. `$attrs` wins on the rest.
+  return mergeProps(getPtValue(props.pt, 'trigger') ?? {}, rest)
 })
 
 /**
@@ -76,14 +82,7 @@ const listboxIsRendered = computed(() => props.isOpen && !props.blocked)
  * When searchable, the search input inside the popup is the combobox and owns
  * `aria-activedescendant`; the trigger is then only a disclosure button.
  */
-const triggerAria = computed(() => props.searchable
-  ? { 'aria-haspopup': 'listbox' as const }
-  : {
-      'role': 'combobox',
-      'aria-haspopup': 'listbox' as const,
-      'aria-controls': listboxIsRendered.value ? props.listboxId : undefined,
-      'aria-activedescendant': listboxIsRendered.value ? props.activeDescendantId : undefined,
-    })
+const ownsListbox = computed(() => !props.searchable && listboxIsRendered.value)
 </script>
 
 <template>
@@ -97,7 +96,9 @@ const triggerAria = computed(() => props.searchable
     data-slot="select-control"
     v-bind="wrapperAttrs"
   >
+    <!-- The attributes after `v-bind` win, so `pt` and `$attrs` cannot change the wiring of the trigger. -->
     <button
+      v-bind="triggerAttrs"
       :id="id"
       type="button"
       class="select-trigger"
@@ -108,7 +109,10 @@ const triggerAria = computed(() => props.searchable
       :aria-busy="loading || undefined"
       :aria-disabled="blocked || undefined"
       :aria-keyshortcuts="canClear ? 'Delete' : undefined"
-      v-bind="{ ...triggerAttrs, ...triggerAria }"
+      :role="searchable ? undefined : 'combobox'"
+      aria-haspopup="listbox"
+      :aria-controls="ownsListbox ? listboxId : undefined"
+      :aria-activedescendant="ownsListbox ? activeDescendantId : undefined"
       data-slot="select-trigger"
     >
       <span

@@ -1,4 +1,5 @@
 <script lang="ts">
+import type { InputHTMLAttributes } from 'vue'
 import type { AutocompleteModel } from './useAutocomplete'
 import type { FilterFn, OptionAccessor, OptionAccessors, OptionTypeOf } from '~/composables/useOptionList'
 </script>
@@ -93,6 +94,12 @@ export interface AutocompleteProps<
    * "Virtual list".
    */
   virtual?: VirtualProp
+  /**
+   * Attributes for the input, for example `{ input: 'py-1 text-sm' }`. `class` on the
+   * Autocomplete goes to the control box. Keep the right padding: it holds the chevron. See
+   * README, "Gotchas".
+   */
+  pt?: Pt<{ input: InputHTMLAttributes }>
 }
 
 defineOptions({ inheritAttrs: false })
@@ -252,6 +259,7 @@ defineExpose({
       :active-descendant-id="autocomplete.activeDescendantId.value"
       :clear-label="clearLabel"
       :toggle-label="toggleLabel"
+      :pt="pt"
       v-bind="$attrs"
       @input="autocomplete.handleInput"
       @open="onInputClick"
