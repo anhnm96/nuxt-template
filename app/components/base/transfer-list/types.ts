@@ -14,18 +14,34 @@ export interface TransferOption<I, K extends Key = Key> {
 export type TransferListSide = 'available' | 'chosen'
 
 /**
+ * What a click on a row does. `check` checks the Item, and a Transfer moves the Checked Items.
+ * `click` Transfers the Item at once. Only `chosenCheckable` gives checks in `click` mode, and
+ * only to the Chosen List.
+ */
+export type TransferListMode = 'check' | 'click'
+
+/**
  * The `VirtualProp` of `Listbox` without `groupHeight`: the lists have no Groups. `true` uses a
  * 32px row and the default overscan.
  */
 export type TransferVirtualProp = boolean | Omit<Exclude<VirtualProp, boolean>, 'groupHeight'>
+
+/** Turns a chevron to point down and up when the lists sit in a column. */
+const COLUMN_ROTATION = 'rotate-90 md:rotate-0'
 
 /**
  * The chevron that points from each list at the other one. It points down and up when the lists
  * sit in a column.
  */
 export const TRANSFER_ICONS = {
-  available: { name: 'mdi:chevron-right', class: 'rotate-90 md:rotate-0' },
-  chosen: { name: 'mdi:chevron-left', class: 'rotate-90 md:rotate-0' },
+  available: { name: 'mdi:chevron-right', class: COLUMN_ROTATION },
+  chosen: { name: 'mdi:chevron-left', class: COLUMN_ROTATION },
+} as const satisfies Record<TransferListSide, { name: string, class: string }>
+
+/** The double chevron of the button that Transfers all the Visible Items of a list, in `click` mode. */
+export const TRANSFER_ALL_ICONS = {
+  available: { name: 'mdi:chevron-double-right', class: COLUMN_ROTATION },
+  chosen: { name: 'mdi:chevron-double-left', class: COLUMN_ROTATION },
 } as const satisfies Record<TransferListSide, { name: string, class: string }>
 
 /** A List Filter. Return `false` to hide the Item from that list. See CONTEXT.md. */

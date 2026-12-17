@@ -220,6 +220,25 @@ The rows and the list use `.select-list`, `.select-option` and `.select-group-la
 `assets/css/components/select.css`. `Autocomplete` already used those classes before this
 folder existed. The stable hook for both hosts is `data-slot="listbox"`.
 
+## Checkbox hover in a Row
+
+A checkbox in a Row shows the pointer with its border, not with its halo. The halo is the
+round `::before` that a checkbox shows on hover in other places. Three reasons:
+
+- **The tint of the Row also shows the Active Option.** The halo has almost the same tint, so
+  it does not show on a Row. A fainter Row tint would show the halo again, but the keyboard
+  position in every `Select`, `Autocomplete` and `TransferList` would then be harder to see.
+- **The halo does not fit a Row.** For a mouse it is a 40px circle, and a Row is 32px high. In
+  a list it goes into the Rows above and below. A Virtual List hides the part outside the Row.
+- **The checkbox takes no pointer events.** Only a rule on the Row, or on its check area with
+  `checkArea`, can show a hover.
+
+The border shows only the pointer. The keyboard shows only the tint of the Active Option.
+
+A row of a `.data-table` keeps the halo. It has no Active Option, and a click on the row does
+not check it, so the checkbox is its own target. Its hover tint is faint enough for the halo to
+show.
+
 ## Out of scope
 
 - **`TimePicker`'s columns.** They are a pointer aid with no Active Option, one for each

@@ -217,6 +217,9 @@
     "no_match": "一致する項目がありません",
     "move_to": "チェックした項目を{list}へ移動",
     "move_item_to": "{item}を{list}へ移動",
+    "move_all_to": "すべて{list}へ移動",
+    "click_hint": "Enterキーで項目を{list}へ移動",
+    "click_check_hint": "Enterキーで{list}へ移動、Spaceキーでチェック",
     "moved": "{count}件を{list}へ移動しました"
   },
   "file_download": {

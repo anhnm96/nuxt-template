@@ -668,18 +668,24 @@ _Avoid_: Target list, right list, selected list
 
 **Chosen Item**:
 An Item in the Chosen List. Being Chosen is what the model records. A Chosen Item is not a
-Checked Item: one is where the Item is, the other is what the user has ticked to move.
+Checked Item: one is where the Item is, the other is what the user has ticked.
 _Avoid_: Selected item (that is a Select term), picked item
 
 **Checked Item**:
-An Item ticked in either list, waiting to be Transferred. Checking an Item does not make it
+An Item ticked in a list that has checks. In check mode it waits to be Transferred. In click
+mode only `chosenCheckable` gives checks, to the Chosen List, and they are for the consumer's
+own actions: nothing Transfers them. Checking an Item does not make it
 Chosen. Each list is a listbox, so a screen reader announces a Checked
 Item as "selected"; the term stays Checked Item, because a Selected Option is what a model holds.
 _Avoid_: Selected item, marked item, highlighted item
 
 **Transfer**:
-Moving Items of one list into the other: either all its Checked Items, or one Item from its
-own row. The only thing that changes which Items are Chosen.
+Moving Items of one list into the other. In check mode it moves all the Checked Items of a
+list, or one Item from the button of its row. In click mode a click on a row moves its Item.
+`Enter`, or `Space` in a list with no checks, moves the Item of the Active Option. The button in
+the header of a list moves all its Visible Items. With `chosenCheckable`, a click on the check
+area of a row checks it and does not move it. A Transfer never moves a Locked Item. The only
+thing that changes which Items are Chosen.
 _Avoid_: Move (that is a Tree term), shift, swap
 
 **List Filter**:
@@ -689,11 +695,12 @@ _Avoid_: Filter function, search (that is the Search Query), group
 
 **Visible Items**:
 The Items of one list that match the Search Query and pass the List Filter. Select all acts
-on them; a Transfer of the Checked Items does not stop at them.
+on them, and so does the button in the header of a list in click mode; a Transfer of the
+Checked Items does not stop at them.
 _Avoid_: Filtered items, shown items, Visible Options (that is a Select term)
 
 **Locked Item**:
-An Item that cannot be Checked, and so is never Transferred: it stays in whichever list it is
+An Item that cannot be Checked and is never Transferred: it stays in whichever list it is
 in. Still shown, still counted and still reached by the keyboard, and never Checked by Select
 all.
 _Avoid_: Hidden item, fixed item

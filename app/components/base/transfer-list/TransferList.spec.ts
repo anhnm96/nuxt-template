@@ -601,6 +601,188 @@ describe('transferList', () => {
     })
   })
 
+  describe('click mode', () => {
+    const transferAll = (pane: DOMWrapper<Element>) => pane.get('[data-slot="transfer-list-transfer-all"]')
+    const activeLabel = (pane: DOMWrapper<Element>) => {
+      const id = listbox(pane).attributes('aria-activedescendant')
+      return id ? document.getElementById(id)?.querySelector('.font-medium')?.textContent : undefined
+    }
+    async function focusList(pane: DOMWrapper<Element>) {
+      listbox(pane).element.focus()
+      await listbox(pane).trigger('focus')
+    }
+
+    it('Transfers a row on click, also with Shift, and never a Locked Item', async () => {
+      const w = mountList({ mode: 'click', modelValue: ['plan'] })
+      await row(available(w), 'Email').trigger('click', { shiftKey: true })
+      expect(lastModel(w)).toEqual(['plan', 'email'])
+      expect(labels(available(w))).toEqual(['Name', 'Company', 'Role'])
+
+      await row(chosen(w), 'Plan').trigger('click')
+      expect(lastModel(w)).toEqual(['email'])
+
+      await row(available(w), 'Name').trigger('click')
+      expect(lastModel(w)).toEqual(['email'])
+    })
+
+    it('is a listbox of actions: no checks, no selected state, and a hint', () => {
+      const w = mountList({ mode: 'click', searchable: true })
+      const list = listbox(available(w))
+      expect(list.attributes('aria-multiselectable')).toBeUndefined()
+      expect(row(available(w), 'Email').attributes('aria-selected')).toBeUndefined()
+      expect(available(w).findAll('input[type="checkbox"]')).toHaveLength(0)
+      expect(available(w).findAll('.select-option-check')).toHaveLength(0)
+      expect(listName(available(w))).toBe('Available')
+
+      const hint = document.getElementById(list.attributes('aria-describedby')!)
+      expect(hint?.textContent).toBe('Press Enter to move an item to Chosen')
+      expect(available(w).get('input[type="search"]').attributes('aria-describedby')).toBe(hint?.id)
+    })
+
+    it('shows no row button and no buttons between the lists, and a chevron as a picture', () => {
+      const w = mountList({ mode: 'click' })
+      expect(w.findAll('[data-slot="transfer-list-row-transfer"]')).toHaveLength(0)
+      expect(w.find('[data-slot="transfer-list-to-chosen"]').exists()).toBe(false)
+      expect(w.find('[data-slot="transfer-list-to-available"]').exists()).toBe(false)
+      expect(row(available(w), 'Email').get('[data-slot="transfer-list-row-hint"]').attributes('aria-hidden')).toBe('true')
+      expect(row(available(w), 'Name').find('[data-slot="transfer-list-row-hint"]').exists()).toBe(false)
+    })
+
+    it('never writes `v-model:checked`, keeps the Keys it gets, and counts only the Items', async () => {
+      const onChecked = vi.fn()
+      const w = mountList({ 'mode': 'click', 'checked': { available: ['email'], chosen: [] }, 'onUpdate:checked': onChecked })
+      expect(count(available(w))).toBe('5')
+      await row(available(w), 'Email').trigger('click')
+      await transferAll(available(w)).trigger('click')
+      expect(onChecked).not.toHaveBeenCalled()
+    })
+
+    it('passes `checked: false` to the item slot', () => {
+      const w = mountList(
+        { mode: 'click', checked: { available: ['email'], chosen: [] } },
+        { item: ({ label, checked }: { label: string, checked: boolean }) => h('span', { class: 'font-medium' }, `${label}:${checked}`) },
+      )
+      expect(labels(available(w))).toContain('Email:false')
+    })
+
+    it('Transfers all the Visible Items that are not locked, and names the button', async () => {
+      const w = mountList({ mode: 'click', searchable: true })
+      expect(transferAll(available(w)).attributes('aria-label')).toBe('Move all to Chosen')
+      await available(w).get('input[type="search"]').setValue('e')
+      await transferAll(available(w)).trigger('click')
+      expect(lastModel(w)).toEqual(['email', 'role'])
+    })
+
+    it('keeps the header button focusable when it has nothing to Transfer', async () => {
+      const w = mountList({ mode: 'click', modelValue: [] })
+      const button = transferAll(chosen(w))
+      expect(button.attributes('aria-disabled')).toBe('true')
+      expect(button.attributes('disabled')).toBeUndefined()
+      await button.trigger('click')
+      expect(w.emitted('update:modelValue')).toBeUndefined()
+      expect(transferAll(available(w)).attributes('aria-disabled')).toBe('false')
+    })
+
+    it('Transfers the Active Option with Enter and Space, on the list and in the search field', async () => {
+      const w = mountList({ mode: 'click', searchable: true })
+      await focusList(available(w))
+      await listbox(available(w)).trigger('keydown', { key: 'ArrowDown' })
+      await listbox(available(w)).trigger('keydown', { key: 'Enter' })
+      expect(lastModel(w)).toEqual(['email'])
+      // The row now at that position becomes the Active Option.
+      expect(activeLabel(available(w))).toBe('Company')
+      await listbox(available(w)).trigger('keydown', { key: ' ' })
+      expect(lastModel(w)).toEqual(['email', 'company'])
+
+      await available(w).get('input[type="search"]').trigger('keydown', { key: 'Enter' })
+      expect(lastModel(w)).toEqual(['email', 'company', 'role'])
+    })
+
+    it('does nothing with Ctrl+A, and only moves the Active Option with Shift and an arrow', async () => {
+      const w = mountList({ mode: 'click' })
+      await focusList(available(w))
+      await listbox(available(w)).trigger('keydown', { key: 'a', ctrlKey: true })
+      await listbox(available(w)).trigger('keydown', { key: 'ArrowDown', shiftKey: true })
+      expect(activeLabel(available(w))).toBe('Email')
+      expect(w.emitted('update:modelValue')).toBeUndefined()
+    })
+
+    describe('chosenCheckable', () => {
+      const props = (more: Record<string, unknown> = {}) => ({ mode: 'click', chosenCheckable: true, modelValue: ['plan', 'role'], ...more })
+      const checkArea = (pane: DOMWrapper<Element>, label: string) => row(pane, label).get('.select-option-check')
+
+      it('checks on a click on the checkbox, and Transfers on a click on the rest of the row', async () => {
+        const w = mountList(props())
+        await checkArea(chosen(w), 'Plan').trigger('click')
+        expect(rowCheckbox(chosen(w), 'Plan').element.checked).toBe(true)
+        expect(w.emitted('update:modelValue')).toBeUndefined()
+        expect(count(chosen(w))).toBe('1 / 2')
+
+        await row(chosen(w), 'Role').trigger('click')
+        expect(lastModel(w)).toEqual(['plan'])
+      })
+
+      it('checks with Space, Transfers with Enter, and checks with Ctrl+A and a Shift range', async () => {
+        const w = mountList(props({ modelValue: ['plan', 'role', 'email'] }))
+        await focusList(chosen(w))
+        await listbox(chosen(w)).trigger('keydown', { key: ' ' })
+        expect(row(chosen(w), 'Plan').attributes('aria-selected')).toBe('true')
+        await listbox(chosen(w)).trigger('keydown', { key: 'ArrowDown', shiftKey: true })
+        expect(row(chosen(w), 'Role').attributes('aria-selected')).toBe('true')
+        await listbox(chosen(w)).trigger('keydown', { key: 'Enter' })
+        expect(lastModel(w)).toEqual(['plan', 'email'])
+
+        await listbox(chosen(w)).trigger('keydown', { key: 'a', ctrlKey: true })
+        expect(count(chosen(w))).toBe('2 / 2')
+      })
+
+      it('shows Select all and the Transfer-all button in the Chosen header, and no button between the lists', () => {
+        const w = mountList(props())
+        expect(selectAll(chosen(w)).attributes('aria-label')).toBe('Select all in Chosen')
+        expect(chosen(w).find('[data-slot="transfer-list-transfer-all"]').exists()).toBe(true)
+        expect(available(w).findAll('input[type="checkbox"]')).toHaveLength(0)
+        expect(w.find('[data-slot="transfer-list-to-available"]').exists()).toBe(false)
+        expect(w.find('[data-slot="transfer-list-to-chosen"]').exists()).toBe(false)
+      })
+
+      it('writes only the Chosen side of `v-model:checked`, and a Transfer drops the moved checks', async () => {
+        const onChecked = vi.fn()
+        const w = mountList(props({ 'checked': { available: ['email'], chosen: [] }, 'onUpdate:checked': onChecked }))
+        await row(available(w), 'Email').trigger('click')
+        expect(onChecked).not.toHaveBeenCalled()
+
+        await checkArea(chosen(w), 'Plan').trigger('click')
+        expect(onChecked).toHaveBeenLastCalledWith({ available: ['email'], chosen: ['plan'] })
+        await w.setProps({ checked: { available: ['email'], chosen: ['plan'] } })
+        await row(chosen(w), 'Plan').trigger('click')
+        expect(onChecked).toHaveBeenLastCalledWith({ available: ['email'], chosen: [] })
+      })
+
+      it('always draws a checkbox in the Chosen List, also with `indicator="tick"`', () => {
+        const w = mountList(props({ indicator: 'tick' }))
+        expect(row(chosen(w), 'Plan').find('input[type="checkbox"]').exists()).toBe(true)
+        expect(row(available(w), 'Email').find('.select-option-check').exists()).toBe(false)
+      })
+
+      it('makes only the Chosen List multi-select, and gives it its own hint', () => {
+        const w = mountList(props())
+        expect(listbox(chosen(w)).attributes('aria-multiselectable')).toBe('true')
+        expect(row(chosen(w), 'Plan').attributes('aria-selected')).toBe('false')
+        expect(listbox(available(w)).attributes('aria-multiselectable')).toBeUndefined()
+        const hint = (pane: DOMWrapper<Element>) => document.getElementById(listbox(pane).attributes('aria-describedby')!)?.textContent
+        expect(hint(chosen(w))).toBe('Press Enter to move an item to Available, or Space to check it')
+        expect(hint(available(w))).toBe('Press Enter to move an item to Chosen')
+      })
+
+      it('has no effect in check mode', () => {
+        const w = mountList({ chosenCheckable: true, modelValue: ['plan'] })
+        expect(w.find('[data-slot="transfer-list-transfer-all"]').exists()).toBe(false)
+        expect(w.find('[data-slot="transfer-list-to-available"]').exists()).toBe(true)
+        expect(available(w).find('input[type="checkbox"]').exists()).toBe(true)
+      })
+    })
+  })
+
   describe('virtual', () => {
     const many = Array.from({ length: 1000 }, (_, n) => ({ id: `i${n}`, label: `Item ${n}` }))
     const rows = (pane: DOMWrapper<Element>) => pane.findAll('[role="option"]')

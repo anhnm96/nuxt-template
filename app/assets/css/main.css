@@ -246,4 +246,13 @@ input::-ms-reveal {
 
 .list-select-item {
   @apply data-selected:bg-list-item-bg hover:not-data-disabled:bg-list-item-bg has-checked:bg-list-item-bg transition-colors;
+
+  /* As in `.select-option`: the tint of the row hides the halo, and the border shows the pointer. */
+  & [type="checkbox"]::before {
+    display: none;
+  }
+
+  &:hover [type="checkbox"]:enabled:not(:checked, :indeterminate) {
+    border-color: var(--background);
+  }
 }

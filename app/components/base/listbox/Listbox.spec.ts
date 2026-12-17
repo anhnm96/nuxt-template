@@ -1,6 +1,11 @@
-import type { ListGroup } from '~/composables/useOptionList'
+import type { ListboxContext } from './context'
+import type { ListboxIndicator } from './Listbox.vue'
+import type { ListGroup, ListOption } from '~/composables/useOptionList'
 import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h, ref } from 'vue'
 import Select from '~/components/base/select/Select.vue'
+import { provideListboxContext } from './context'
+import Listbox from './Listbox.vue'
 import { DEFAULT_HEIGHTS, layoutRows, rowsBetween, toRowHeights, useVirtualRows } from './useVirtualRows'
 
 const heights = { optionHeight: 30, groupHeight: 20 }
@@ -586,5 +591,67 @@ describe('virtual rows — scrolling', () => {
     expect(builds).toHaveBeenCalledTimes(1)
     expect(firstIndex()).toBe(first + 1)
     wrapper.unmount()
+  })
+})
+
+describe('listbox — indicator', () => {
+  const option = (n: number): ListOption<number> => ({ item: n, key: n, value: n, label: `Item ${n}`, keywords: [], disabled: false, id: `l-opt-${n}`, group: '' })
+  const groups: ListGroup<number>[] = [{ label: '', id: 'l-grp-0', options: [option(0), option(1)] }]
+
+  /** Mounts the Listbox alone, with option 0 selected. */
+  function mountListbox(indicator: ListboxIndicator, { checkArea = false, onOptionSelect = () => {} }: {
+    checkArea?: boolean
+    onOptionSelect?: ListboxContext['onOptionSelect']
+  } = {}) {
+    const Host = defineComponent(() => {
+      provideListboxContext({
+        activeKey: ref(null),
+        isSelected: o => o.key === 0,
+        setActiveIndex: () => {},
+        onOptionSelect,
+        setScrollToIndex: () => {},
+        virtual: () => undefined,
+      })
+      return () => h(Listbox, { id: 'l', state: 'options', groups, indicator, checkArea })
+    })
+    return mount(Host)
+  }
+
+  it('shows `aria-selected` and a tick slot with `tick`', () => {
+    const rows = mountListbox('tick').findAll('[role="option"]')
+    expect(rows.map(r => r.attributes('aria-selected'))).toEqual(['true', 'false'])
+    expect(rows.every(r => r.find('.select-option-check').exists())).toBe(true)
+  })
+
+  it('shows no `aria-selected` and no tick slot with `none`', () => {
+    const rows = mountListbox('none').findAll('[role="option"]')
+    expect(rows).toHaveLength(2)
+    expect(rows.map(r => r.attributes('aria-selected'))).toEqual([undefined, undefined])
+    expect(rows.some(r => r.find('.select-option-check').exists())).toBe(false)
+  })
+
+  describe('checkArea', () => {
+    it('marks each row with `data-check-area` only when it is set', () => {
+      const marked = (checkArea: boolean) => mountListbox('checkbox', { checkArea })
+        .findAll('[role="option"]')
+        .map(r => r.attributes('data-check-area'))
+      expect(marked(true)).toEqual(['true', 'true'])
+      expect(marked(false)).toEqual([undefined, undefined])
+    })
+
+    it('gives `part: check` for a click on the check area, and `part: row` for the rest of the row', async () => {
+      const onOptionSelect = vi.fn()
+      const row = mountListbox('checkbox', { checkArea: true, onOptionSelect }).findAll('[role="option"]')[1]!
+      await row.get('.select-option-check').trigger('click')
+      await row.get('.truncate').trigger('click')
+      expect(onOptionSelect.mock.calls.map(([option, , part]) => [option.key, part])).toEqual([[1, 'check'], [1, 'row']])
+    })
+
+    it('gives `part: row` for a click on the check area when it is not set', async () => {
+      const onOptionSelect = vi.fn()
+      const row = mountListbox('checkbox', { onOptionSelect }).findAll('[role="option"]')[1]!
+      await row.get('.select-option-check').trigger('click')
+      expect(onOptionSelect.mock.calls.map(([, , part]) => part)).toEqual(['row'])
+    })
   })
 })

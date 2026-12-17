@@ -221,10 +221,7 @@ async function handleSelfAssign() {
           <span>View</span>
         </button>
         <template #popover>
-          <ul
-            class="popover-list"
-            style="--tap-target-inset: -0.5rem;"
-          >
+          <ul class="popover-list">
             <li
               v-for="column in Object.values(REPORT_INQUIRY_LIST_COLUMN)"
               :key="column"

@@ -233,6 +233,9 @@
     "no_match": "No matches",
     "move_to": "Move checked items to {list}",
     "move_item_to": "Move {item} to {list}",
+    "move_all_to": "Move all to {list}",
+    "click_hint": "Press Enter to move an item to {list}",
+    "click_check_hint": "Press Enter to move an item to {list}, or Space to check it",
     "moved": "{count} item moved to {list} | {count} items moved to {list}"
   },
   "file_download": {

@@ -21,8 +21,9 @@ export type ListboxState = 'loading' | 'options' | 'empty'
 /**
  * How a Row shows `aria-selected`. `tick` draws a check mark. `checkbox` draws a checkbox that
  * is only a picture of the state, as `Tree` does. A screen reader hears the same in both.
+ * `none` is for a list whose Rows are actions: a Row has no `aria-selected` and no indicator.
  */
-export type ListboxIndicator = 'tick' | 'checkbox'
+export type ListboxIndicator = 'tick' | 'checkbox' | 'none'
 
 const props = defineProps<{
   /** The listbox id. The host's control names it in `aria-controls`. */
@@ -53,6 +54,12 @@ const props = defineProps<{
   trailing?: ListOption<any> | null
   /** @defaultValue 'tick' */
   indicator?: ListboxIndicator
+  /**
+   * Only the check area of a Row checks it, and the host gives the rest of the Row another
+   * action. `onOptionSelect` then gets the part of the Row that the user clicked. Use it with
+   * `indicator="checkbox"`.
+   */
+  checkArea?: boolean
 }>()
 
 const { activeKey, virtual, setScrollToIndex, onEndReached, canLoadMore } = injectListboxContext()
@@ -216,6 +223,7 @@ watch(() => canLoadMore?.(), ready => ready && checkEnd(false), { flush: 'post' 
               :option="option"
               :index="firstIndex + optionIndex"
               :indicator="indicator"
+              :check-area="checkArea"
               :style="optionStyle"
               :aria-posinset="heights ? start + optionIndex + 1 : undefined"
               :aria-setsize="heights ? group.options.length : undefined"

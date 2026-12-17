@@ -1,6 +1,9 @@
 import type { VirtualProp } from './useVirtualRows'
 import type { ListOption, ScrollToIndex } from '~/composables/useOptionList'
 
+/** The part of a Row that a click reached. See `onOptionSelect`. */
+export type ListboxClickPart = 'row' | 'check'
+
 /**
  * The live state an option row reads. A host provides it from its `useOptionList`.
  *
@@ -14,9 +17,10 @@ export interface ListboxContext {
   setActiveIndex: (index: number) => void
   /**
    * The host decides whether this replaces, toggles or commits, and whether to close. `event` is
-   * the click, so a host can read `shiftKey` for a range.
+   * the click, so a host can read `shiftKey` for a range. `part` is `check` for a click on the
+   * check area of a Row in a list with `checkArea`, and `row` for every other click.
    */
-  onOptionSelect: (option: ListOption<any>, event?: MouseEvent) => void
+  onOptionSelect: (option: ListOption<any>, event?: MouseEvent, part?: ListboxClickPart) => void
   /**
    * A press on a Row that the user can select, before the click. A host whose list takes the focus
    * on a press moves the Active Option here, as `TransferList` does.

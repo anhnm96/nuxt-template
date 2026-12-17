@@ -1,11 +1,13 @@
 <script setup lang="ts" generic="I, K extends Key = Key">
+import type { ListboxClickPart } from '../listbox/context'
 import type { ListboxIndicator } from '../listbox/Listbox.vue'
-import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListSide, TransferOption, TransferVirtualProp } from './types'
+import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListMode, TransferListSide, TransferOption, TransferVirtualProp } from './types'
 import type { ListOption } from '~/composables/useOptionList'
+import Button from '~/components/base/button/Button.vue'
 import Checkbox from '~/components/Checkbox.vue'
 import { provideListbox } from '../listbox/context'
 import Listbox from '../listbox/Listbox.vue'
-import { TRANSFER_ICONS } from './types'
+import { TRANSFER_ALL_ICONS, TRANSFER_ICONS } from './types'
 
 const props = defineProps<{
   /** Which of the two lists this pane shows. The slots get it as `list`. */
@@ -25,10 +27,17 @@ const props = defineProps<{
   emptyText: string
   noMatchText: string
   virtual?: TransferVirtualProp
+  /**
+   * `none` gives the list no checks. In `click` mode a row of a list with checks has two actions.
+   * A click on the check area, or `Space`, checks the row. A click on the rest of the row, or
+   * `Enter`, Transfers it.
+   */
   indicator: ListboxIndicator
+  /** In `click` mode, a click or `Enter` on a row Transfers it. */
+  mode: TransferListMode
 }>()
 
-const emit = defineEmits<{ transfer: [list: TransferListSide, option: TransferOption<I, K>] }>()
+const emit = defineEmits<{ transfer: [list: TransferListSide, options: TransferOption<I, K>[]] }>()
 
 defineSlots<{
   filter?: (props: TransferFilterSlotProps) => any
@@ -51,6 +60,7 @@ const { t, locale } = useI18n()
 const id = useId()
 const listId = `${id}-listbox`
 const labelId = `${id}-label`
+const hintId = `${id}-hint`
 // Made one time, so the header Checkbox gets the same object on each render and does not render again.
 const LABEL_TEXT_PROPS = { class: 'font-medium', id: labelId }
 
@@ -84,13 +94,25 @@ watch(() => props.options.length === 0, (empty) => {
 
 const isLocked = (option: PaneOption) => option.item.locked
 
+const checkable = computed(() => props.indicator !== 'none')
+/** A click checks a row only on its check area. A click on the rest of the row Transfers it. */
+const hasCheckArea = computed(() => props.mode === 'click' && checkable.value)
+
 // Over the Visible Items, so Select all checks only what the list shows.
-const { isAllSelected, isSomeSelected, canSelectAllItems, toggleSelectAll, isItemChecked, selectItem } = useCheckbox({
+const { isAllSelected, isSomeSelected, canSelectAllItems, selectableItems, toggleSelectAll, isItemChecked, selectItem } = useCheckbox({
   items: visibleOptions,
   valueAdapter: (option: PaneOption) => option.key as K,
   canSelectItemFn: option => !isLocked(option),
   selectedItems: checked,
 })
+
+/** Transfers the Visible Items, with no Locked Item. `canSelectAllItems` says whether there are any. */
+function transferAll() {
+  if (canSelectAllItems.value) emit('transfer', props.side, selectableItems.value.map(o => o.item))
+}
+
+const transferAllLabel = computed(() => t('transfer_list.move_all_to', { list: props.targetLabel }))
+const describedBy = computed(() => props.mode === 'click' ? hintId : undefined)
 
 const checkedCount = computed(() => {
   const set = new Set(checked.value)
@@ -194,11 +216,34 @@ function toggleAll() {
   anchor = null
 }
 
-function toggleActive(range = false) {
-  const option = visibleOptions.value[activeIndex.value]
-  if (!option) return
+/** Transfers one row. A Locked Item stays. */
+function transferOne(option: PaneOption) {
+  if (!isLocked(option)) emit('transfer', props.side, [option.item])
+}
+
+/** Checks or unchecks the row. With `range`, checks the rows from the anchor to it and unchecks none. */
+function check(option: PaneOption, range = false) {
   if (range) checkRange(option)
   else toggle(option)
+}
+
+/**
+ * What the main action on a row does: a Transfer in `click` mode, otherwise a check. The main
+ * action is a click on a row, `Enter` in the list or the search field, or `Space` in a list with
+ * no checks. A click on the check area of a row in `click` mode only checks the row.
+ */
+function actOn(option: PaneOption, range = false) {
+  if (props.mode === 'click') transferOne(option)
+  else check(option, range)
+}
+
+function activeOption(): PaneOption | undefined {
+  return visibleOptions.value[activeIndex.value]
+}
+
+function actOnActive() {
+  const option = activeOption()
+  if (option) actOn(option)
 }
 
 function onListKeydown(event: KeyboardEvent) {
@@ -207,17 +252,24 @@ function onListKeydown(event: KeyboardEvent) {
     // Typeahead keeps Space inside a buffer, for a Label of two words.
     if (event.key === ' ' && nav.isTyping()) return nav.handleKeydown(event)
     event.preventDefault()
-    return toggleActive(event.shiftKey && event.key === ' ')
+    // A list with checks checks on `Space`. In `click` mode, `Enter` still Transfers.
+    if (event.key !== ' ' || !checkable.value) return actOnActive()
+    const option = activeOption()
+    if (option) check(option, event.shiftKey)
+    return
   }
   if (mod && !event.altKey && event.key.toLowerCase() === 'a') {
     event.preventDefault()
-    return toggleAll()
+    // Without checks, one key must not Transfer every Item. The key does nothing there.
+    if (checkable.value) toggleAll()
+    return
   }
-  if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+  // Without checks, the list has no range. `Shift` and an arrow only move the Active Option.
+  if (checkable.value && event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
     event.preventDefault()
     nav.move(event.key === 'ArrowDown' ? 1 : -1, false)
     onUserMove()
-    const option = visibleOptions.value[activeIndex.value]
+    const option = activeOption()
     if (!option || isLocked(option)) return
     if (!isItemChecked(option)) selectItem(option)
     anchor = option.key
@@ -232,7 +284,7 @@ const FIELD_LIST_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'])
 function onFieldKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter') {
     event.preventDefault()
-    return toggleActive()
+    return actOnActive()
   }
   if (event.key === 'Escape' && query.value) {
     // The search has text, so `Escape` clears it and does not close a dialog around the list.
@@ -243,12 +295,12 @@ function onFieldKeydown(event: KeyboardEvent) {
   if (FIELD_LIST_KEYS.has(event.key) && !event.shiftKey && nav.handleKeydown(event)) onUserMove()
 }
 
-function onOptionClick(option: PaneOption, event?: MouseEvent) {
+function onOptionClick(option: PaneOption, event?: MouseEvent, part?: ListboxClickPart) {
   // The press moved the Active Option already. A click with no press, such as one from
   // assistive technology, must move it too.
   activate(visibleOptions.value.indexOf(option))
-  if (event?.shiftKey) checkRange(option)
-  else toggle(option)
+  if (part === 'check') check(option, event?.shiftKey)
+  else actOn(option, event?.shiftKey)
 }
 
 // The row's own press comes first, so `onFocus` finds its Active Option. See DESIGN.md, "The focus
@@ -266,18 +318,40 @@ provideListbox({
 </script>
 
 <template>
-  <section ref="pane" class="flex min-h-0 flex-1 flex-col rounded-lg border border-elevated" data-slot="transfer-list-pane">
+  <section
+    ref="pane"
+    class="flex min-h-0 flex-1 flex-col rounded-lg border border-elevated"
+    data-slot="transfer-list-pane"
+  >
     <!-- header -->
     <div class="flex items-center justify-between gap-2 px-3 py-2.5">
-      <Checkbox
-        :label="label"
-        :aria-label="t('select_all_in', { name: label })"
-        :indeterminate="isSomeSelected"
-        :model-value="isAllSelected"
-        :disabled="!canSelectAllItems"
-        :label-text-props="LABEL_TEXT_PROPS"
-        @change="toggleAll"
-      />
+      <div class="flex min-w-0 items-center gap-1">
+        <Checkbox
+          v-if="checkable"
+          :label="label"
+          :aria-label="t('select_all_in', { name: label })"
+          :indeterminate="isSomeSelected"
+          :model-value="isAllSelected"
+          :disabled="!canSelectAllItems"
+          :label-text-props="LABEL_TEXT_PROPS"
+          @change="toggleAll"
+        />
+        <span v-else v-bind="LABEL_TEXT_PROPS" class="truncate">{{ label }}</span>
+        <!--
+          aria-disabled, not disabled: a Transfer of all the Visible Items leaves none to Transfer,
+          and a disabled button would drop the focus to the page.
+        -->
+        <Button
+          v-if="mode === 'click'"
+          class="btn-text btn-icon -my-1 rounded-full"
+          :icon="TRANSFER_ALL_ICONS[side]"
+          :aria-label="transferAllLabel"
+          :title="transferAllLabel"
+          :aria-disabled="canSelectAllItems ? 'false' : 'true'"
+          data-slot="transfer-list-transfer-all"
+          @click="transferAll"
+        />
+      </div>
       <span class="rounded-full border border-elevated px-2 py-0.5 text-xs font-medium tabular-nums" data-slot="transfer-list-count">
         {{ checkedCount ? `${checkedCount} / ${options.length}` : options.length }}
       </span>
@@ -296,6 +370,7 @@ provideListbox({
           class="inputtext w-full"
           :aria-controls="listId"
           :aria-activedescendant="activeDescendantId"
+          :aria-describedby="describedBy"
           :placeholder="searchPlaceholder"
           :aria-label="t('transfer_list.search_in', { list: label })"
           @focus="onFocus"
@@ -311,10 +386,12 @@ provideListbox({
       tabindex="0"
       :labelled-by="labelId"
       :aria-activedescendant="activeDescendantId"
+      :aria-describedby="describedBy"
       :state="visibleOptions.length ? 'options' : 'empty'"
       :groups="groups"
       :indicator="indicator"
-      multiselectable
+      :check-area="hasCheckArea"
+      :multiselectable="checkable"
       @focus="onFocus"
       @keydown="onListKeydown"
       @mousedown="onListMousedown"
@@ -328,22 +405,28 @@ provideListbox({
             </span>
           </slot>
         </span>
-        <!--
-          A pointer shortcut. An Option has no interactive children, so the button is hidden from a
-          screen reader. See DESIGN.md, "The row button is a pointer shortcut".
-        -->
-        <button
-          v-if="!option.item.locked"
-          type="button"
-          tabindex="-1"
-          aria-hidden="true"
-          class="btn btn-text -my-1 shrink-0 rounded-full p-1"
-          :title="rowTransferLabel(option.item)"
-          data-slot="transfer-list-row-transfer"
-          @click.stop="emit('transfer', side, option.item)"
-        >
-          <Icon :name="TRANSFER_ICONS[side].name" :class="TRANSFER_ICONS[side].class" />
-        </button>
+        <template v-if="!option.item.locked">
+          <!-- In `click` mode the row itself is the action, so the chevron is only a picture. -->
+          <span v-if="mode === 'click'" aria-hidden="true" class="transfer-row-icon -my-1 flex shrink-0 p-1" data-slot="transfer-list-row-hint">
+            <Icon v-bind="TRANSFER_ICONS[side]" />
+          </span>
+          <!--
+            A pointer shortcut. An Option has no interactive children, so the button is hidden from a
+            screen reader. See DESIGN.md, "The row button is a pointer shortcut".
+          -->
+          <button
+            v-else
+            type="button"
+            tabindex="-1"
+            aria-hidden="true"
+            class="transfer-row-icon btn btn-text -my-1 shrink-0 rounded-full p-1"
+            :title="rowTransferLabel(option.item)"
+            data-slot="transfer-list-row-transfer"
+            @click.stop="transferOne(option)"
+          >
+            <Icon v-bind="TRANSFER_ICONS[side]" />
+          </button>
+        </template>
       </template>
       <template #empty>
         <span data-slot="transfer-list-empty">
@@ -353,6 +436,7 @@ provideListbox({
         </span>
       </template>
     </Listbox>
+    <span v-if="describedBy" :id="hintId" class="sr-only">{{ t(checkable ? 'transfer_list.click_check_hint' : 'transfer_list.click_hint', { list: targetLabel }) }}</span>
   </section>
 </template>
 
@@ -371,12 +455,12 @@ provideListbox({
 
 /* Devices with no hover always show the row button. */
 @media (hover: hover) {
-  :deep([data-slot='transfer-list-row-transfer']) {
+  :deep(.transfer-row-icon) {
     opacity: 0;
   }
 
-  :deep(.select-option:hover [data-slot='transfer-list-row-transfer']),
-  [data-slot='transfer-list-pane']:focus-within :deep(.select-option[data-active] [data-slot='transfer-list-row-transfer']) {
+  :deep(.select-option:hover .transfer-row-icon),
+  [data-slot='transfer-list-pane']:focus-within :deep(.select-option[data-active] .transfer-row-icon) {
     opacity: 1;
   }
 }

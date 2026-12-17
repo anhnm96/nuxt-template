@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TransferListSide } from '~/components/base/transfer-list/types'
+import type { TransferListMode, TransferListSide } from '~/components/base/transfer-list/types'
 import TransferList from '~/components/base/transfer-list/TransferList.vue'
 
 interface Column {
@@ -30,6 +30,13 @@ const columns: Column[] = [
   { id: 'tags', label: 'Tags', description: 'Assigned labels' },
 ]
 const shownColumns = ref(['name', 'email', 'plan'])
+
+const MODES: { value: TransferListMode, label: string }[] = [
+  { value: 'click', label: 'Click to move' },
+  { value: 'check', label: 'Check, then move' },
+]
+const quickMode = ref<TransferListMode>('click')
+const quickColumns = ref(['name', 'email'])
 
 const owners = ['Me', 'Team', 'Holidays']
 const calendars: Calendar[] = Array.from({ length: 20 }, (_, index) => ({
@@ -93,8 +100,12 @@ function permissionOf(id: number): Permission {
 // The checks can hold a Key that is no longer Chosen, for example after a change to `sharedWith`.
 const checkedShared = computed(() => sharedChecked.value.chosen.filter(id => sharedWith.value.includes(id)))
 
+// The checked rows are one group for a bulk edit. The Select of a checked row edits the group, as the Select above the list does.
 function setPermission(id: number, permission: Permission) {
-  permissions.value = { ...permissions.value, [id]: permission }
+  if (checkedShared.value.includes(id))
+    setCheckedPermission(permission)
+  else
+    permissions.value = { ...permissions.value, [id]: permission }
 }
 
 // The checks stay after the change, so the user can change the same rows again.
@@ -133,6 +144,27 @@ function hashColor(str: string) {
       />
       <p class="text-sm text-muted">
         Model: <code>{{ shownColumns }}</code>
+      </p>
+    </section>
+    <!-- click mode -->
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-bold">
+        Click to move
+      </h2>
+      <Select v-model="quickMode" :items="MODES" item-label="label" item-value="value" class="w-48" aria-label="Mode" />
+      <TransferList
+        v-model="quickColumns"
+        :mode="quickMode"
+        :items="columns"
+        item-value="id"
+        item-label="label"
+        item-disabled="required"
+        available-label="Hidden columns"
+        chosen-label="Shown columns"
+        searchable
+      />
+      <p class="text-sm text-muted">
+        Model: <code>{{ quickColumns }}</code>
       </p>
     </section>
     <!-- calendar picker -->
@@ -223,9 +255,11 @@ function hashColor(str: string) {
         Share with a permission
       </h2>
       <p class="text-sm text-muted">
-        Check rows in the Chosen List, then set the permission of all of them at one time.
+        Click a user to share with them. Check rows in the Chosen List with their checkboxes, then
+        set the permission of all of them at one time. A change to the Select of a checked row
+        also changes every checked row.
       </p>
-      <!-- The Select of a row changes that row. This Select changes every checked row. -->
+      <!-- This Select changes every checked row. The Select of a checked row does the same. -->
       <div class="flex items-center gap-3">
         <span class="text-sm">Set permission of {{ checkedShared.length }} checked users</span>
         <Select
@@ -243,6 +277,8 @@ function hashColor(str: string) {
       <TransferList
         v-model="sharedWith"
         v-model:checked="sharedChecked"
+        mode="click"
+        chosen-checkable
         :items="users"
         item-value="id"
         item-label="name"

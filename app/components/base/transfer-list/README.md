@@ -1,7 +1,8 @@
 # TransferList
 
 Two lists side by side, the Available List and the Chosen List. The user checks Items and
-Transfers them from one list to the other. `v-model` holds the Keys of the Chosen Items, in the
+Transfers them from one list to the other. In [click mode](#click-mode), a click on a row
+Transfers it at once. `v-model` holds the Keys of the Chosen Items, in the
 order the Chosen List shows them. Use it to pick and keep a subset of a known set, such as the
 columns a table shows. To pick values in a form field, use [Select](../select/README.md) with
 `multiple`.
@@ -60,6 +61,52 @@ The component writes a new array on each Transfer. It never changes the array yo
 `itemDisabled` makes an Item a Locked Item. Its checkbox is disabled, and the keyboard reaches
 it, but no key and no click checks it. Select all skips it, and no Transfer moves it. It stays
 in the list that the model puts it in, and the count includes it. To keep a column always shown, put its Key in the model and lock it.
+
+## Click mode
+
+`mode="click"` makes a click on a row Transfer it at once. Use it when the user Transfers one
+Item at a time, for example from a short list.
+
+```html
+<TransferList v-model="shown" mode="click" :items="columns" item-value="id" item-label="label" />
+```
+
+In click mode:
+
+- A click on a row Transfers it. `Shift` + click Transfers only that row.
+- `Space` and `Enter` on the list, and `Enter` in the search field, Transfer the Active Option.
+- The lists have no checks. A row shows no checkbox and no check mark, and `indicator` has no
+  effect. The `checked` prop of the item slots is always `false`.
+- The header of each list shows its label and a button that Transfers all the Visible Items
+  that are not locked. The buttons between the lists do not show.
+- The chevron at the end of a row is a picture, not a button. The row itself is the action.
+- The count in the header shows the number of Items only.
+- `Ctrl` + `A` does nothing, so one key cannot Transfer every Item. `Shift` with an arrow only
+  moves the Active Option.
+- The component does not read or write `v-model:checked`. See [Gotchas](#gotchas).
+
+### Checks in the Chosen List
+
+`chosen-checkable` gives each row of the Chosen List a checkbox, for example to edit the Chosen
+Items in bulk. Read the checks from `v-model:checked`:
+
+```html
+<TransferList v-model="shared" v-model:checked="checks" mode="click" chosen-checkable :items="users" item-value="id" item-label="name" />
+```
+
+In the Chosen List, then:
+
+- A click on the checkbox checks the row. A click on the rest of the row still Transfers it.
+- `Space` checks the Active Option, and `Enter` Transfers it. `Shift` + `Space`, `Shift` with an
+  arrow, and `Shift` + click on the checkbox check a range. `Ctrl` + `A` checks every Visible
+  Item that is not locked, or unchecks them all.
+- The header shows Select all, then the button that Transfers all the Visible Items. The count
+  shows the Checked Items (`2 / 11`).
+- A row always shows a checkbox. `indicator` has no effect.
+- No button between the lists Transfers the Checked Items. The checks are for your own actions.
+- An Item arrives unchecked, and a Transfer out of the list drops its check.
+
+The Available List does not change. `chosenCheckable` has no effect in `check` mode.
 
 ## Search and filter
 
@@ -158,7 +205,9 @@ pass more: `:virtual="{ overscan: 10 }"`.
 | `searchPlaceholder` | `string` | `transfer_list.search` | The placeholder of both search fields. |
 | `emptyText` | `string` | `transfer_list.empty` | Shown in a list that has no Items. |
 | `noMatchText` | `string` | `transfer_list.no_match` | Shown in a list whose search or `filter` hides every Item. |
-| `indicator` | `'checkbox' \| 'tick'` | `'checkbox'` | How a row shows that it is checked: a checkbox or a check mark. Both lists use it. A screen reader hears the same in both. |
+| `indicator` | `'checkbox' \| 'tick'` | `'checkbox'` | How a row shows that it is checked: a checkbox or a check mark. Both lists use it. A screen reader hears the same in both. No effect in click mode. |
+| `mode` | `'check' \| 'click'` | `'check'` | What a click on a row does. `check` checks the row. `click` Transfers it at once. See [Click mode](#click-mode). |
+| `chosenCheckable` | `boolean` | `false` | In click mode, gives each row of the Chosen List a checkbox. See [Checks in the Chosen List](#checks-in-the-chosen-list). No effect in `check` mode. |
 | `virtual` | `boolean \| { optionHeight?: number, overscan?: number }` | `false` | Makes both lists Virtual Lists. See [Virtual List](#virtual-list). |
 | `modelValue` | `K[]` | `[]` | The Keys of the Chosen Items, in the order the Chosen List shows them. |
 | `checked` | `Record<TransferListSide, K[]>` | `{ available: [], chosen: [] }` | The Keys of the Checked Items of each list. Optional. Use `v-model:checked` to read the checks, for example to edit all Checked Items at one time. |
@@ -170,22 +219,25 @@ A default in `code` is an i18n key in the `common` locale files.
 | Event | Payload | When |
 | --- | --- | --- |
 | `update:modelValue` | `K[]` | After each Transfer. Checking an Item does not emit. |
-| `update:checked` | `Record<TransferListSide, K[]>` | After each check or uncheck, and after a Transfer drops the checks of the Items it moved. |
+| `update:checked` | `Record<TransferListSide, K[]>` | After each check or uncheck, and after a Transfer drops the checks of the Items it moved. In click mode, only for the Chosen List with `chosenCheckable`. |
 
 ## Slots
 
 | Slot | Props | Content |
 | --- | --- | --- |
 | `filter` | `{ list, query, setQuery }` | The area above the rows of each list, in place of the search field. `setQuery(text)` sets the Search Query. |
-| `item` | `{ item, list, label, description, checked, locked }` | The content of a row in both lists, in place of the Label and the description. The checkbox and the row button stay, and the slot content is the accessible name of the row. `label` and `description` come from `itemLabel` and `itemDescription`. `checked` is `true` when this row is checked. For the checks of all rows, use `v-model:checked`. |
+| `item` | `{ item, list, label, description, checked, locked }` | The content of a row in both lists, in place of the Label and the description. The checkbox and the row button stay, and the slot content is the accessible name of the row. `label` and `description` come from `itemLabel` and `itemDescription`. `checked` is `true` when this row is checked, and always `false` in a list with no checks. For the checks of all rows, use `v-model:checked`. |
 | `available-item` | same as `item`, with `list: 'available'` | The content of a row in the Available List only. Without it, the Available List uses `item`. |
 | `chosen-item` | same as `item`, with `list: 'chosen'` | The content of a row in the Chosen List only. Without it, the Chosen List uses `item`. |
 | `empty` | `{ list, query, filtered }` | The content of a list with no rows. `query` is the trimmed Search Query, or `''` when the list has no Items. `filtered` is `true` when the list has Items, but the search or `filter` hides all of them. |
 
-`TransferListSide`, `TransferListFilter` and the slot prop types are exported from
+`TransferListSide`, `TransferListMode`, `TransferListFilter` and the slot prop types are exported from
 `~/components/base/transfer-list/types`.
 
 ## Keyboard
+
+This table is for `check` mode. For the keys that change in click mode, see
+[Click mode](#click-mode) and [Checks in the Chosen List](#checks-in-the-chosen-list).
 
 | Key | Where | Action |
 | --- | --- | --- |
@@ -231,7 +283,7 @@ on it.
 - A list with no rows stays in the Tab order and shows its empty text inside the listbox.
 - The Select all checkbox shows the list label, and its accessible name is "Select all in"
   the label. It is indeterminate when some, but not all, of the Visible Items are checked.
-- The two buttons are named "Move checked items to" the target label. When a list has no
+- The buttons between the lists are named "Move checked items to" the target label. When a list has no
   Checked Item that can move, its button has `aria-disabled="true"` and ignores clicks. It is
   never `disabled`, so the focus stays on it after a Transfer.
 - The row button is a pointer shortcut. It has `tabindex="-1"` and `aria-hidden="true"`,
@@ -239,6 +291,11 @@ on it.
   target label, for example "Move Email to Chosen". The keyboard and a screen reader reach the
   same action through `Space` and the Transfer buttons.
 - A polite live region announces each Transfer, for example "3 items moved to Chosen".
+- In click mode, a list has no `aria-multiselectable`, and its rows have no `aria-selected`. The
+  list and the search field have an `aria-describedby` hint, "Press Enter to move an item to"
+  the target label. With `chosenCheckable`, the Chosen List has `aria-multiselectable` and
+  `aria-selected` again, and its hint adds "or Space to check it". The header button is named "Move all to" the target label. When the list
+  has no Visible Item that it can Transfer, it has `aria-disabled="true"` and ignores clicks.
 
 ## Styling
 
@@ -255,6 +312,8 @@ TransferList a height, for example `class="h-[32rem]"`, and the lists grow to fi
 | `data-slot="option"` | A row, the `role="option"` element. |
 | `data-slot="transfer-list-option"` | The content of a row: the Label and the description, or an item slot. |
 | `data-slot="transfer-list-row-transfer"` | The button at the end of a row. |
+| `data-slot="transfer-list-row-hint"` | The chevron at the end of a row, in click mode. |
+| `data-slot="transfer-list-transfer-all"` | The button in a list header, in click mode. |
 | `data-slot="transfer-list-empty"` | The content of a list with no rows. |
 | `data-slot="transfer-list-to-chosen"` | The button that Transfers to the Chosen List. |
 | `data-slot="transfer-list-to-available"` | The button that Transfers to the Available List. |
@@ -292,4 +351,7 @@ TransferList a height, for example `class="h-[32rem]"`, and the lists grow to fi
 - **Use `v-model:checked`, not `:checked`.** With `:checked` and no `update:checked` listener,
   the component keeps the checks itself and does not write them back to your value. Your value
   then no longer shows the checks.
+- **Click mode ignores `checked.available`, and `checked.chosen` unless `chosenCheckable` is
+  set.** The component does not show, Transfer or change the Keys you pass there. They show
+  again as checks when `mode` changes back to `check`.
 - **There are no Groups.** `items` is a flat array.

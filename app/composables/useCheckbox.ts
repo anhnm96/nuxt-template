@@ -34,6 +34,8 @@ export interface UseCheckboxReturn<T, V> {
    */
   isSomeSelected: ComputedRef<boolean>
   canSelectAllItems: ComputedRef<boolean>
+  /** The Items that `canSelectItemFn` accepts. Select all checks these. */
+  selectableItems: ComputedRef<T[]>
   toggleSelectAll: () => void
   isItemChecked: (item: T) => boolean
   /**
@@ -124,6 +126,7 @@ export function useCheckbox<T>(options: UseCheckboxOptions<T, CheckboxValueAdapt
     isAllSelected,
     isSomeSelected,
     canSelectAllItems,
+    selectableItems,
     toggleSelectAll,
     isItemChecked,
     selectItem,

@@ -16,6 +16,8 @@ const props = defineProps<{
   index: number
   /** See the `indicator` prop of `Listbox`. */
   indicator?: ListboxIndicator
+  /** See the `checkArea` prop of `Listbox`. */
+  checkArea?: boolean
 }>()
 
 const { activeKey, isSelected: isOptionSelected, setActiveIndex, onOptionSelect, checkedState, isUnselectable: isUnselectableOption, onOptionPress } = injectListboxContext()
@@ -25,9 +27,12 @@ const isSelected = computed(() => checked.value === undefined ? isOptionSelected
 const isActive = computed(() => activeKey.value === props.option.key)
 const isUnselectable = computed(() => props.option.disabled || !!isUnselectableOption?.(props.option))
 
+const checkEl = useTemplateRef('checkEl')
+
 function onClick(event: MouseEvent) {
   if (isUnselectable.value) return
-  onOptionSelect(props.option, event)
+  const inCheckArea = props.checkArea && checkEl.value?.contains(event.target as Node)
+  onOptionSelect(props.option, event, inCheckArea ? 'check' : 'row')
 }
 </script>
 
@@ -41,17 +46,18 @@ function onClick(event: MouseEvent) {
     :id="option.id"
     role="option"
     class="select-option"
-    :aria-selected="isSelected"
+    :aria-selected="indicator === 'none' ? undefined : isSelected"
     :aria-checked="checked"
     :aria-disabled="isUnselectable || undefined"
     :data-active="isActive || undefined"
     :data-disabled="isUnselectable || undefined"
+    :data-check-area="checkArea || undefined"
     data-slot="option"
     @mousemove="!isUnselectable && setActiveIndex(index)"
     @mousedown.prevent="!isUnselectable && onOptionPress?.(index)"
     @click="onClick"
   >
-    <span class="select-option-check" aria-hidden="true">
+    <span v-if="indicator !== 'none'" ref="checkEl" class="select-option-check" aria-hidden="true">
       <!-- A picture of the state: it takes no focus and no pointer events, so a click reaches the Row. -->
       <input
         v-if="indicator === 'checkbox'"

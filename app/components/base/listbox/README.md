@@ -159,7 +159,8 @@ host. The Select README shows the same mode from the consumer's side, in
 | `multiselectable` | `boolean` | `false` | Sets `aria-multiselectable`. It does not change what a click does. |
 | `emptyText` | `string` | — | The text of the empty state. It has no default, so the empty state is blank without it or the `#empty` slot. |
 | `query` | `string` | — | Passed to the `#empty` slot. |
-| `indicator` | `ListboxIndicator` (`'tick' \| 'checkbox'`) | `'tick'` | How a Row shows `aria-selected`: a check mark, or a checkbox that is only a picture of the state. A screen reader hears the same in both. |
+| `indicator` | `ListboxIndicator` (`'tick' \| 'checkbox' \| 'none'`) | `'tick'` | How a Row shows that it is selected: a check mark, or a checkbox that is only a picture of `aria-selected`. A screen reader hears the same in both. `none` is for Rows that are actions, not choices: a Row has no `aria-selected` and no tick slot. |
+| `checkArea` | `boolean` | `false` | Only the check area of a Row checks it, and the host gives the rest of the Row another action. `onOptionSelect` gets `part: 'check'` for a click on the check area. Use it with `indicator="checkbox"`. |
 
 `Listbox` has no events. A click on an Option calls `onOptionSelect` from the context.
 
@@ -184,7 +185,7 @@ function provideListbox(
   list: Pick<ListboxContext, 'activeKey' | 'isSelected' | 'setActiveIndex' | 'setScrollToIndex'
   | 'checkedState' | 'isUnselectable' | 'onOptionPress'>
   & { reachEnd?: (byUser: boolean) => void, canLoadMore?: Readonly<Ref<boolean>> },
-  onOptionSelect: (option: ListOption<any>, event?: MouseEvent) => void,
+  onOptionSelect: (option: ListOption<any>, event?: MouseEvent, part?: ListboxClickPart) => void,
   virtual?: () => VirtualProp | undefined,
 ): void
 ```
@@ -195,7 +196,8 @@ function provideListbox(
 | --- | --- |
 | Pointer moves over an Option | The Option becomes the Active Option. The list does not scroll. A disabled Option does not become active. |
 | Press on an Option | Focus stays where it is; `mousedown` is cancelled. Calls `onOptionPress(index)` when the host gives it. A disabled Option does not call it. |
-| Click on an Option | Calls `onOptionSelect(option)`. A disabled Option does nothing. |
+| Click on an Option | Calls `onOptionSelect(option, event, part)`. `part` is `check` for a click on the check area with `checkArea`, otherwise `row`. A disabled Option does nothing. |
+| Pointer over the area that checks a Row | An unchecked checkbox shows its `--background` colour, the primary colour by default, on its border. The area is the Row, or with `checkArea` only the check area. The Active Option of the keyboard shows no border. |
 
 There is no Keyboard section, because the host owns the keys.
 
@@ -206,7 +208,8 @@ There is no Keyboard section, because the host owns the keys.
 - Nothing in the list takes focus. Focus stays on the host's control, which names the Active
   Option with `aria-activedescendant`. Each Option has the `id` that `useOptionList` gives it.
 - An Option is `role="option"` with `aria-selected`, and `aria-disabled` when it is disabled.
-  The tick is `aria-hidden`; `aria-selected` has the same meaning.
+  The tick is `aria-hidden`; `aria-selected` has the same meaning. With `indicator="none"`, an
+  Option has no `aria-selected`.
 - A Group with a label is `role="group"`, named by its label through `aria-labelledby`. A
   Group with an empty label has no role.
 - In a Virtual List each Option has `aria-posinset` and `aria-setsize`, counted within its
@@ -224,8 +227,8 @@ both hosts; DESIGN.md has the reason.
 | `data-slot="listbox"`, `.select-list` | The list: `max-height: 16rem`, scrolls vertically. Has `data-virtual` in a Virtual List. |
 | `data-slot="option-group"` | The wrapper of a Group that has a label. |
 | `data-slot="group-label"`, `.select-group-label` | The Group label: `position: sticky`. |
-| `data-slot="option"`, `.select-option` | An Option. Has `data-active` while it is the Active Option and `data-disabled` while it is disabled. |
-| `.select-option-check` | The slot of the tick. It keeps its width when the Option is not selected, so a selection does not move the Label. |
+| `data-slot="option"`, `.select-option` | An Option. Has `data-active` while it is the Active Option, `data-disabled` while it is disabled, and `data-check-area` with `checkArea`. |
+| `.select-option-check` | The slot of the tick. It keeps its width when the Option is not selected, so a selection does not move the Label. The Option has no tick slot with `indicator="none"`. With `checkArea` it is as high as the Option and its hit area covers the padding and the gap before the Label. |
 
 `--trigger-width` sets the minimum width of the list, and the width of a Virtual List.
 `Popover` sets it; without it the minimum is 180px. The maximum width is `25rem`.

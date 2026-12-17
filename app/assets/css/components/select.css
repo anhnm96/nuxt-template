@@ -114,6 +114,29 @@
 }
 
 /*
+ * The tint of the Row shows the hover. The halo of the checkbox has almost the same tint, so the
+ * Row hides it. The border of the checkbox shows the pointer on the area that checks the Row:
+ * the Row, or with `checkArea` only its check area. The keyboard shows no border: the tint
+ * shows the Active Option. See `base/listbox/DESIGN.md`, "Checkbox hover in a Row".
+ */
+.select-option [type="checkbox"]::before {
+  display: none;
+}
+
+.select-option:not([data-check-area]):hover [type="checkbox"]:enabled:not(:checked, :indeterminate),
+.select-option[data-check-area] .select-option-check:hover [type="checkbox"]:enabled:not(:checked, :indeterminate) {
+  border-color: var(--background);
+}
+
+/*
+ * The checkbox is 16px. The check area is as high as the Row and also covers its padding and the
+ * gap before the Label. `1.5` is the `ps-1.5`, `py-1.5` and `gap-1.5` of `.select-option`.
+ */
+.select-option[data-check-area] .select-option-check {
+  @apply self-stretch hit-area-1.5;
+}
+
+/*
  * Pinned at the bottom of the scrolling list. The negative offset and the padding cover the
  * padding of the list, so no Option shows below the Row during a scroll. The line is inset by
  * the top padding, so the last Option above it has the same space as the other Options.

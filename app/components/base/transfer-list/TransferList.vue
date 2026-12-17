@@ -4,7 +4,7 @@ import type { OptionAccessor } from '~/composables/useOptionList'
 
 <script setup lang="ts" generic="I, K extends Key = Key">
 import type { ListboxIndicator } from '../listbox/Listbox.vue'
-import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListSide, TransferOption, TransferVirtualProp } from './types'
+import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListMode, TransferListSide, TransferOption, TransferVirtualProp } from './types'
 import Button from '~/components/base/button/Button.vue'
 import { readAccessor, readKey } from '~/composables/useOptionList'
 import { DEFAULT_HEIGHTS } from '../listbox/useVirtualRows'
@@ -47,13 +47,29 @@ export interface TransferListProps<I, K extends Key = Key> {
    */
   virtual?: TransferVirtualProp
   /**
-   * How a row shows that it is checked: a checkbox or a check mark. Both lists use it.
+   * How a row shows that it is checked: a checkbox or a check mark. Both lists use it. In
+   * `click` mode a list has no checks and shows neither. `chosenCheckable` always shows a
+   * checkbox.
    * @defaultValue 'checkbox'
    */
-  indicator?: ListboxIndicator
+  indicator?: Exclude<ListboxIndicator, 'none'>
+  /**
+   * What a click on a row does. `check` checks the Item, and the buttons between the lists
+   * Transfer the Checked Items. `click` Transfers the Item at once, and a button in the header of
+   * each list Transfers all its Visible Items that are not Locked Items. In `click` mode the lists
+   * have no checks, unless `chosenCheckable` gives them to the Chosen List.
+   * @defaultValue 'check'
+   */
+  mode?: TransferListMode
+  /**
+   * In `click` mode, gives each row of the Chosen List a checkbox, for example to edit the
+   * Chosen Items in bulk. A click on the checkbox, or `Space`, checks the row. A click on the
+   * rest of the row, or `Enter`, still Transfers it. No effect in `check` mode.
+   */
+  chosenCheckable?: boolean
 }
 
-const props = withDefaults(defineProps<TransferListProps<I, K>>(), { indicator: 'checkbox' })
+const props = withDefaults(defineProps<TransferListProps<I, K>>(), { indicator: 'checkbox', mode: 'check' })
 
 defineSlots<{
   /** Replaces the search field of each list, for example with a group select and a search field. */
@@ -90,6 +106,20 @@ if (import.meta.dev) {
 const SIDES = ['available', 'chosen'] as const satisfies readonly TransferListSide[]
 const OTHER = { available: 'chosen', chosen: 'available' } as const satisfies Record<TransferListSide, TransferListSide>
 
+/**
+ * The indicator of each list. A list with no checks has none: every list in `check` mode has
+ * checks, and with `chosenCheckable` the Chosen List. `chosenCheckable` always gives a checkbox,
+ * because a check mark shows nothing to click on an unchecked row.
+ */
+const indicators = computed<Record<TransferListSide, ListboxIndicator>>(() => {
+  if (props.mode === 'check') return { available: props.indicator, chosen: props.indicator }
+  return { available: 'none', chosen: props.chosenCheckable ? 'checkbox' : 'none' }
+})
+
+function hasChecks(side: TransferListSide) {
+  return indicators.value[side] !== 'none'
+}
+
 const { t } = useI18n()
 
 const labels = computed<Record<TransferListSide, string>>(() => ({
@@ -124,11 +154,18 @@ const listOptions = computed<Record<TransferListSide, TransferOption<I, K>[]>>((
 
 /**
  * The Keys of the Checked Items of each list. Optional: without `v-model:checked`, the component
- * keeps them itself. Each write assigns a new object, so a consumer gets each change.
+ * keeps them itself. Each write assigns a new object, so a consumer gets each change. The
+ * component never writes the side of a list that has no checks.
  */
 const checked = defineModel<Record<TransferListSide, K[]>>('checked', {
   default: () => ({ available: [], chosen: [] }),
 })
+
+/**
+ * What a list with no checks gets as its checks. The list never writes it. One array for all
+ * renders, so the pane does not get a new prop and does not render again.
+ */
+const NO_CHECKS: K[] = []
 
 function setChecked(side: TransferListSide, keys: K[]) {
   checked.value = { ...checked.value, [side]: keys }
@@ -160,16 +197,12 @@ function transfer(from: TransferListSide, options: TransferOption<I, K>[] = tran
   model.value = from === 'available'
     ? [...model.value, ...keys]
     : model.value.filter(k => !keys.has(k))
-  const kept = checked.value[from].filter(k => !keys.has(k))
-  // Write only on a change. A Transfer of an unchecked row must not emit `update:checked`.
-  if (kept.length !== checked.value[from].length) setChecked(from, kept)
+  if (hasChecks(from)) {
+    const kept = checked.value[from].filter(k => !keys.has(k))
+    // Write only on a change. A Transfer of an unchecked row must not emit `update:checked`.
+    if (kept.length !== checked.value[from].length) setChecked(from, kept)
+  }
   announce(keys.size, labels.value[OTHER[from]])
-}
-
-// A plain function, not an inline arrow in the `v-for`: a new handler on each render would make
-// the list render again.
-function transferRow(from: TransferListSide, option: TransferOption<I, K>) {
-  transfer(from, [option])
 }
 </script>
 
@@ -182,7 +215,7 @@ function transferRow(from: TransferListSide, option: TransferOption<I, K>) {
         renders nothing lets the list show its own fallback.
       -->
       <TransferListPane
-        :checked="checked[side]"
+        :checked="hasChecks(side) ? checked[side] : NO_CHECKS"
         :side="side"
         :options="listOptions[side]"
         :label="labels[side]"
@@ -191,10 +224,11 @@ function transferRow(from: TransferListSide, option: TransferOption<I, K>) {
         :custom-filter="!!$slots.filter"
         :filter="filter"
         :virtual="virtual"
-        :indicator="indicator"
+        :indicator="indicators[side]"
+        :mode="mode"
         v-bind="paneTexts"
         @update:checked="setChecked(side, $event)"
-        @transfer="transferRow"
+        @transfer="transfer"
       >
         <template #filter="slotProps">
           <slot name="filter" v-bind="slotProps" />
@@ -212,9 +246,13 @@ function transferRow(from: TransferListSide, option: TransferOption<I, K>) {
           <slot name="empty" v-bind="slotProps" />
         </template>
       </TransferListPane>
-      <!-- The actions sit between the lists in the document, so the Tab order follows the layout. -->
+      <!--
+        The buttons sit between the lists in the document, so the Tab order follows the layout.
+        `click` mode has no buttons here. The checks of `chosenCheckable` are for the consumer, not
+        for a Transfer.
+      -->
       <!-- actions -->
-      <div v-if="side === 'available'" class="flex flex-row items-center justify-center gap-2 md:flex-col">
+      <div v-if="side === 'available' && mode === 'check'" class="flex flex-row items-center justify-center gap-2 md:flex-col">
         <!--
           aria-disabled, not disabled: a Transfer empties the list of Checked Items, and a
           disabled button would drop the focus to the page.

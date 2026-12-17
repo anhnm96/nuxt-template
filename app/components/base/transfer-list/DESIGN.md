@@ -109,6 +109,36 @@ It shows only on hover or on the Active Option, so a long list does not show a c
 chevrons. A device with no hover cannot reveal it, so there it always shows. The rule is in
 the `<style>` block of `TransferListPane.vue`, under `@media (hover: hover)`.
 
+## Click mode keeps the listbox
+
+In click mode a row is an action, not a choice, so a list of buttons was the other candidate.
+A listbox keeps typeahead, the Active Option and one `Tab` stop for each list. A list of
+buttons gives one `Tab` stop for each row, the same cost that ruled out a native checkbox in each
+row. Each list therefore stays a listbox, with no `aria-multiselectable` and no `aria-selected`
+(`indicator="none"` on `Listbox.vue`). A hidden hint, linked by `aria-describedby`, tells a
+screen reader user that `Enter` Transfers the row.
+
+Click mode has no checks, so it does not write `v-model:checked`. The Keys that a consumer
+passes stay as they are, and show again when the mode changes back. `Ctrl` + `A` does nothing:
+one key that Transfers every Item is too easy to press by accident. The button in the header
+Transfers only the Visible Items, as Select all checks only them.
+
+`chosenCheckable` adds checks to the Chosen List in click mode, for a bulk edit of the Chosen
+Items. It is opt-in, and it gives the row two actions: the checkbox checks, and the rest of the
+row Transfers. The checkbox stays a picture with no focus and no pointer events, and the row
+reads the target of the click. The list therefore keeps one `Tab` stop. On the keyboard, `Space`
+checks and `Enter` Transfers. The row always shows a checkbox, because a check mark shows
+nothing to click on an unchecked row. No button between the lists Transfers the checks: they
+are for the consumer's actions, and a click already Transfers.
+
+The hover shows which of the two actions a click does. In other rows a click anywhere checks the
+row, so a hover on the row gives the checkbox its border. Here only the pointer on the check area
+gives it the border, because a click on the rest of the row Transfers. The row keeps its tint and
+its chevron on the check area: removing them across a narrow strip makes the row flicker. The
+check area is as high as the row and covers its padding and the gap before the Label, so it is
+about 28px wide and not only the 16px checkbox (WCAG 2.5.8). The keyboard never shows the border:
+the tint of the Active Option shows the position, and `Space` and `Enter` give both actions.
+
 ## The `#filter` slot passes `setQuery`
 
 The slot replaces the markup of the search field, not the search. A consumer that adds a
