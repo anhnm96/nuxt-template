@@ -5,7 +5,7 @@ export interface DragRow<T> {
   /** position in the list, -1 for the placeholder which is not in it */
   index: number
   item?: T
-  /** the dragged item, kept mounted out of flow while scrolled out of view */
+  /** the dragged item or the item at `keep`, mounted out of flow while scrolled out of view */
   pinned?: boolean
 }
 
@@ -32,6 +32,8 @@ interface DragRowsParams<T> {
    * is not one of its own
    */
   draggingAtIndex: () => number
+  /** see the `keep` prop of `DragList`, -1 for none */
+  keep: () => number
 }
 
 function placeholderRow<T>(): DragRow<T> {
@@ -61,6 +63,7 @@ export function useDragRows<T>({
   placeholderIndex,
   showPlaceholder,
   draggingAtIndex,
+  keep,
 }: DragRowsParams<T>) {
   /** true while a virtualizer decides which part of the list is rendered */
   const isWindowed = computed(() => !!visible())
@@ -97,10 +100,15 @@ export function useDragRows<T>({
    * The dragged item while it is scrolled out of the window. Its element has to
    * survive the whole drag: unmounting the source of a native drag ends the drag
    * session, and no `dragend` would be left to clean up after it.
+   *
+   * Without a drag of its own item, the item at `keep`. During that drag the
+   * dragged item takes its place, because the moves shift the item that an index
+   * of the caller names.
    */
   const pinnedRow = computed<DragRow<T> | null>(() => {
-    const index = draggingAtIndex()
-    // a negative index is no item of ours, and an item in view needs no pinning
+    const dragging = draggingAtIndex()
+    const index = dragging > -1 ? dragging : keep()
+    // a negative index is no item, and an item in view needs no pinning
     if (!isWindowed.value || index < 0) return null
     if (index >= renderStart.value && index < renderEnd.value) return null
     const item = list()[index]

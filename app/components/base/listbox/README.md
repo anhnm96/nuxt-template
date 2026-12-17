@@ -203,6 +203,7 @@ function provideListbox(
 | --- | --- |
 | Pointer moves over an Option | The Option becomes the Active Option. The list does not scroll. A disabled Option does not become active. |
 | Press on an Option | Focus stays where it is; `mousedown` is cancelled. Calls `onOptionPress(index)` when the host gives it. A disabled Option does not call it. |
+| Press on the `data-reorder-handle` element of a Row, with `reorderable` | `mousedown` is not cancelled, so a drag can start. Calls `onOptionPress(index)`, also for a disabled Option. |
 | Click on an Option | Calls `onOptionSelect(option, event, part)`. `part` is `check` for a click on the check area with `checkArea`, otherwise `row`. A disabled Option does nothing. |
 | Drag from the `data-reorder-handle` element of a Row, with `reorderable` | The Rows change places under the pointer. The list scrolls near its top and bottom edges. |
 | Pointer over the area that checks a Row | An unchecked checkbox shows its `--background` colour, the primary colour by default, on its border. The area is the Row, or with `checkArea` only the check area. The Active Option of the keyboard shows no border. |
@@ -255,6 +256,8 @@ Attributes on `<Listbox>` land on the listbox element, or on the loading wrapper
   `selectedValues` decide whether a click replaces or toggles.
 - **A press on an Option does not move focus.** That keeps focus on the host's control. It
   also means that a focusable element in the `option` slot does not take focus from a mouse
-  press.
+  press. The exception is a press on the `data-reorder-handle` element with `reorderable`: the
+  browser gives the focus to the nearest focusable ancestor, so a drag can start. Use
+  `reorderable` only in a host whose listbox has the focus, as `TransferList` does.
 - **Without `virtual`, every Option is in the document.** A list of thousands of Options is
   slow to open; use the Virtual List.

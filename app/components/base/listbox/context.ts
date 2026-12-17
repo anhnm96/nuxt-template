@@ -5,6 +5,12 @@ import type { ListOption, ScrollToIndex } from '~/composables/useOptionList'
 export type ListboxClickPart = 'row' | 'check'
 
 /**
+ * The drag handle in a Row of a `reorderable` Listbox. `DragList` starts a drag only from it, and
+ * `ListboxOption` does not cancel a press on it.
+ */
+export const REORDER_HANDLE = '[data-reorder-handle]'
+
+/**
  * The live state an option row reads. A host provides it from its `useOptionList`.
  *
  * What `Listbox` draws is not here. It arrives as props, so a host can freeze it — see

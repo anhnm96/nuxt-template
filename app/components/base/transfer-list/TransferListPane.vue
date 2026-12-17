@@ -292,14 +292,6 @@ const reorderMenuOpen = ref(false)
 const reorderMenu = shallowRef<{ option: PaneOption, index: number, anchor: HTMLElement } | null>(null)
 
 /**
- * A press on the handle makes its row the Active Option. The press does not reach the row: the
- * row cancels `mousedown`, and a cancelled `mousedown` starts no drag.
- */
-function onHandlePress(option: PaneOption) {
-  activate(visibleOptions.value.indexOf(option))
-}
-
-/**
  * The menu acts on the row that opened it. The row is kept here, so a move of the Active Option
  * does not render the closed menu again. `canReorder` makes the Visible Items all the Items, so
  * the index in the Visible Items is also the index in `options`. A click with no press, such as
@@ -511,9 +503,6 @@ provideListbox({
           arrow. A drag starts here, and a click opens the Reorder menu. See DESIGN.md, "Reordering".
           The hit area also covers `py-1.5` and `pe-2` of `.select-option`. A Locked Item can
           Reorder, so the handle takes pointer events in its row, which takes none.
-          `.stop` keeps the press from the row and does not stop the drag: `DragItem` listens for
-          `mousedown` on the handle itself, and a stop does not cancel other listeners of the
-          same element. A listener that `DragItem` put on an ancestor would lose the press.
         -->
         <span
           v-if="reorderable"
@@ -523,7 +512,6 @@ provideListbox({
           :data-disabled="canReorder ? undefined : ''"
           data-reorder-handle
           data-slot="transfer-list-reorder-handle"
-          @mousedown.stop="onHandlePress(option)"
           @click.stop="openReorderMenu(option, $event)"
         >
           <Icon name="mdi:drag-vertical" />

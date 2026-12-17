@@ -98,8 +98,11 @@ array and of each item, which is what lets `transition-group` animate a reorder,
 `immediate` reorder makes a move on each `dragenter`. A new array for each move is a new
 `update:list` and a parent render for each row the cursor crosses.
 
-The cost: a reorder sends no event, and a consumer that binds `:list` without `v-model` has
-its array changed. The README states this.
+The cost: a consumer that binds `:list` without `v-model` has its array changed. The README
+states this. A reorder sends no event while the item moves. `dragend` sends `move` once, with
+`ownDragFromIndex` and `ownDragAtIndex`, when the list is still a drop target and `dropEffect`
+is not `none`. With `immediate`, an `Escape` leaves the item at its last slot, so only
+`dropEffect` tells a cancelled drag from a drop.
 
 ## A windowed list is not a `transition-group`
 
@@ -116,7 +119,9 @@ animated. Rows that move get the class `drag-list--move` in both kinds of list, 
 drag handlers and `useDragAutoScroll` read that class to know that a row is not at its place.
 
 While the dragged item is scrolled out of the rendered part, `useDragRows` adds it as a
-pinned row: out of the flow, not visible, not a target, but mounted.
+pinned row: out of the flow, not visible, not a target, but mounted. Without a drag of an own
+item, the item at `keep` is the pinned row. During that drag the dragged item replaces it: the
+moves shift `list`, so the index of the caller can name another item.
 
 ## A row that leaves keeps its box
 

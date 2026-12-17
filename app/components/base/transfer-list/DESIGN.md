@@ -209,9 +209,6 @@ a slot is in ADR-0025.
 - **The handle, not the row, starts a drag.** The start of the row is the check area, and a
   click on the rest of the row checks it or Transfers it. `DragList` reads the handle through
   its `handle` prop.
-- **The handle stops `mousedown`.** `ListboxOption` cancels `mousedown` to keep the focus on the
-  list, and a cancelled `mousedown` starts no drag. The handle makes its row the Active Option
-  itself. The browser still gives the focus to the list, because the handle cannot take it.
 - **A click on the handle opens the Reorder menu.** It is the way to Reorder with one pointer and
   no drag (WCAG 2.5.7). One menu serves all rows of a pane, so a Virtual List does not make a
   Popover for each row.

@@ -72,6 +72,10 @@ The landing spot comes from the cursor and the middle of the row below it. Befor
 the item lands before that row; after the middle, it lands after that row. The list shows no
 placeholder for the spot that the dragged item already has.
 
+After a drag that moves an item to another place in its own list, the list sends `move` with
+the old and the new index. It sends the event once, on `dragend`, and not for each row that
+the cursor crosses.
+
 ## Moving between lists
 
 Lists with the same `group` exchange items. A list with no `group` is in the same group as
@@ -257,6 +261,9 @@ useDragAutoScroll(containerProps.ref)
 ```
 
 - The list keeps the dragged row mounted while it is scrolled out of the rendered part.
+- `keep` names one more index to keep mounted outside the rendered part, out of the flow and
+  not visible. Use it for the row that `aria-activedescendant` names. During a drag of an item
+  of the list, the list keeps the dragged row and not `keep`.
 - A list with `visible` does not animate rows that enter or leave.
 - A drop on a landing spot that is scrolled out of the rendered part is refused.
 - Do not add or remove `visible` during a drag. The change mounts the rows again.
@@ -282,12 +289,14 @@ useDragAutoScroll(containerProps.ref)
 | `reorder` | `'immediate' \| 'placeholder'` | `'immediate'` | See [Reordering](#reordering). |
 | `axis` | `'vertical' \| 'horizontal'` | from the layout | See [Direction](#direction). |
 | `visible` | `{ offset: number, count: number }` | — | The part of `list` to render. See [Virtual lists](#virtual-lists). |
+| `keep` | `number` | `-1` | The index of one more item to keep mounted outside `visible`. See [Virtual lists](#virtual-lists). |
 
 #### Events
 
 | Event | Payload | When |
 | --- | --- | --- |
 | `update:list` | `T[]`, the same array | The list inserted an item of another source, or removed an item for `cut`. Not sent for a reorder. |
+| `move` | `from: number`, `to: number` | On `dragend`, after a drag moved an item of this list to another index of this list. `list` already has the new order. Not sent for a drop outside the list, for `Escape`, or for a drop on another list. |
 
 #### Slots
 
@@ -376,10 +385,10 @@ the margins of a row, or the rows move when it appears.
 
 ## Gotchas
 
-- **The array is changed in place.** A reorder moves the item in the array you bound and sends
-  no event. `update:list` is sent for an insert and for a `cut`, with the same array. A
-  `watch` on the array needs `{ deep: true }`, and an array that is not reactive does not
-  render the change.
+- **The array is changed in place.** A reorder moves the item in the array you bound. The list
+  sends `move` only on `dragend`. `update:list` is sent for an insert and for a `cut`, with the
+  same array. A `watch` on the array needs `{ deep: true }`, and an array that is not reactive
+  does not render the change.
 - **A drop target that holds another drop target keeps `hoverClass`** while the cursor is
   over the inner one. Both have the class then.
 - **Lists with no `group` are one group.** Give each set of lists its own `group`.

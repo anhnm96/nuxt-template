@@ -144,12 +144,15 @@ or the scrollbar does not move the Active Option, so it can take that Option far
 `Listbox` therefore passes the index of the Active Option to `useVirtualRows` as `keep`, and
 `rowsBetween` renders that Option also when it is outside the range. It is the same fix as
 `keep` in the virtualizer of ui-sdk
-(`packages/core/src/foundation/lists/virtualizer.ts`).
+(`packages/core/src/foundation/lists/virtualizer.ts`). A `reorderable` list passes the index to
+`DragList` instead; see [Reorder by drag](#reorder-by-drag).
 
-The kept Option has its real position. Its Group renders with its label and its spacers, as
-any Group with a Rendered Row does, so the scrollbar keeps its length and the Option keeps its
-`aria-posinset`, its `aria-setsize` and its Group. A Group with the Rows near the view and the
-kept Option has two runs of Options, with a spacer between them.
+Without `reorderable`, the kept Option has its real position. Its Group renders with its label
+and its spacers, as any Group with a Rendered Row does, so the scrollbar keeps its length and
+the Option keeps its `aria-posinset`, its `aria-setsize` and its Group. A Group with the Rows
+near the view and the kept Option has two runs of Options, with a spacer between them. With
+`reorderable`, the kept Option is out of the flow and not visible; it keeps its
+`aria-posinset` and its `aria-setsize`, and the spacers still count it at its real position.
 
 `keep` is a number that is `-1` while the Active Option is near the view. A move of the Active
 Option inside the view therefore does not build `rendered` again. The index comes from
@@ -247,23 +250,28 @@ the Rows and the Virtual List, so the drag goes beside them. A slot that let the
 List. Why `TransferList` reorders at all is in ADR-0025.
 
 - **`DragList` orders a copy.** It moves the dragged Option inside its own array during the
-  drag, and sends no event for it. The copy is `dragOptions`, and `groups` keep the old order.
-  On `dragstart` the Listbox reads the dragged Option from `data-index`. On `dragend` it emits
-  `reorder` once, with the Key and the new index of that Option. The copy then goes back to
-  `groups`, and a host that takes the move writes new `groups` in the same tick. A `dropEffect`
-  of `none` is a drop outside the list or `Escape`, and the Listbox emits nothing.
+  drag. The copy is `dragOptions`, and `groups` keep the old order. On `dragend`, `DragList`
+  sends `move` for a drop in the list, and the Listbox emits `reorder` with the Key and the new
+  index of that Option. `from` is also an index in `groups`, because the copy has their order
+  until the drag starts. After each drag the copy goes back to `groups`, and a host that takes
+  the move writes new `groups` in the same tick.
+- **A press on the handle is not cancelled.** `ListboxOption` cancels `mousedown` to keep the
+  focus on the host's control, and a cancelled `mousedown` starts no drag. In a Row of
+  `DragList`, a press inside `[data-reorder-handle]` keeps its default and still calls
+  `onOptionPress`, also in a Row that cannot be selected. The handle cannot take the focus, so
+  the browser gives it to the nearest focusable ancestor.
 - **The copy is shallow.** Each Option stays the object of `groups`, so the host finds it with
   `indexOf` as before.
 - **The plain `div` elements of `DragList` have no role.** The Options stay owned by the
   listbox, and `aria-activedescendant` still names them.
 - **One Group with no label.** A drag in `DragList` is a move in one flat array. A move across
   Group labels would need a rule for the Group of the moved Option.
-- **In a Virtual List, `DragList` renders the longest run.** `visible` gives it the window. A
-  run with only the kept Active Option renders outside `DragList`, with its own key, so it does
-  not mount `DragList` again when it comes or goes.
-- **No kept Row during a drag.** The dragged Row is the Active Option. `DragList` keeps it
-  mounted when it scrolls out of the window. A kept run would split the runs, and the change
-  would mount `DragList` again in the middle of the drag.
+- **In a Virtual List, `DragList` keeps the Active Option.** `useVirtualRows` gets no `keep`,
+  so the Rows are one run, and `visible` gives that run to `DragList`. The Listbox passes the
+  Active Option to the `keep` prop of `DragList` instead. A second run would mount `DragList`
+  again when it comes or goes, also in the middle of a drag. The kept Row is out of the flow
+  and not visible, and the spacers count it at its real position. During a drag, `DragList`
+  keeps the dragged Row and not the Active Option.
 - **`useDragAutoScroll` scrolls the list.** A native drag does not scroll a container.
 - **Every host imports `DragList`.** `Select` and `Autocomplete` carry it with no use for it. A
   lazy import is possible later, if the size matters.

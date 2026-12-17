@@ -6,6 +6,7 @@ function setup(items = ['a', 'b', 'c', 'd', 'e']) {
   const placeholderIndex = ref(0)
   const showPlaceholder = ref(false)
   const draggingAtIndex = ref(-1)
+  const keep = ref(-1)
 
   const projection = useDragRows<string>({
     list: () => list.value,
@@ -14,6 +15,7 @@ function setup(items = ['a', 'b', 'c', 'd', 'e']) {
     placeholderIndex: () => placeholderIndex.value,
     showPlaceholder: () => showPlaceholder.value,
     draggingAtIndex: () => draggingAtIndex.value,
+    keep: () => keep.value,
   })
 
   /** `item:index` per row, `[gap]` for the placeholder, `*` for a pinned row */
@@ -30,6 +32,7 @@ function setup(items = ['a', 'b', 'c', 'd', 'e']) {
     placeholderIndex,
     showPlaceholder,
     draggingAtIndex,
+    keep,
     shape,
     ...projection,
   }
@@ -123,6 +126,21 @@ it('pins nothing for an item in view, or without a window', () => {
 
   visible.value = undefined
   expect(shape()).toEqual(['a:0', 'b:1', 'c:2', 'd:3', 'e:4'])
+})
+
+it('pins the kept item outside the window, and the dragged item instead during a drag', () => {
+  const { shape, visible, draggingAtIndex, keep } = setup()
+
+  visible.value = { offset: 3, count: 2 }
+  keep.value = 1
+  expect(shape()).toEqual(['d:3', 'e:4', 'b:1*'])
+
+  keep.value = 4
+  expect(shape()).toEqual(['d:3', 'e:4'])
+
+  keep.value = 1
+  draggingAtIndex.value = 0
+  expect(shape()).toEqual(['d:3', 'e:4', 'a:0*'])
 })
 
 it('holds the slot above the topmost rendered item', () => {

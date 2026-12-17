@@ -81,6 +81,16 @@ const props = withDefaults(
      * mid-drag.
      */
     visible?: { offset: number, count: number }
+    /**
+     * Index of one more item of `list` that stays mounted while it is outside
+     * `visible`, or -1. The row is out of the flow, not visible and not a target.
+     * Use it for an element that must stay in the document, such as the one that
+     * `aria-activedescendant` names.
+     *
+     * Ignored during a drag of an item of this list: the list keeps the dragged
+     * item then.
+     */
+    keep?: number
   }>(),
   {
     itemKey: (item: any) => item,
@@ -89,9 +99,17 @@ const props = withDefaults(
     acceptData: () => undefined,
     transfer: 'copy',
     reorder: 'immediate',
+    keep: -1,
   },
 )
-const emit = defineEmits<{ 'update:list': [list: T[]] }>()
+const emit = defineEmits<{
+  'update:list': [list: T[]]
+  /**
+   * An item of this list landed at another index of this list. Sent once, on
+   * `dragend`, after `list` has the new order.
+   */
+  'move': [from: number, to: number]
+}>()
 
 const slots = defineSlots<{
   /**
@@ -234,6 +252,7 @@ const { rows, placeholderRendered, isWindowed, windowKey } = useDragRows<T>({
   placeholderIndex: () => placeholderIndex.value,
   showPlaceholder: () => showPlaceholder.value,
   draggingAtIndex: () => ownDragAtIndex.value,
+  keep: () => props.keep,
 })
 
 /**
@@ -504,7 +523,15 @@ function onItemDragEnter(item: DragItemEvent & { event: DragEvent }) {
   item.event.stopPropagation()
 }
 
-function dragend() {
+function dragend(e: DragEvent) {
+  const from = ownDragFromIndex.value
+  const to = ownDragAtIndex.value
+  // `none` is a drop that no target took, or `Escape`. An `immediate` reorder
+  // still holds the item at its last slot then
+  const isMoveInList = isOwnItem.value
+    && from !== to
+    && e.dataTransfer?.dropEffect !== 'none'
+    && store.hasDropTarget(listId)
   // the item landed in another list, drop the original one
   if (
     isOwnItem.value
@@ -518,6 +545,7 @@ function dragend() {
     emit('update:list', items)
   }
   resetDragState()
+  if (isMoveInList) emit('move', from, to)
 }
 
 function drop(e: DragEvent) {
@@ -634,8 +662,8 @@ provide(DragListKey, {
     @transitionstart="setTransitionState(true, $event)"
     @transitionend="setTransitionState(false, $event)"
   >
-    <!-- one keyed sequence for items, placeholder and the pinned dragged item:
-      a row that changes kind keeps its element instead of being remounted -->
+    <!-- one keyed sequence for items, placeholder and the pinned row: a row that
+      changes kind keeps its element instead of being remounted -->
     <DragItem
       v-for="row of rows"
       :key="row.key"
@@ -720,9 +748,10 @@ provide(DragListKey, {
 }
 
 /*
- * The dragged item while it is scrolled out of a windowed list: out of flow so
- * it takes no room, and out of hit testing so it cannot be entered, but still
- * rendered, which is what keeps the native drag alive.
+ * The dragged item, or the item at `keep`, while it is scrolled out of a windowed
+ * list: out of flow so it takes no room, and out of hit testing so it cannot be
+ * entered, but still rendered. That keeps the native drag alive, and keeps the
+ * element in the document.
  */
 .drag-list__pinned {
   position: fixed;

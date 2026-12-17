@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T">
 import type { ListboxIndicator } from './Listbox.vue'
 import type { ListOption } from '~/composables/useOptionList'
-import { injectListboxContext } from './context'
+import { injectListboxContext, REORDER_HANDLE } from './context'
 
 /**
  * One row of the listbox.
@@ -18,6 +18,8 @@ const props = defineProps<{
   indicator?: ListboxIndicator
   /** See the `checkArea` prop of `Listbox`. */
   checkArea?: boolean
+  /** The Row is in the `DragList` of a `reorderable` Listbox. */
+  reorderable?: boolean
 }>()
 
 const { activeKey, isSelected: isOptionSelected, setActiveIndex, onOptionSelect, checkedState, isUnselectable: isUnselectableOption, onOptionPress } = injectListboxContext()
@@ -29,6 +31,17 @@ const isUnselectable = computed(() => props.option.disabled || !!isUnselectableO
 
 const checkEl = useTemplateRef('checkEl')
 
+/**
+ * A press on the drag handle of a reorderable Row keeps its default, because a cancelled
+ * `mousedown` starts no drag. The press still makes the Row the Active Option, also in a Row that
+ * cannot be selected: a move does not depend on selection.
+ */
+function onMousedown(event: MouseEvent) {
+  const onHandle = props.reorderable && !!(event.target as Element).closest(REORDER_HANDLE)
+  if (!onHandle) event.preventDefault()
+  if (onHandle || !isUnselectable.value) onOptionPress?.(props.index)
+}
+
 function onClick(event: MouseEvent) {
   if (isUnselectable.value) return
   const inCheckArea = props.checkArea && checkEl.value?.contains(event.target as Node)
@@ -38,7 +51,7 @@ function onClick(event: MouseEvent) {
 
 <template>
   <!--
-    `mousedown.prevent` keeps DOM focus on the host's control. In an Autocomplete a press
+    The cancelled `mousedown` keeps DOM focus on the host's control. In an Autocomplete a press
     here would otherwise blur the input; blur runs Abandon, and Abandon restores the Last
     Commit over the Option that the click is about to select.
   -->
@@ -54,7 +67,7 @@ function onClick(event: MouseEvent) {
     :data-check-area="checkArea || undefined"
     data-slot="option"
     @mousemove="!isUnselectable && setActiveIndex(index)"
-    @mousedown.prevent="!isUnselectable && onOptionPress?.(index)"
+    @mousedown="onMousedown"
     @click="onClick"
   >
     <span v-if="indicator !== 'none'" ref="checkEl" class="select-option-check" aria-hidden="true">

@@ -169,6 +169,49 @@ describe('dragList.vue', () => {
     expect(list).toEqual(['a', 'b', 'c', 'd'])
   })
 
+  it('sends `move` once, on dragend, for a reorder in its own list', async () => {
+    const list = ['a', 'b', 'c', 'd']
+    const wrapper = mountList({ id: 'list-a', list })
+    const items = wrapper.findAll('.drag-container')
+
+    await items[0]!.trigger('dragstart')
+    await items[1]!.trigger('dragenter')
+    await items[2]!.trigger('dragenter')
+    expect(wrapper.emitted('move')).toBeUndefined()
+    await items[0]!.trigger('dragend')
+
+    expect(wrapper.emitted('move')).toEqual([[0, 2]])
+  })
+
+  it('sends no `move` for a drag that ends where it started, or that the browser cancelled', async () => {
+    const list = ['a', 'b', 'c', 'd']
+    const wrapper = mountList({ id: 'list-a', list })
+
+    await wrapper.findAll('.drag-container')[0]!.trigger('dragstart')
+    await wrapper.findAll('.drag-container')[1]!.trigger('dragenter')
+    await wrapper.trigger('dragleave', { relatedTarget: document.body })
+    await wrapper.findAll('.drag-container')[0]!.trigger('dragend')
+
+    await wrapper.findAll('.drag-container')[0]!.trigger('dragstart')
+    await wrapper.findAll('.drag-container')[1]!.trigger('dragenter')
+    await wrapper.findAll('.drag-container')[1]!.trigger('dragend', { dataTransfer: { dropEffect: 'none' } })
+
+    expect(wrapper.emitted('move')).toBeUndefined()
+  })
+
+  it('sends `move` for a drop on the placeholder', async () => {
+    const list = ['a', 'b', 'c', 'd']
+    const wrapper = mountList({ id: 'list-a', list, reorder: 'placeholder' })
+
+    await wrapper.findAll('.drag-container')[0]!.trigger('dragstart')
+    const target = wrapper.get('[data-index="2"]')
+    await target.trigger('dragenter', hover(target, 'after'))
+    await wrapper.trigger('drop')
+    await wrapper.get('[data-index="2"]').trigger('dragend')
+
+    expect(wrapper.emitted('move')).toEqual([[0, 2]])
+  })
+
   it('moves the item to the placeholder position on drop', async () => {
     const list = ['a', 'b', 'c', 'd']
     const wrapper = mountList({

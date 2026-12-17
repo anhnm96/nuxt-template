@@ -854,6 +854,23 @@ describe('transferList', () => {
       expect(lastModel(w)).toHaveLength(many.length)
     })
 
+    it('keeps the Active Option of a reorderable list rendered after a scroll takes it far from the view', async () => {
+      setActivePinia(createPinia())
+      const keys = many.map(item => item.id)
+      const w = mountList({ items: many, virtual: true, reorderable: true, modelValue: keys })
+      await focusList(chosen(w))
+      await listbox(chosen(w)).trigger('keydown', { key: 'End' })
+      await nextTick()
+      const list = listbox(chosen(w))
+      list.element.scrollTop = 0
+      await list.trigger('scroll')
+      await nextTick()
+      expect(rows(chosen(w))[0]!.text()).toContain('Item 0')
+      expect(activeLabel(chosen(w))).toBe('Item 999')
+      // one DragList, so the kept row does not mount the Rows again
+      expect(chosen(w).findAll('[data-slot="listbox-drag-list"]')).toHaveLength(1)
+    })
+
     it('checks and Transfers the rows that are not rendered', async () => {
       const w = mountList({ items: many, virtual: true })
       await selectAll(available(w)).trigger('change')
@@ -964,6 +981,24 @@ describe('transferList', () => {
       await focusList(chosen(w))
       await handle(chosen(w), 'Role').trigger('mousedown')
       expect(activeId(chosen(w))).toBe(row(chosen(w), 'Role').attributes('id'))
+    })
+
+    it('keeps the default of a press on the handle, so a drag can start, and cancels a press on the row', async () => {
+      const w = mountList({ modelValue: ['email', 'role'], reorderable: true })
+      const press = (el: Element) => {
+        const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+        el.dispatchEvent(event)
+        return event.defaultPrevented
+      }
+      expect(press(handle(chosen(w), 'Role').element)).toBe(false)
+      expect(press(row(chosen(w), 'Role').get('[data-slot="transfer-list-option"]').element)).toBe(true)
+    })
+
+    it('makes the Row of a Locked Item the Active Option on a press of its handle', async () => {
+      const w = mountList({ modelValue: ['email', 'name'], reorderable: true })
+      await focusList(chosen(w))
+      await handle(chosen(w), 'Name').trigger('mousedown')
+      expect(activeId(chosen(w))).toBe(row(chosen(w), 'Name').attributes('id'))
     })
 
     it('writes a Key that the model holds twice once', async () => {

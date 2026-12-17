@@ -3,7 +3,7 @@ import type { RowHeights } from './useVirtualRows'
 import type { ListGroup, ListOption } from '~/composables/useOptionList'
 import type { ScrollAlign } from '~/composables/useVirtualListScroll'
 import DragList from '../dnd/DragList.vue'
-import { injectListboxContext } from './context'
+import { injectListboxContext, REORDER_HANDLE } from './context'
 import ListboxOption from './ListboxOption.vue'
 import { toRowHeights, useVirtualRows } from './useVirtualRows'
 
@@ -117,10 +117,12 @@ const trailingEl = useTemplateRef('trailingEl')
  * each change of `groups`, so no call spreads every Option as an argument.
  */
 const dragOptions = shallowRef(shallowReactive<ListOption<any>[]>([]))
-/** The Option that the user drags, or `null` when no drag of this list runs. */
-const dragged = shallowRef<ListOption<any> | null>(null)
 const optionKey = (option: ListOption<any>) => option.key
 
+/**
+ * Runs on each `dragend`, also after `move`. The Rows go back to the order of `groups`: a host
+ * that takes the move writes new `groups` in the same tick.
+ */
 function resetDragOptions() {
   dragOptions.value = shallowReactive(props.reorderable ? [...props.groups[0]?.options ?? []] : [])
 }
@@ -129,25 +131,10 @@ watch(() => props.reorderable && props.groups, resetDragOptions, { immediate: tr
 /** A native drag does not scroll its container. */
 useDragAutoScroll(() => props.reorderable ? list.value : null)
 
-/** DragList puts the index of each Row in `data-index`. */
-function onDragStart(event: DragEvent) {
-  const row = (event.target as HTMLElement).closest<HTMLElement>('[data-index]')
-  dragged.value = row ? dragOptions.value[Number(row.dataset.index)] ?? null : null
-}
-
-/**
- * A drop on the list reports where DragList put the Row. A drop outside the list, or `Escape`,
- * sets `dropEffect` to `none` and reports nothing. The Rows always go back to the order of
- * `groups`: a host that takes the move writes new `groups` in the same tick.
- */
-function onDragEnd(event: DragEvent) {
-  const option = dragged.value
-  dragged.value = null
-  if (!option) return resetDragOptions()
-  const to = dragOptions.value.indexOf(option)
-  const from = props.groups[0]?.options.indexOf(option) ?? -1
-  resetDragOptions()
-  if (event.dataTransfer?.dropEffect !== 'none' && to !== from) emit('reorder', option.key, to)
+/** `from` is also the index in `groups`: `dragOptions` has their order until the drag starts. */
+function onDragMove(from: number, to: number) {
+  const option = props.groups[0]?.options[from]
+  if (option) emit('reorder', option.key, to)
 }
 
 const { rendered, scrollToIndex: scrollToVirtualIndex, scrollToRow } = useVirtualRows({
@@ -155,33 +142,32 @@ const { rendered, scrollToIndex: scrollToVirtualIndex, scrollToRow } = useVirtua
   heights,
   overscan: () => overscanOf(virtual()),
   scroller: list,
-  // During a drag, DragList keeps the dragged Row itself. A kept Row would be a second run, and
-  // a change of the runs mounts DragList again in the middle of the drag.
-  keep: () => dragged.value ? -1 : activeIndex.value,
+  // DragList keeps the Active Option of a reorderable list, so the Rows stay one run.
+  keep: () => props.reorderable ? -1 : activeIndex.value,
   // The trailing Row is pinned at the bottom, so it hides the Options behind it.
   stickyBottom: () => trailingEl.value?.offsetHeight ?? 0,
 })
 
 /**
- * The run that DragList renders. A Virtual List can also have a run with only the kept Active
- * Option, and that run stays outside DragList.
+ * The window of `dragOptions` that a Virtual List renders. Without it, DragList renders all Rows.
+ * An equal window keeps the object, so a scroll inside one Row does not render DragList again.
  */
-const dragRun = computed(() => {
-  if (!props.reorderable) return undefined
-  const runs = rendered.value.groups[0]?.runs ?? []
-  return runs.reduce<typeof runs[number] | undefined>((longest, run) =>
-    !longest || run.options.length > longest.options.length ? run : longest, undefined)
+const dragWindow = computed<{ offset: number, count: number } | undefined>((previous) => {
+  const run = rendered.value.groups[0]?.runs[0]
+  if (!props.reorderable || !run || !heights.value) return undefined
+  const isEqual = previous && previous.offset === run.start && previous.count === run.options.length
+  return isEqual ? previous : { offset: run.start, count: run.options.length }
 })
 
 /**
- * The window of `dragOptions` that a Virtual List renders. Without it, DragList renders all Rows.
- * An equal window keeps the object, so a move of the Active Option does not render DragList again.
+ * The Active Option for DragList to keep, or `-1` while it is in the window. A number, so a move
+ * of the Active Option inside the window does not render DragList again.
  */
-const dragWindow = computed<{ offset: number, count: number } | undefined>((previous) => {
-  const run = dragRun.value
-  if (!run || !heights.value) return undefined
-  const isEqual = previous && previous.offset === run.start && previous.count === run.options.length
-  return isEqual ? previous : { offset: run.start, count: run.options.length }
+const dragKeep = computed(() => {
+  const window = dragWindow.value
+  const index = activeIndex.value
+  const isInWindow = window && index >= window.offset && index < window.offset + window.count
+  return window && !isInWindow ? index : -1
 })
 
 function heightStyle(height: number) {
@@ -300,36 +286,38 @@ watch(() => canLoadMore?.(), ready => ready && checkEnd(false), { flush: 'post' 
             </slot>
           </div>
 
-          <!--
-            A key by position: a key by `start` would mount the Rows again on each scroll. The run
-            of DragList has its own key, so a kept run before it does not mount it again.
-          -->
-          <template v-for="(run, runIndex) in runs" :key="run === dragRun ? 'drag' : runIndex">
-            <div v-if="run.before" aria-hidden="true" :style="heightStyle(run.before)" />
+          <!-- A reorderable list has one run: DragList keeps the Active Option. -->
+          <template v-if="reorderable && runs[0]">
+            <div v-if="runs[0].before" aria-hidden="true" :style="heightStyle(runs[0].before)" />
 
             <!--
               The plain `div` elements of DragList have no role, so the Options stay owned by the
               listbox.
             -->
             <DragList
-              v-if="run === dragRun"
               :list="dragOptions"
               :visible="dragWindow"
+              :keep="dragKeep"
               :item-key="optionKey"
               :group="id"
-              handle="[data-reorder-handle]"
+              :handle="REORDER_HANDLE"
               data-slot="listbox-drag-list"
-              @dragstart="onDragStart"
-              @dragend="onDragEnd"
+              @move="onDragMove"
+              @dragend="resetDragOptions"
             >
               <template #default="{ item: option, index }">
-                <ListboxOption :option="option" v-bind="optionProps(index, index, dragOptions.length)">
+                <ListboxOption :option="option" reorderable v-bind="optionProps(index, index, dragOptions.length)">
                   <template #default="optionSlot">
                     <slot name="option" v-bind="optionSlot" />
                   </template>
                 </ListboxOption>
               </template>
             </DragList>
+          </template>
+
+          <!-- A key by position: a key by `start` would mount the Rows again on each scroll. -->
+          <template v-for="(run, runIndex) in runs" v-else :key="runIndex">
+            <div v-if="run.before" aria-hidden="true" :style="heightStyle(run.before)" />
 
             <!--
               options. `aria-posinset` and `aria-setsize`: a screen reader counts the Options in
@@ -337,7 +325,6 @@ watch(() => canLoadMore?.(), ready => ready && checkEnd(false), { flush: 'post' 
             -->
             <ListboxOption
               v-for="(option, optionIndex) in run.options"
-              v-else
               :key="option.key"
               :option="option"
               v-bind="optionProps(run.firstIndex + optionIndex, run.start + optionIndex, group.options.length)"
