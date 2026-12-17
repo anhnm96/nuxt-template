@@ -108,6 +108,33 @@ The cost is paid in three places:
 - **Tests need the host.** A unit mount with no `.popovers` element renders nothing, and
   assertions that query for options quietly find zero.
 
+## The strategy is `fixed`
+
+`useFloating` gets `strategy: 'fixed'`, not the default `absolute`.
+
+The Popover is in the DOM before Floating UI places it, because `computePosition` is
+asynchronous. Until it resolves, the Popover is at `left: 0; top: 0` of its containing block.
+With `absolute`, that point is the top of the page. Many hosts focus something inside the
+Popover when it opens: `Menu` focuses an item, `Select` focuses its search field, and
+`DatePicker` focuses a Calendar cell. A plain `focus()` then scrolled the page to the top. A
+host far down the page lost its place on the first open of each page load, and sometimes on
+later opens. With `fixed`, that point is the top of the viewport, which is always in view, so
+the focus does not scroll the page.
+
+The teleport is what makes `fixed` safe. The `.popovers` host has no positioned or transformed
+ancestor, so `fixed` and `absolute` put the Popover at the same place once it is placed. Do not
+give an ancestor of `.popovers` a `transform`, `filter` or `contain`: that ancestor becomes the
+containing block of every Popover, and the fix stops working. The same applies to
+`backdrop-filter` and `will-change: transform`.
+
+A Popover with `fixed` does not move with the page. It follows a scroll only because
+`autoUpdate` places it again on each scroll event. `autoUpdate` already listens for scroll on
+every scrolling ancestor, the window included, so this adds no listener.
+
+The Popover is not hidden until it is placed, for example with `visibility: hidden` until
+`isPositioned` is true. A hidden element cannot take focus, so the focus that a host moves on
+open would fail.
+
 ## `disabled` gates opening, never dismissal
 
 ```ts
@@ -216,6 +243,6 @@ belongs in CI; it uses a Select, whose control is the widest trigger in the libr
 
 - **`whileElementsMounted: autoUpdate`** attaches scroll and resize listeners for as long as the
   Popover is mounted. Fine at current usage; worth revisiting if a page ever shows many open
-  Popovers at once.
+  Popovers at once. The `fixed` strategy depends on these listeners to follow a page scroll.
 - **No focus trap, no submenus, no arrow.** All three are out of scope rather than unfinished.
   A host that needs a trap applies one to its own content, as `DatePicker` does.

@@ -85,7 +85,12 @@ export function usePopover(options: UsePopoverOptions): Popover {
   const popoverEl = shallowRef<HTMLElement | null>(null)
   const reference = computed(() => toValue(options.reference))
 
+  // `fixed`, because the Popover is teleported and has no positioned ancestor to follow. The
+  // Popover is in the DOM before `computePosition` places it. With `absolute` it is at the top
+  // of the page until then, and a host that focuses inside it scrolls the page there. See
+  // DESIGN.md, "The strategy is `fixed`".
   const { floatingStyles, placement: resolvedPlacement, update } = useFloating(reference, popoverEl, {
+    strategy: 'fixed',
     placement: () => toValue(options.placement) ?? 'bottom',
     middleware: [floatingOffset(() => toValue(options.offset) ?? 4), flip(), shift()],
     whileElementsMounted: autoUpdate,

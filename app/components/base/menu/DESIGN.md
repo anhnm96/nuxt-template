@@ -155,6 +155,20 @@ be exactly the bug ADR-0005 records for an inline `<Calendar period="quarter">`.
 while the leave transition is still running never unmounts the Menu, so `onMounted` does not
 fire a second time.
 
+## Opening does not scroll the page
+
+The Menu focuses its tab stop with a plain `focus()`, before Floating UI has placed the Popover.
+That focus does not scroll the page, because `usePopover` positions every Popover with
+`strategy: 'fixed'`. See the Popover DESIGN.md, "The strategy is `fixed`".
+
+The Menu once used `focus({ preventScroll: true })` and scrolled only itself to the item. With
+`absolute`, the unplaced Popover was at the top of the page, and a Host opened far down the
+page jumped the page to its top. `Select` and `DatePicker` had the same race, so the fix moved
+into `usePopover`, and the Menu workaround was removed.
+
+The Menu has `max-height` and scrolls. A plain `focus()` still scrolls the Menu itself, so a
+Checked Item far down a long Menu shows.
+
 ## The Menu swallows the context-menu gesture
 
 `Shift`+`F10` and the context-menu key are the keyboard's way of asking for a context menu.

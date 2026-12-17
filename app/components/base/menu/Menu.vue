@@ -185,6 +185,8 @@ if (import.meta.dev) {
  *
  * It stays exposed for `ContextMenu`, where it is not redundant: re-opening while the leave
  * transition still runs reuses the Menu, so `onMounted` does not fire a second time.
+ *
+ * A plain `focus()` does not scroll the page. See DESIGN.md, "Opening does not scroll the page".
  */
 function focus() {
   const target = items().find(el => el.tabIndex === 0) ?? initialTarget()

@@ -159,3 +159,19 @@ describe('popover focus restore', () => {
     wrapper.unmount()
   })
 })
+
+describe('popover positioning', () => {
+  it('is `position: fixed` before Floating UI places it', async () => {
+    // See DESIGN.md, "The strategy is `fixed`".
+    addPopoverHost()
+    const wrapper = mount(Popover, {
+      props: { open: true },
+      slots: { default: '<button>Reference</button>', popover: '<p>Body</p>' },
+      attachTo: document.body,
+    })
+    await nextTick()
+    const positioned = document.querySelector<HTMLElement>(`${POPOVER_HOST} > div`)!
+    expect(positioned.style.position).toBe('fixed')
+    wrapper.unmount()
+  })
+})
