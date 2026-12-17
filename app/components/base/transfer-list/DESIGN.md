@@ -201,10 +201,38 @@ The `title` of a row button is made when the row first renders, and kept until t
 or the locale changes. A list of 10,000 Items then does not format 10,000 labels on each
 Transfer.
 
+## Reordering
+
+`reorderable` gives each row of the Chosen List a handle at its end. Why it is built in and not
+a slot is in ADR-0025.
+
+- **The handle, not the row, starts a drag.** The start of the row is the check area, and a
+  click on the rest of the row checks it or Transfers it. `DragList` reads the handle through
+  its `handle` prop.
+- **The handle stops `mousedown`.** `ListboxOption` cancels `mousedown` to keep the focus on the
+  list, and a cancelled `mousedown` starts no drag. The handle makes its row the Active Option
+  itself. The browser still gives the focus to the list, because the handle cannot take it.
+- **A click on the handle opens the Reorder menu.** It is the way to Reorder with one pointer and
+  no drag (WCAG 2.5.7). One menu serves all rows of a pane, so a Virtual List does not make a
+  Popover for each row.
+- **The handle is `aria-hidden`.** An Option has no interactive children, as for the row
+  button. A keyboard user moves the Active Option with `Alt` and an arrow, and a hint names the
+  keys through `aria-describedby`.
+- **The hit area is the full height of the row.** It also covers the end padding of the row,
+  so the handle is about 24px wide and as high as the row (WCAG 2.5.8).
+- **A Locked Item has a handle.** Its row takes no pointer events, so the handle turns them on
+  again. The row is dimmed, and the handle is dimmed with it.
+- **No Reorder while a search or a List Filter hides an Item.** The handles show as disabled.
+  The pane checks that the Visible Items are all the Items, so a search that matches every
+  Item does not stop a Reorder.
+- **The move is announced.** The live region says the Label and the new position, for example
+  "Chloe moved to position 3 of 8".
+- **A Key with no Item keeps its place in the model.** The list writes only the Keys that it
+  shows, in the slots that they had.
+
 ## Out of scope
 
-- **Reordering the Chosen List.** The model keeps an order so that a control for it can come
-  later with no API change.
+- **A drag of the Checked Items as a group.** `DragList` drags one item.
 - **A Transfer by double-click.** A double-click also toggles the check two times. The row
   button gives the one-click Transfer instead.
 - **Groups.** `Listbox.vue` draws them for `Select`. A TransferList has no use for them yet.

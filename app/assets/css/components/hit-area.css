@@ -95,6 +95,31 @@
   }
 }
 
+/* The end side: the right in a left-to-right layout, the left in a right-to-left one. */
+@utility hit-area-e-* {
+  position: relative;
+  isolation: isolate;
+  --hit-area-r: --spacing(--value(number) * -1);
+  --hit-area-r: calc(--value([*]) * -1);
+
+  &:dir(rtl) {
+    --hit-area-r: 0px;
+    --hit-area-l: --spacing(--value(number) * -1);
+    --hit-area-l: calc(--value([*]) * -1);
+  }
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: var(--hit-area-t, 0px);
+    right: var(--hit-area-r, 0px);
+    bottom: var(--hit-area-b, 0px);
+    left: var(--hit-area-l, 0px);
+    pointer-events: inherit;
+    z-index: -1;
+  }
+}
+
 @utility hit-area-t-* {
   position: relative;
   isolation: isolate;

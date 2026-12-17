@@ -1,5 +1,6 @@
 import type { DOMWrapper, VueWrapper } from '@vue/test-utils'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { h, nextTick, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import en from '../../../../i18n/locales/en/common.json'
@@ -39,7 +40,8 @@ function mountList(props: Record<string, unknown> = {}, slots: Record<string, an
     },
     slots,
     attachTo: document.body,
-    global: { plugins: [i18n(locale)] },
+    // A Nuxt plugin registers `clickOutside`, and unit mounts never run it.
+    global: { plugins: [i18n(locale)], directives: { clickOutside: {} } },
   }) as VueWrapper
   wrapper.setProps({ 'onUpdate:modelValue': (value: string[]) => wrapper.setProps({ modelValue: value }) })
   return wrapper
@@ -824,6 +826,34 @@ describe('transferList', () => {
       expect(activeLabel(available(w))).toBe('Item 999')
     })
 
+    it('Reorders in a Virtual List, and keeps the row the Active Option', async () => {
+      setActivePinia(createPinia())
+      const keys = many.map(item => item.id)
+      const w = mountList({ items: many, virtual: true, reorderable: true, modelValue: keys })
+      await focusList(chosen(w))
+      await listbox(chosen(w)).trigger('keydown', { key: 'End' })
+      await nextTick()
+      await listbox(chosen(w)).trigger('keydown', { key: 'ArrowUp', altKey: true })
+      await flushPromises()
+      await nextTick()
+      expect(lastModel(w)!.slice(-2)).toEqual(['i999', 'i998'])
+      expect(activeLabel(chosen(w))).toBe('Item 999')
+    })
+
+    it('writes the order of a drag in a Virtual List', async () => {
+      setActivePinia(createPinia())
+      const keys = many.map(item => item.id)
+      const w = mountList({ items: many, virtual: true, reorderable: true, modelValue: keys })
+      const dragRows = chosen(w).findAll('.drag-container')
+      expect(dragRows.length).toBeLessThan(many.length)
+      await dragRows[0]!.trigger('dragstart')
+      await dragRows[2]!.trigger('dragenter')
+      await dragRows[0]!.trigger('dragend')
+      await flushPromises()
+      expect(lastModel(w)!.slice(0, 3)).toEqual(['i1', 'i2', 'i0'])
+      expect(lastModel(w)).toHaveLength(many.length)
+    })
+
     it('checks and Transfers the rows that are not rendered', async () => {
       const w = mountList({ items: many, virtual: true })
       await selectAll(available(w)).trigger('change')
@@ -858,6 +888,204 @@ describe('transferList', () => {
       const top = listbox(available(w)).element.scrollTop
       expect(top).toBeLessThanOrEqual(998 * 32)
       expect(top).toBeGreaterThanOrEqual(999 * 32 - 256)
+    })
+  })
+
+  describe('reorderable', () => {
+    const handle = (pane: DOMWrapper<Element>, label: string) => row(pane, label).get('[data-slot="transfer-list-reorder-handle"]')
+    const announcement = (w: VueWrapper) => w.get('[data-slot="transfer-list-announcement"]').text()
+    const menuItems = () => [...document.querySelectorAll<HTMLElement>('[data-slot="transfer-list-reorder-menu"] [role="menuitem"]')]
+    async function focusList(pane: DOMWrapper<Element>) {
+      listbox(pane).element.focus()
+      await listbox(pane).trigger('focus')
+    }
+    async function settle() {
+      await flushPromises()
+      await nextTick()
+    }
+    const activeId = (pane: DOMWrapper<Element>) => listbox(pane).attributes('aria-activedescendant')
+
+    beforeEach(() => {
+      setActivePinia(createPinia())
+      const host = document.createElement('div')
+      host.className = 'popovers'
+      document.body.appendChild(host)
+    })
+
+    it('gives a handle to each row of the Chosen List only, Locked Items too', () => {
+      const w = mountList({ modelValue: ['name', 'email'], reorderable: true })
+      expect(chosen(w).findAll('[data-slot="transfer-list-reorder-handle"]')).toHaveLength(2)
+      expect(handle(chosen(w), 'Name').attributes('aria-hidden')).toBe('true')
+      expect(available(w).find('[data-slot="transfer-list-reorder-handle"]').exists()).toBe(false)
+      expect(mountList({ modelValue: ['email'] }).find('[data-slot="transfer-list-reorder-handle"]').exists()).toBe(false)
+    })
+
+    it('moves the Active Option with Alt and an arrow, and announces the new position', async () => {
+      const w = mountList({ modelValue: ['email', 'role', 'plan'], reorderable: true })
+      await focusList(chosen(w))
+      await listbox(chosen(w)).trigger('keydown', { key: 'ArrowDown', altKey: true })
+      await settle()
+      expect(lastModel(w)).toEqual(['role', 'email', 'plan'])
+      expect(labels(chosen(w))).toEqual(['Role', 'Email', 'Plan'])
+      expect(announcement(w)).toBe('Email moved to position 2 of 3')
+      // The Active Option follows the row, so a second press moves it again.
+      await listbox(chosen(w)).trigger('keydown', { key: 'ArrowDown', altKey: true })
+      await settle()
+      expect(lastModel(w)).toEqual(['role', 'plan', 'email'])
+    })
+
+    it('does nothing at the end of the list, and does not move the Active Option', async () => {
+      const w = mountList({ modelValue: ['email', 'role'], reorderable: true })
+      await focusList(chosen(w))
+      await listbox(chosen(w)).trigger('keydown', { key: 'ArrowUp', altKey: true })
+      await settle()
+      expect(w.emitted('update:modelValue')).toBeUndefined()
+      expect(activeId(chosen(w))).toBe(row(chosen(w), 'Email').attributes('id'))
+    })
+
+    it('does not Reorder the Available List with Alt and an arrow', async () => {
+      const w = mountList({ modelValue: ['plan'], reorderable: true })
+      await focusList(available(w))
+      await listbox(available(w)).trigger('keydown', { key: 'ArrowDown', altKey: true })
+      await settle()
+      expect(w.emitted('update:modelValue')).toBeUndefined()
+      expect(labels(available(w))).toEqual(['Name', 'Email', 'Company', 'Role'])
+    })
+
+    it('names the keys through aria-describedby on the Chosen List only', () => {
+      const w = mountList({ modelValue: ['email'], reorderable: true })
+      const ids = listbox(chosen(w)).attributes('aria-describedby')!.split(' ')
+      expect(ids.map(id => document.getElementById(id)?.textContent)).toContain('Press Alt+Up or Alt+Down to move an item')
+      expect(listbox(available(w)).attributes('aria-describedby')).toBeUndefined()
+    })
+
+    it('makes the row of the handle the Active Option on a press', async () => {
+      const w = mountList({ modelValue: ['email', 'role', 'plan'], reorderable: true })
+      await focusList(chosen(w))
+      await handle(chosen(w), 'Role').trigger('mousedown')
+      expect(activeId(chosen(w))).toBe(row(chosen(w), 'Role').attributes('id'))
+    })
+
+    it('writes a Key that the model holds twice once', async () => {
+      const w = mountList({ modelValue: ['email', 'role', 'email'], reorderable: true })
+      await focusList(chosen(w))
+      await listbox(chosen(w)).trigger('keydown', { key: 'ArrowDown', altKey: true })
+      await settle()
+      expect(lastModel(w)).toEqual(['role', 'email'])
+    })
+
+    it('moves a Locked Item', async () => {
+      const w = mountList({ modelValue: ['name', 'email'], reorderable: true })
+      await focusList(chosen(w))
+      await listbox(chosen(w)).trigger('keydown', { key: 'ArrowDown', altKey: true })
+      await settle()
+      expect(lastModel(w)).toEqual(['email', 'name'])
+    })
+
+    it('moves a Locked Item from its menu', async () => {
+      const w = mountList({ modelValue: ['name', 'email'], reorderable: true })
+      await handle(chosen(w), 'Name').trigger('mousedown')
+      await handle(chosen(w), 'Name').trigger('click')
+      await settle()
+      menuItems()[2]!.click()
+      await settle()
+      expect(lastModel(w)).toEqual(['email', 'name'])
+    })
+
+    it('moves a Locked Item by a drag', async () => {
+      const w = mountList({ modelValue: ['name', 'email'], reorderable: true })
+      const rows = chosen(w).findAll('.drag-container')
+      await rows[0]!.trigger('dragstart')
+      await rows[1]!.trigger('dragenter')
+      await rows[0]!.trigger('dragend')
+      await settle()
+      expect(lastModel(w)).toEqual(['email', 'name'])
+    })
+
+    it('keeps a Key with no Item at its place in the model', async () => {
+      const w = mountList({ modelValue: ['plan', 'gone', 'email', 'role'], reorderable: true })
+      await focusList(chosen(w))
+      await listbox(chosen(w)).trigger('keydown', { key: 'ArrowDown', altKey: true })
+      await settle()
+      expect(lastModel(w)).toEqual(['email', 'gone', 'plan', 'role'])
+    })
+
+    it('opens the Reorder menu from the handle, with the moves at the ends disabled', async () => {
+      const w = mountList({ modelValue: ['email', 'role', 'plan'], reorderable: true })
+      await handle(chosen(w), 'Email').trigger('mousedown')
+      await handle(chosen(w), 'Email').trigger('click')
+      await settle()
+      expect(menuItems().map(item => item.textContent?.trim())).toEqual(['Move to top', 'Move up', 'Move down', 'Move to bottom'])
+      expect(menuItems().map(item => item.getAttribute('aria-disabled'))).toEqual(['true', 'true', null, null])
+      menuItems()[3]!.click()
+      await settle()
+      expect(lastModel(w)).toEqual(['role', 'plan', 'email'])
+      expect(announcement(w)).toBe('Email moved to position 3 of 3')
+    })
+
+    it('does not Transfer the row on a click of the handle in click mode', async () => {
+      const w = mountList({ modelValue: ['email', 'role'], reorderable: true, mode: 'click' })
+      await handle(chosen(w), 'Email').trigger('click')
+      await settle()
+      expect(w.emitted('update:modelValue')).toBeUndefined()
+      expect(menuItems()).toHaveLength(4)
+    })
+
+    it('cannot Reorder while the search hides an Item', async () => {
+      const w = mountList({ modelValue: ['email', 'role', 'plan'], reorderable: true, searchable: true })
+      await chosen(w).get('input[type="search"]').setValue('e')
+      await settle()
+      expect(handle(chosen(w), 'Email').attributes('data-disabled')).toBe('')
+      await focusList(chosen(w))
+      await listbox(chosen(w)).trigger('keydown', { key: 'ArrowDown', altKey: true })
+      await handle(chosen(w), 'Email').trigger('click')
+      await settle()
+      expect(w.emitted('update:modelValue')).toBeUndefined()
+      expect(menuItems()).toHaveLength(0)
+    })
+
+    it('Reorders while the search matches every Item', async () => {
+      const w = mountList({ modelValue: ['email', 'role', 'plan'], reorderable: true, searchable: true })
+      // Each Label has an `l`.
+      await chosen(w).get('input[type="search"]').setValue('l')
+      await settle()
+      expect(handle(chosen(w), 'Email').attributes('data-disabled')).toBeUndefined()
+      await focusList(chosen(w))
+      await listbox(chosen(w)).trigger('keydown', { key: 'ArrowDown', altKey: true })
+      await settle()
+      expect(lastModel(w)).toEqual(['role', 'email', 'plan'])
+    })
+
+    it('cannot Reorder while the List Filter hides an Item', async () => {
+      const w = mountList({ modelValue: ['email', 'role', 'plan'], reorderable: true, filter: (c: Column) => c.id !== 'role' })
+      expect(handle(chosen(w), 'Email').attributes('data-disabled')).toBe('')
+      await focusList(chosen(w))
+      await listbox(chosen(w)).trigger('keydown', { key: 'ArrowDown', altKey: true })
+      await settle()
+      expect(w.emitted('update:modelValue')).toBeUndefined()
+    })
+
+    it('writes the order of a drag on the drop', async () => {
+      const w = mountList({ modelValue: ['email', 'role', 'plan'], reorderable: true })
+      const rows = chosen(w).findAll('.drag-container')
+      await rows[0]!.trigger('dragstart')
+      await rows[2]!.trigger('dragenter')
+      expect(w.emitted('update:modelValue')).toBeUndefined()
+      await rows[0]!.trigger('dragend')
+      await settle()
+      expect(lastModel(w)).toEqual(['role', 'plan', 'email'])
+      expect(announcement(w)).toBe('Email moved to position 3 of 3')
+    })
+
+    it('puts the rows back when the drag ends with no drop', async () => {
+      const w = mountList({ modelValue: ['email', 'role', 'plan'], reorderable: true })
+      const rows = chosen(w).findAll('.drag-container')
+      await rows[0]!.trigger('dragstart')
+      await rows[2]!.trigger('dragenter')
+      await rows[0]!.trigger('dragend', { dataTransfer: { dropEffect: 'none' } })
+      await settle()
+      expect(w.emitted('update:modelValue')).toBeUndefined()
+      expect(labels(chosen(w))).toEqual(['Email', 'Role', 'Plan'])
     })
   })
 })

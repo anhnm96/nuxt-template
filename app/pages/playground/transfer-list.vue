@@ -141,6 +141,7 @@ function hashColor(str: string) {
         available-label="Hidden columns"
         chosen-label="Shown columns"
         searchable
+        reorderable
       />
       <p class="text-sm text-muted">
         Model: <code>{{ shownColumns }}</code>
@@ -162,6 +163,7 @@ function hashColor(str: string) {
         available-label="Hidden columns"
         chosen-label="Shown columns"
         searchable
+        reorderable
       />
       <p class="text-sm text-muted">
         Model: <code>{{ quickColumns }}</code>
@@ -328,6 +330,7 @@ function hashColor(str: string) {
         chosen-label="Chosen products"
         searchable
         virtual
+        reorderable
       />
       <p class="text-sm text-muted">
         Chosen: {{ chosenProducts.length }}

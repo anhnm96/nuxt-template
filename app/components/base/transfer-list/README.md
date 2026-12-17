@@ -108,6 +108,38 @@ In the Chosen List, then:
 
 The Available List does not change. `chosenCheckable` has no effect in `check` mode.
 
+## Reorder
+
+`reorderable` lets the user change the order of the Chosen List. The Available List keeps
+`items` order.
+
+```vue
+<script setup lang="ts">
+const columns = [
+  { id: 'name', label: 'Name' },
+  { id: 'email', label: 'Email' },
+  { id: 'plan', label: 'Plan' },
+]
+const shownColumns = ref(['name', 'email'])
+</script>
+
+<template>
+  <TransferList v-model="shownColumns" :items="columns" item-value="id" item-label="label" reorderable />
+</template>
+```
+
+- Each row of the Chosen List has a handle at its end. A drag on the handle moves the row. A
+  click on the handle opens a menu: Move to top, Move up, Move down and Move to bottom.
+- `Alt` + `ArrowUp` and `Alt` + `ArrowDown` move the Active Option one row.
+- The Active Option goes with the moved row, and the live region says the new position.
+- A drag moves one row, also when other rows are checked. A drop outside the list changes
+  nothing.
+- A Locked Item has a handle too. The lock keeps it in the Chosen List, not at its position.
+- While the search or the List Filter hides an Item of the Chosen List, the handles show as
+  disabled and nothing reorders.
+- A Key with no Item keeps its place in the model.
+- The component needs Pinia, as `DragList` does.
+
 ## Search and filter
 
 `searchable` shows a search field above each list. The search matches the Label and
@@ -208,6 +240,7 @@ pass more: `:virtual="{ overscan: 10 }"`.
 | `indicator` | `'checkbox' \| 'tick'` | `'checkbox'` | How a row shows that it is checked: a checkbox or a check mark. Both lists use it. A screen reader hears the same in both. No effect in click mode. |
 | `mode` | `'check' \| 'click'` | `'check'` | What a click on a row does. `check` checks the row. `click` Transfers it at once. See [Click mode](#click-mode). |
 | `chosenCheckable` | `boolean` | `false` | In click mode, gives each row of the Chosen List a checkbox. See [Checks in the Chosen List](#checks-in-the-chosen-list). No effect in `check` mode. |
+| `reorderable` | `boolean` | `false` | Lets the user Reorder the Chosen List. See [Reorder](#reorder). |
 | `virtual` | `boolean \| { optionHeight?: number, overscan?: number }` | `false` | Makes both lists Virtual Lists. See [Virtual List](#virtual-list). |
 | `modelValue` | `K[]` | `[]` | The Keys of the Chosen Items, in the order the Chosen List shows them. |
 | `checked` | `Record<TransferListSide, K[]>` | `{ available: [], chosen: [] }` | The Keys of the Checked Items of each list. Optional. Use `v-model:checked` to read the checks, for example to edit all Checked Items at one time. |
@@ -218,7 +251,7 @@ A default in `code` is an i18n key in the `common` locale files.
 
 | Event | Payload | When |
 | --- | --- | --- |
-| `update:modelValue` | `K[]` | After each Transfer. Checking an Item does not emit. |
+| `update:modelValue` | `K[]` | After each Transfer and each Reorder. Checking an Item does not emit. |
 | `update:checked` | `Record<TransferListSide, K[]>` | After each check or uncheck, and after a Transfer drops the checks of the Items it moved. In click mode, only for the Chosen List with `chosenCheckable`. |
 
 ## Slots
@@ -254,6 +287,7 @@ This table is for `check` mode. For the keys that change in click mode, see
 | `Escape` | The search field | Clears the search. With an empty search it does nothing. |
 | `Space` | Select all | Checks or unchecks all Visible Items. |
 | `Enter`, `Space` | A button | Transfers the Checked Items. |
+| `Alt` + `ArrowDown`, `Alt` + `ArrowUp` | The Chosen List, with `reorderable` | Moves the Active Option one row. See [Reorder](#reorder). |
 
 A list has no Active Option until it gets the focus. The focus then puts it on the first row.
 Hover does not move it while the list has no focus. It stays when the focus leaves, so a return
@@ -313,6 +347,8 @@ TransferList a height, for example `class="h-[32rem]"`, and the lists grow to fi
 | `data-slot="transfer-list-option"` | The content of a row: the Label and the description, or an item slot. |
 | `data-slot="transfer-list-row-transfer"` | The button at the end of a row. |
 | `data-slot="transfer-list-row-hint"` | The chevron at the end of a row, in click mode. |
+| `data-slot="transfer-list-reorder-handle"` | The handle at the end of a row of the Chosen List, with `reorderable`. Has `data-disabled` while the list cannot Reorder. |
+| `data-slot="transfer-list-reorder-menu"` | The Popover of the menu that the handle opens. |
 | `data-slot="transfer-list-transfer-all"` | The button in a list header, in click mode. |
 | `data-slot="transfer-list-empty"` | The content of a list with no rows. |
 | `data-slot="transfer-list-to-chosen"` | The button that Transfers to the Chosen List. |
@@ -321,8 +357,8 @@ TransferList a height, for example `class="h-[32rem]"`, and the lists grow to fi
 
 ## Gotchas
 
-- **The user cannot reorder the Chosen List.** The model keeps an order, but the component has
-  no control to change it. Change the order in the model yourself.
+- **Without `reorderable`, the user cannot reorder the Chosen List.** Change the order in the
+  model yourself, or turn on `reorderable`.
 - **Without `virtual`, every row is in the document.** Plan for a few hundred Items, or turn on
   `virtual`.
 - **A Virtual List cuts a row that is higher than `optionHeight`.** See [Virtual List](#virtual-list).

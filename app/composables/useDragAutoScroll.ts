@@ -176,9 +176,11 @@ export function useDragAutoScroll(
   useEventListener(target, 'dragover', onDragOver)
   useEventListener(target, 'dragleave', onDragLeave)
   // dragend fires on the dragged item, and a drop elsewhere never reaches
-  // `target`, so both are watched from the document
-  useEventListener(document, 'dragend', endDrag)
-  useEventListener(document, 'drop', endDrag)
+  // `target`, so both are watched from the document. Only while there is a
+  // target: a caller that gives none has no drag to end
+  const documentWhileTarget = () => (toValue(target) ? document : null)
+  useEventListener(documentWhileTarget, 'dragend', endDrag)
+  useEventListener(documentWhileTarget, 'drop', endDrag)
   tryOnScopeDispose(endDrag)
 
   // `stop` pauses the loop mid-drag and keeps the measured limit, which a

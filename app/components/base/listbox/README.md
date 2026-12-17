@@ -161,8 +161,15 @@ host. The Select README shows the same mode from the consumer's side, in
 | `query` | `string` | — | Passed to the `#empty` slot. |
 | `indicator` | `ListboxIndicator` (`'tick' \| 'checkbox' \| 'none'`) | `'tick'` | How a Row shows that it is selected: a check mark, or a checkbox that is only a picture of `aria-selected`. A screen reader hears the same in both. `none` is for Rows that are actions, not choices: a Row has no `aria-selected` and no tick slot. |
 | `checkArea` | `boolean` | `false` | Only the check area of a Row checks it, and the host gives the rest of the Row another action. `onOptionSelect` gets `part: 'check'` for a click on the check area. Use it with `indicator="checkbox"`. |
+| `reorderable` | `boolean` | `false` | A drag from the element with `data-reorder-handle` in a Row moves the Row. The host puts that element in the `#option` slot. Use it only with one Group that has no label. Needs Pinia. |
 
-`Listbox` has no events. A click on an Option calls `onOptionSelect` from the context.
+#### Events
+
+A click on an Option calls `onOptionSelect` from the context, not an event.
+
+| Event | Payload | When |
+| --- | --- | --- |
+| `reorder` | `key: Key`, `to: number` | On a drop in the list after a drag with `reorderable`. `key` is the dragged Option, and `to` is its new index. The Rows go back to the order of `groups`, so the host writes the move. A drop outside the list, or `Escape`, does not emit. |
 
 #### Slots
 
@@ -197,6 +204,7 @@ function provideListbox(
 | Pointer moves over an Option | The Option becomes the Active Option. The list does not scroll. A disabled Option does not become active. |
 | Press on an Option | Focus stays where it is; `mousedown` is cancelled. Calls `onOptionPress(index)` when the host gives it. A disabled Option does not call it. |
 | Click on an Option | Calls `onOptionSelect(option, event, part)`. `part` is `check` for a click on the check area with `checkArea`, otherwise `row`. A disabled Option does nothing. |
+| Drag from the `data-reorder-handle` element of a Row, with `reorderable` | The Rows change places under the pointer. The list scrolls near its top and bottom edges. |
 | Pointer over the area that checks a Row | An unchecked checkbox shows its `--background` colour, the primary colour by default, on its border. The area is the Row, or with `checkArea` only the check area. The Active Option of the keyboard shows no border. |
 
 There is no Keyboard section, because the host owns the keys.
@@ -227,6 +235,7 @@ both hosts; DESIGN.md has the reason.
 | `data-slot="listbox"`, `.select-list` | The list: `max-height: 16rem`, scrolls vertically. Has `data-virtual` in a Virtual List. |
 | `data-slot="option-group"` | The wrapper of a Group that has a label. |
 | `data-slot="group-label"`, `.select-group-label` | The Group label: `position: sticky`. |
+| `data-slot="listbox-drag-list"`, `.drag-list` | With `reorderable`, the `DragList` that holds the Rows. Each Option is in a `.drag-container` with no role. |
 | `data-slot="option"`, `.select-option` | An Option. Has `data-active` while it is the Active Option, `data-disabled` while it is disabled, and `data-check-area` with `checkArea`. |
 | `.select-option-check` | The slot of the tick. It keeps its width when the Option is not selected, so a selection does not move the Label. The Option has no tick slot with `indicator="none"`. With `checkArea` it is as high as the Option and its hit area covers the padding and the gap before the Label. |
 

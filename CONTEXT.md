@@ -688,6 +688,14 @@ area of a row checks it and does not move it. A Transfer never moves a Locked It
 thing that changes which Items are Chosen.
 _Avoid_: Move (that is a Tree term), shift, swap
 
+**Reorder**:
+Changing the position of one Chosen Item in the Chosen List, with `reorderable`: a drag on the
+handle of its row, a choice in the menu of that handle, or `Alt` and an arrow on the Active
+Option. It writes the new order into the model. It never changes which Items are Chosen, and
+the Available List never Reorders. Not possible while the Search Query or the List Filter hides
+an Item of the Chosen List.
+_Avoid_: Sort, move (that is a Tree term), rearrange
+
 **List Filter**:
 The consumer's own test that narrows one list, beside the Search Query. It hides Items; it
 never changes which Items are Chosen, and an Item it hides keeps its check.
@@ -702,7 +710,7 @@ _Avoid_: Filtered items, shown items, Visible Options (that is a Select term)
 **Locked Item**:
 An Item that cannot be Checked and is never Transferred: it stays in whichever list it is
 in. Still shown, still counted and still reached by the keyboard, and never Checked by Select
-all.
+all. The Lock fixes the list, not the position: a Locked Item in the Chosen List can Reorder.
 _Avoid_: Hidden item, fixed item
 
 ### Skip Nav

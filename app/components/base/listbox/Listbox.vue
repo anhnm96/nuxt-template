@@ -2,6 +2,7 @@
 import type { RowHeights } from './useVirtualRows'
 import type { ListGroup, ListOption } from '~/composables/useOptionList'
 import type { ScrollAlign } from '~/composables/useVirtualListScroll'
+import DragList from '../dnd/DragList.vue'
 import { injectListboxContext } from './context'
 import ListboxOption from './ListboxOption.vue'
 import { toRowHeights, useVirtualRows } from './useVirtualRows'
@@ -60,9 +61,23 @@ const props = defineProps<{
    * `indicator="checkbox"`.
    */
   checkArea?: boolean
+  /**
+   * A drag from the element with `data-reorder-handle` in a Row moves the Row. On the drop, the
+   * list emits `reorder` with the Key of the Row and its new index. Use it only with one Group
+   * that has no label. See DESIGN.md, "Reorder by drag".
+   */
+  reorderable?: boolean
 }>()
 
+const emit = defineEmits<{ reorder: [key: Key, to: number] }>()
+
 const { activeKey, virtual, setScrollToIndex, onEndReached, canLoadMore } = injectListboxContext()
+
+if (import.meta.dev) {
+  watch(() => props.reorderable && (props.groups.length > 1 || !!props.groups[0]?.label), (hasGroups) => {
+    if (hasGroups) console.warn('[Listbox] `reorderable` needs one Group with no label. The list cannot reorder Groups.')
+  }, { immediate: true })
+}
 
 const list = useTemplateRef('list')
 /**
@@ -95,14 +110,78 @@ const trailingIndex = computed(() => props.groups.reduce((count, group) => count
 
 const trailingEl = useTemplateRef('trailingEl')
 
+/**
+ * The Options in the order that DragList shows them. DragList moves the dragged Option inside
+ * this array during the drag, and the host's `groups` keep the old order until the drop.
+ * Shallow, so each Option stays the object of `groups` and not a proxy of it. A new array for
+ * each change of `groups`, so no call spreads every Option as an argument.
+ */
+const dragOptions = shallowRef(shallowReactive<ListOption<any>[]>([]))
+/** The Option that the user drags, or `null` when no drag of this list runs. */
+const dragged = shallowRef<ListOption<any> | null>(null)
+const optionKey = (option: ListOption<any>) => option.key
+
+function resetDragOptions() {
+  dragOptions.value = shallowReactive(props.reorderable ? [...props.groups[0]?.options ?? []] : [])
+}
+watch(() => props.reorderable && props.groups, resetDragOptions, { immediate: true })
+
+/** A native drag does not scroll its container. */
+useDragAutoScroll(() => props.reorderable ? list.value : null)
+
+/** DragList puts the index of each Row in `data-index`. */
+function onDragStart(event: DragEvent) {
+  const row = (event.target as HTMLElement).closest<HTMLElement>('[data-index]')
+  dragged.value = row ? dragOptions.value[Number(row.dataset.index)] ?? null : null
+}
+
+/**
+ * A drop on the list reports where DragList put the Row. A drop outside the list, or `Escape`,
+ * sets `dropEffect` to `none` and reports nothing. The Rows always go back to the order of
+ * `groups`: a host that takes the move writes new `groups` in the same tick.
+ */
+function onDragEnd(event: DragEvent) {
+  const option = dragged.value
+  dragged.value = null
+  if (!option) return resetDragOptions()
+  const to = dragOptions.value.indexOf(option)
+  const from = props.groups[0]?.options.indexOf(option) ?? -1
+  resetDragOptions()
+  if (event.dataTransfer?.dropEffect !== 'none' && to !== from) emit('reorder', option.key, to)
+}
+
 const { rendered, scrollToIndex: scrollToVirtualIndex, scrollToRow } = useVirtualRows({
   groups: () => props.groups,
   heights,
   overscan: () => overscanOf(virtual()),
   scroller: list,
-  keep: activeIndex,
+  // During a drag, DragList keeps the dragged Row itself. A kept Row would be a second run, and
+  // a change of the runs mounts DragList again in the middle of the drag.
+  keep: () => dragged.value ? -1 : activeIndex.value,
   // The trailing Row is pinned at the bottom, so it hides the Options behind it.
   stickyBottom: () => trailingEl.value?.offsetHeight ?? 0,
+})
+
+/**
+ * The run that DragList renders. A Virtual List can also have a run with only the kept Active
+ * Option, and that run stays outside DragList.
+ */
+const dragRun = computed(() => {
+  if (!props.reorderable) return undefined
+  const runs = rendered.value.groups[0]?.runs ?? []
+  return runs.reduce<typeof runs[number] | undefined>((longest, run) =>
+    !longest || run.options.length > longest.options.length ? run : longest, undefined)
+})
+
+/**
+ * The window of `dragOptions` that a Virtual List renders. Without it, DragList renders all Rows.
+ * An equal window keeps the object, so a move of the Active Option does not render DragList again.
+ */
+const dragWindow = computed<{ offset: number, count: number } | undefined>((previous) => {
+  const run = dragRun.value
+  if (!run || !heights.value) return undefined
+  const isEqual = previous && previous.offset === run.start && previous.count === run.options.length
+  return isEqual ? previous : { offset: run.start, count: run.options.length }
 })
 
 function heightStyle(height: number) {
@@ -111,6 +190,18 @@ function heightStyle(height: number) {
 /** In a Virtual List the height is inline, so the Row has the height that the layout counts with. */
 const optionStyle = computed(() => heights.value && heightStyle(heights.value.optionHeight))
 const labelStyle = computed(() => heights.value && heightStyle(heights.value.groupHeight))
+
+/** The props that a Row has both inside and outside DragList. `index` is in the Visible Options. */
+function optionProps(index: number, position: number, setSize: number) {
+  return {
+    'index': index,
+    'indicator': props.indicator,
+    'checkArea': props.checkArea,
+    'style': optionStyle.value,
+    'aria-posinset': heights.value ? position + 1 : undefined,
+    'aria-setsize': heights.value ? setSize : undefined,
+  }
+}
 
 /**
  * Nothing is focused in the list, so the browser does not show the Active Option by itself.
@@ -209,24 +300,47 @@ watch(() => canLoadMore?.(), ready => ready && checkEnd(false), { flush: 'post' 
             </slot>
           </div>
 
-          <!-- A key by position: a key by `start` would mount the Rows again on each scroll. -->
-          <template v-for="({ firstIndex, start, options, before }, runIndex) in runs" :key="runIndex">
-            <div v-if="before" aria-hidden="true" :style="heightStyle(before)" />
+          <!--
+            A key by position: a key by `start` would mount the Rows again on each scroll. The run
+            of DragList has its own key, so a kept run before it does not mount it again.
+          -->
+          <template v-for="(run, runIndex) in runs" :key="run === dragRun ? 'drag' : runIndex">
+            <div v-if="run.before" aria-hidden="true" :style="heightStyle(run.before)" />
+
+            <!--
+              The plain `div` elements of DragList have no role, so the Options stay owned by the
+              listbox.
+            -->
+            <DragList
+              v-if="run === dragRun"
+              :list="dragOptions"
+              :visible="dragWindow"
+              :item-key="optionKey"
+              :group="id"
+              handle="[data-reorder-handle]"
+              data-slot="listbox-drag-list"
+              @dragstart="onDragStart"
+              @dragend="onDragEnd"
+            >
+              <template #default="{ item: option, index }">
+                <ListboxOption :option="option" v-bind="optionProps(index, index, dragOptions.length)">
+                  <template #default="optionSlot">
+                    <slot name="option" v-bind="optionSlot" />
+                  </template>
+                </ListboxOption>
+              </template>
+            </DragList>
 
             <!--
               options. `aria-posinset` and `aria-setsize`: a screen reader counts the Options in
               the document, and a Virtual List has only some of them there.
             -->
             <ListboxOption
-              v-for="(option, optionIndex) in options"
+              v-for="(option, optionIndex) in run.options"
+              v-else
               :key="option.key"
               :option="option"
-              :index="firstIndex + optionIndex"
-              :indicator="indicator"
-              :check-area="checkArea"
-              :style="optionStyle"
-              :aria-posinset="heights ? start + optionIndex + 1 : undefined"
-              :aria-setsize="heights ? group.options.length : undefined"
+              v-bind="optionProps(run.firstIndex + optionIndex, run.start + optionIndex, group.options.length)"
             >
               <template #default="optionSlot">
                 <slot name="option" v-bind="optionSlot" />

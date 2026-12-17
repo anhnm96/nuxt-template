@@ -239,6 +239,35 @@ A row of a `.data-table` keeps the halo. It has no Active Option, and a click on
 not check it, so the checkbox is its own target. Its hover tint is faint enough for the halo to
 show.
 
+## Reorder by drag
+
+With `reorderable`, the Listbox renders its Rows through `DragList`. The Listbox already owns
+the Rows and the Virtual List, so the drag goes beside them. A slot that let the host render
+`DragList` itself would have to copy the keys, `aria-posinset` and the window of the Virtual
+List. Why `TransferList` reorders at all is in ADR-0025.
+
+- **`DragList` orders a copy.** It moves the dragged Option inside its own array during the
+  drag, and sends no event for it. The copy is `dragOptions`, and `groups` keep the old order.
+  On `dragstart` the Listbox reads the dragged Option from `data-index`. On `dragend` it emits
+  `reorder` once, with the Key and the new index of that Option. The copy then goes back to
+  `groups`, and a host that takes the move writes new `groups` in the same tick. A `dropEffect`
+  of `none` is a drop outside the list or `Escape`, and the Listbox emits nothing.
+- **The copy is shallow.** Each Option stays the object of `groups`, so the host finds it with
+  `indexOf` as before.
+- **The plain `div` elements of `DragList` have no role.** The Options stay owned by the
+  listbox, and `aria-activedescendant` still names them.
+- **One Group with no label.** A drag in `DragList` is a move in one flat array. A move across
+  Group labels would need a rule for the Group of the moved Option.
+- **In a Virtual List, `DragList` renders the longest run.** `visible` gives it the window. A
+  run with only the kept Active Option renders outside `DragList`, with its own key, so it does
+  not mount `DragList` again when it comes or goes.
+- **No kept Row during a drag.** The dragged Row is the Active Option. `DragList` keeps it
+  mounted when it scrolls out of the window. A kept run would split the runs, and the change
+  would mount `DragList` again in the middle of the drag.
+- **`useDragAutoScroll` scrolls the list.** A native drag does not scroll a container.
+- **Every host imports `DragList`.** `Select` and `Autocomplete` carry it with no use for it. A
+  lazy import is possible later, if the size matters.
+
 ## Out of scope
 
 - **`TimePicker`'s columns.** They are a pointer aid with no Active Option, one for each

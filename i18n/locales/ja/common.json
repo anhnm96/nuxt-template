@@ -220,7 +220,14 @@
     "move_all_to": "すべて{list}へ移動",
     "click_hint": "Enterキーで項目を{list}へ移動",
     "click_check_hint": "Enterキーで{list}へ移動、Spaceキーでチェック",
-    "moved": "{count}件を{list}へ移動しました"
+    "moved": "{count}件を{list}へ移動しました",
+    "reorder_item": "{item}を移動",
+    "reorder_hint": "Alt+上下キーで項目を並べ替え",
+    "reordered": "{item}を{count}件中{position}番目に移動しました",
+    "move_to_top": "先頭へ移動",
+    "move_up": "上へ移動",
+    "move_down": "下へ移動",
+    "move_to_bottom": "末尾へ移動"
   },
   "file_download": {
     "title": "Excelダウンロード",

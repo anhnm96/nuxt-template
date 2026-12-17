@@ -67,6 +67,13 @@ export interface TransferListProps<I, K extends Key = Key> {
    * rest of the row, or `Enter`, still Transfers it. No effect in `check` mode.
    */
   chosenCheckable?: boolean
+  /**
+   * Lets the user Reorder the Chosen List. Each row gets a handle: a drag on it moves the row,
+   * and a click on it opens the Reorder menu. `Alt` and an arrow move the Active Option. A Reorder
+   * writes `v-model`. The Chosen List cannot Reorder while its search or List Filter hides an
+   * Item.
+   */
+  reorderable?: boolean
 }
 
 const props = withDefaults(defineProps<TransferListProps<I, K>>(), { indicator: 'checkbox', mode: 'check' })
@@ -182,12 +189,26 @@ const transferable = computed(() => {
 
 const announcement = ref('')
 
-function announce(count: number, list: string) {
+function announce(text: string) {
   // Empty the region first. A screen reader may not read the same text again.
   announcement.value = ''
   nextTick(() => {
-    announcement.value = t('transfer_list.moved', { count, list }, count)
+    announcement.value = text
   })
+}
+
+/**
+ * Writes the order of the Chosen List into the model. `keys` holds only Keys that have an Item.
+ * A Key with no Item keeps its place in the model. A Key that the model holds twice is written
+ * once: the Chosen List shows it once, so it has one place to keep. See ADR-0024.
+ */
+function reorder(keys: K[], moved: K) {
+  const shown = new Set(keys)
+  let shownIndex = 0
+  model.value = [...new Set(model.value)].map(key => shown.has(key) ? keys[shownIndex++]! : key)
+  const option = optionByKey.value.get(moved)
+  if (!option) return
+  announce(t('transfer_list.reordered', { item: option.label, position: keys.indexOf(moved) + 1, count: keys.length }))
 }
 
 /** Transfers `options` out of the list `from`. The model is written one time. */
@@ -202,7 +223,7 @@ function transfer(from: TransferListSide, options: TransferOption<I, K>[] = tran
     // Write only on a change. A Transfer of an unchecked row must not emit `update:checked`.
     if (kept.length !== checked.value[from].length) setChecked(from, kept)
   }
-  announce(keys.size, labels.value[OTHER[from]])
+  announce(t('transfer_list.moved', { count: keys.size, list: labels.value[OTHER[from]] }, keys.size))
 }
 </script>
 
@@ -226,9 +247,11 @@ function transfer(from: TransferListSide, options: TransferOption<I, K>[] = tran
         :virtual="virtual"
         :indicator="indicators[side]"
         :mode="mode"
+        :reorderable="reorderable && side === 'chosen'"
         v-bind="paneTexts"
         @update:checked="setChecked(side, $event)"
         @transfer="transfer"
+        @reorder="reorder"
       >
         <template #filter="slotProps">
           <slot name="filter" v-bind="slotProps" />
