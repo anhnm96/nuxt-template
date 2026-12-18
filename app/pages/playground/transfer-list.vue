@@ -401,8 +401,16 @@ function hashColor(str: string) {
         available-label="Catalog with SKUs"
         chosen-label="Chosen products"
         searchable
-        :virtual="{ optionHeight: 46 }"
-      />
+        :virtual="{ optionHeight: { available: 46, chosen: 32 } }"
+      >
+        <!-- The Chosen List shows one line, so its rows are 32px high, and the rows of the Available List 46px. -->
+        <template #chosen-item="{ label, description }">
+          <span class="flex items-center gap-2">
+            <span class="font-medium">{{ label }}</span>
+            <span class="text-xs text-muted">{{ description }}</span>
+          </span>
+        </template>
+      </TransferList>
       <p class="text-sm text-muted">
         Chosen: {{ chosenSkus.length }}
       </p>

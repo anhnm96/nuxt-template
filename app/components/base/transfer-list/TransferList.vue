@@ -4,7 +4,7 @@ import type { OptionAccessor } from '~/composables/useOptionList'
 
 <script setup lang="ts" generic="I, K extends Key = Key">
 import type { ListboxIndicator } from '../listbox/Listbox.vue'
-import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListMode, TransferListSide, TransferOption, TransferVirtualProp } from './types'
+import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListMode, TransferListSide, TransferOption, TransferPaneVirtual, TransferVirtualProp } from './types'
 import Button from '~/components/base/button/Button.vue'
 import { readAccessor, readKey } from '~/composables/useOptionList'
 import { DEFAULT_HEIGHTS } from '../listbox/useVirtualRows'
@@ -42,8 +42,9 @@ export interface TransferListProps<I, K extends Key = Key> {
   /** Shown in a list whose search or List Filter hides every Item. */
   noMatchText?: string
   /**
-   * Makes both lists Virtual Lists. All rows must have the same height: `true` uses 32px, the
-   * height of a row with no description. Give `optionHeight` for a higher row.
+   * Makes both lists Virtual Lists. All rows of a list must have the same height: `true` uses
+   * 32px, the height of a row with no description. Give `optionHeight` for a higher row, or
+   * `optionHeight: { available, chosen }` when the rows of the two lists differ.
    */
   virtual?: TransferVirtualProp
   /**
@@ -99,19 +100,47 @@ defineSlots<{
  */
 const model = defineModel<K[]>({ default: () => [] })
 
-if (import.meta.dev) {
-  // A missing `optionHeight` warns, and a given one does not: the consumer can mean 32px.
-  const noHeight = () => {
-    const { virtual } = props
-    return virtual === true || (!!virtual && virtual.optionHeight === undefined)
-  }
-  watch(() => !!props.itemDescription && noHeight(), (cut) => {
-    if (cut) console.warn(`[TransferList] \`itemDescription\` makes a row higher than ${DEFAULT_HEIGHTS.optionHeight}px, the default of \`virtual\`. Give \`optionHeight\`, or the list cuts each row.`)
-  }, { immediate: true })
-}
-
 const SIDES = ['available', 'chosen'] as const satisfies readonly TransferListSide[]
 const OTHER = { available: 'chosen', chosen: 'available' } as const satisfies Record<TransferListSide, TransferListSide>
+
+/** The `optionHeight` that `virtual` gives the list `side`, or `undefined` when it gives none. */
+function optionHeightOf({ optionHeight }: Exclude<TransferVirtualProp, boolean>, side: TransferListSide) {
+  return typeof optionHeight === 'object' ? optionHeight[side] : optionHeight
+}
+
+/**
+ * The `virtual` of one list, with its own `optionHeight`. Equal values keep the object, so a
+ * render of this component with an inline `virtual` does not render the pane again. Listbox
+ * keeps its own heights by value, so this saves only the pane render.
+ */
+function listVirtual(side: TransferListSide) {
+  return computed<TransferPaneVirtual | undefined>((previous) => {
+    const { virtual } = props
+    if (!virtual || virtual === true) return virtual
+    const optionHeight = optionHeightOf(virtual, side)
+    const { overscan } = virtual
+    const isEqual = typeof previous === 'object' && previous.optionHeight === optionHeight && previous.overscan === overscan
+    return isEqual ? previous : { optionHeight, overscan }
+  })
+}
+
+const virtuals = { available: listVirtual('available'), chosen: listVirtual('chosen') }
+
+if (import.meta.dev) {
+  const LIST_NAMES = { available: 'the Available List', chosen: 'the Chosen List' } as const satisfies Record<TransferListSide, string>
+  // The lists with no `optionHeight`, as the text of the warning, or `''`. A given height does not
+  // warn: the consumer can mean 32px.
+  const missingHeightText = () => {
+    const { virtual } = props
+    if (!virtual || !props.itemDescription) return ''
+    const lists = virtual === true ? SIDES : SIDES.filter(side => optionHeightOf(virtual, side) === undefined)
+    if (lists.length === SIDES.length) return 'both lists'
+    return lists[0] ? LIST_NAMES[lists[0]] : ''
+  }
+  watch(missingHeightText, (which) => {
+    if (which) console.warn(`[TransferList] \`itemDescription\` makes a row higher than ${DEFAULT_HEIGHTS.optionHeight}px, the default of \`virtual\`. Give \`optionHeight\` for ${which}, or a Virtual List cuts each row.`)
+  }, { immediate: true })
+}
 
 /**
  * The indicator of each list. A list with no checks has none: every list in `check` mode has
@@ -244,7 +273,7 @@ function transfer(from: TransferListSide, options: TransferOption<I, K>[] = tran
         :searchable="searchable"
         :custom-filter="!!$slots.filter"
         :filter="filter"
-        :virtual="virtual"
+        :virtual="virtuals[side].value"
         :indicator="indicators[side]"
         :mode="mode"
         :reorderable="reorderable && side === 'chosen'"

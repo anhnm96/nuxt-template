@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="I, K extends Key = Key">
 import type { ListboxClickPart } from '../listbox/context'
 import type { ListboxIndicator } from '../listbox/Listbox.vue'
-import type { TransferEmptySlotProps, TransferFieldProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListMode, TransferListSide, TransferOption, TransferVirtualProp } from './types'
+import type { TransferEmptySlotProps, TransferFieldProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListMode, TransferListSide, TransferOption, TransferPaneVirtual } from './types'
 import type { ListOption } from '~/composables/useOptionList'
 import Button from '~/components/base/button/Button.vue'
 import Checkbox from '~/components/Checkbox.vue'
@@ -27,7 +27,7 @@ const props = defineProps<{
   searchPlaceholder: string
   emptyText: string
   noMatchText: string
-  virtual?: TransferVirtualProp
+  virtual?: TransferPaneVirtual
   /**
    * `none` gives the list no checks. In `click` mode a row of a list with checks has two actions.
    * A click on the check area, or `Space`, checks the row. A click on the rest of the row, or

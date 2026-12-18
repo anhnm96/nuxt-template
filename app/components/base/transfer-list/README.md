@@ -216,11 +216,13 @@ Items. Use it for more than a few hundred Items.
 
 The keyboard, the checks and the Transfers do not change. Three things do:
 
-- **Every row has one height**, 32px by default. That is the height of a row with only a Label.
-  Content that is higher is cut. A row with a description is 46px high, so pass
+- **Every row of a list has one height**, 32px by default. That is the height of a row with only
+  a Label. Content that is higher is cut. A row with a description is 46px high, so pass
   `:virtual="{ optionHeight: 46 }"`. Measure the height of a row from an item slot, and pass
-  it the same way. In development, a warning shows when `itemDescription` is set and `virtual`
-  has no `optionHeight`.
+  it the same way. When `#available-item` and `#chosen-item` give rows of different heights,
+  give a height for each list: `:virtual="{ optionHeight: { available: 46, chosen: 32 } }"`. A
+  list with no height uses 32px. In development, a warning shows when `itemDescription` is set
+  and a list has no `optionHeight`.
 - **Each row carries `aria-posinset` and `aria-setsize`**, because a screen reader cannot count
   rows that are not in the document.
 - **Only the rendering changes.** Each Transfer and each keystroke of the search still reads
@@ -250,7 +252,7 @@ pass more: `:virtual="{ overscan: 10 }"`.
 | `mode` | `'check' \| 'click'` | `'check'` | What a click on a row does. `check` checks the row. `click` Transfers it at once. See [Click mode](#click-mode). |
 | `chosenCheckable` | `boolean` | `false` | In click mode, gives each row of the Chosen List a checkbox. See [Checks in the Chosen List](#checks-in-the-chosen-list). No effect in `check` mode. |
 | `reorderable` | `boolean` | `false` | Lets the user Reorder the Chosen List. See [Reorder](#reorder). |
-| `virtual` | `boolean \| { optionHeight?: number, overscan?: number }` | `false` | Makes both lists Virtual Lists. See [Virtual List](#virtual-list). |
+| `virtual` | `boolean \| { optionHeight?: number \| { available?: number, chosen?: number }, overscan?: number }` | `false` | Makes both lists Virtual Lists. `optionHeight` is one height for both lists, or one for each list. See [Virtual List](#virtual-list). |
 | `modelValue` | `K[]` | `[]` | The Keys of the Chosen Items, in the order the Chosen List shows them. |
 | `checked` | `Record<TransferListSide, K[]>` | `{ available: [], chosen: [] }` | The Keys of the Checked Items of each list. Optional. Use `v-model:checked` to read the checks, for example to edit all Checked Items at one time. |
 
@@ -370,9 +372,8 @@ TransferList a height, for example `class="h-[32rem]"`, and the lists grow to fi
   model yourself, or turn on `reorderable`.
 - **Without `virtual`, every row is in the document.** Plan for a few hundred Items, or turn on
   `virtual`.
-- **A Virtual List cuts a row that is higher than `optionHeight`.** See [Virtual List](#virtual-list).
-  Both lists use one `optionHeight`, so `#available-item` and `#chosen-item` must give rows of
-  the same height.
+- **A Virtual List cuts a row that is higher than `optionHeight`.** When the two lists have rows
+  of different heights, give `optionHeight` for each list. See [Virtual List](#virtual-list).
 - **A row can hold a Select, in a wrapper that stops events.** Each row is a `role="option"`,
   so the list reads a press and a key on any of its children. Put the Select in an element with
   `@mousedown.stop @click.stop @keydown.stop`. Without the wrapper, a press on the Select checks

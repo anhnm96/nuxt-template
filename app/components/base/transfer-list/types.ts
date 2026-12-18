@@ -21,10 +21,19 @@ export type TransferListSide = 'available' | 'chosen'
 export type TransferListMode = 'check' | 'click'
 
 /**
- * The `VirtualProp` of `Listbox` without `groupHeight`: the lists have no Groups. `true` uses a
- * 32px row and the default overscan.
+ * `TransferList` gives each pane this type, with the `optionHeight` of that list. It is the
+ * `VirtualProp` of `Listbox` without `groupHeight`, because the lists have no Groups.
  */
-export type TransferVirtualProp = boolean | Omit<Exclude<VirtualProp, boolean>, 'groupHeight'>
+export type TransferPaneVirtual = boolean | Omit<Exclude<VirtualProp, boolean>, 'groupHeight'>
+
+/**
+ * The `virtual` prop of `TransferList`. `optionHeight` is one height for both lists, or a height
+ * for each list, for an `#available-item` and a `#chosen-item` of different heights. A list with
+ * no height uses 32px. The other fields apply to both lists.
+ */
+export type TransferVirtualProp = boolean | (Omit<Exclude<TransferPaneVirtual, boolean>, 'optionHeight'> & {
+  optionHeight?: number | Partial<Record<TransferListSide, number>>
+})
 
 /** Turns a chevron to point down and up when the lists sit in a column. */
 const COLUMN_ROTATION = 'rotate-90 md:rotate-0'

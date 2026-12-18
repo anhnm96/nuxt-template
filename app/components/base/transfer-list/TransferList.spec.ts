@@ -926,6 +926,46 @@ describe('transferList', () => {
       expect(top).toBeLessThanOrEqual(998 * 32)
       expect(top).toBeGreaterThanOrEqual(999 * 32 - 256)
     })
+
+    describe('a height for each list', () => {
+      const keys = many.slice(0, 500).map(item => item.id)
+      const rowHeight = (pane: DOMWrapper<Element>) => pane.get<HTMLElement>('[role="option"]').element.style.height
+
+      async function scrollEnd(pane: DOMWrapper<Element>) {
+        await focusList(pane)
+        await listbox(pane).trigger('keydown', { key: 'End' })
+        await nextTick()
+        return listbox(pane).element.scrollTop
+      }
+
+      it('lays out the rows of each list at the height of that list', async () => {
+        const w = mountList({ items: many, virtual: { optionHeight: { available: 40, chosen: 48 } }, modelValue: keys })
+        expect(rowHeight(available(w))).toBe('40px')
+        expect(rowHeight(chosen(w))).toBe('48px')
+        // 500 rows in each list, less the 256 of the view
+        expect(await scrollEnd(available(w))).toBe(500 * 40 - 256)
+        expect(await scrollEnd(chosen(w))).toBe(500 * 48 - 256)
+      })
+
+      it('gives one number to both lists', () => {
+        const w = mountList({ items: many, virtual: { optionHeight: 40 }, modelValue: keys })
+        expect(rowHeight(available(w))).toBe('40px')
+        expect(rowHeight(chosen(w))).toBe('40px')
+      })
+
+      it('gives 32px to a list with no height', () => {
+        const w = mountList({ items: many, virtual: { optionHeight: { chosen: 48 } }, modelValue: keys })
+        expect(rowHeight(available(w))).toBe('32px')
+        expect(rowHeight(chosen(w))).toBe('48px')
+      })
+
+      it('lays out a reorderable Chosen List at its own height', async () => {
+        setActivePinia(createPinia())
+        const w = mountList({ items: many, virtual: { optionHeight: { chosen: 48 } }, reorderable: true, modelValue: keys })
+        expect(rowHeight(chosen(w))).toBe('48px')
+        expect(await scrollEnd(chosen(w))).toBe(500 * 48 - 256)
+      })
+    })
   })
 
   describe('reorderable', () => {
