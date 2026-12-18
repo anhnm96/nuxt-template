@@ -577,6 +577,26 @@ describe('transferList', () => {
         await press(input, 'Escape')
         expect(input.element.value).toBe('')
       })
+
+      it('gives a field in the filter slot the same keys and ARIA through fieldProps', async () => {
+        const w = mountList({}, {
+          filter: ({ query, setQuery, fieldProps }: { query: string, setQuery: (q: string) => void, fieldProps: Record<string, unknown> }) =>
+            h('input', { ...fieldProps, type: 'search', value: query, onInput: (e: Event) => setQuery((e.target as HTMLInputElement).value) }),
+        })
+        const input = field(available(w))
+        expect(input.attributes('role')).toBe('combobox')
+        expect(input.attributes('aria-controls')).toBe(listbox(available(w)).attributes('id'))
+        await input.trigger('focus')
+        await press(input, 'ArrowDown')
+        expect(input.attributes('aria-activedescendant')).toBe(row(available(w), 'Email').attributes('id'))
+        await press(input, 'Enter')
+        expect(count(available(w))).toBe('1 / 5')
+        input.element.focus()
+        await input.setValue('pl')
+        expect(active(available(w))).toBe('Plan')
+        await press(input, 'Escape')
+        expect(labels(available(w))).toEqual(['Name', 'Email', 'Company', 'Role', 'Plan'])
+      })
     })
   })
 

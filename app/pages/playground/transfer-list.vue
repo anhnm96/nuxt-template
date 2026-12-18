@@ -224,7 +224,7 @@ function hashColor(str: string) {
         available-label="Other users"
         chosen-label="Members"
       >
-        <template #filter="{ list, query, setQuery }">
+        <template #filter="{ list, query, setQuery, fieldProps }">
           <div class="flex gap-2">
             <Select
               v-model="groupFilter[list]"
@@ -237,6 +237,7 @@ function hashColor(str: string) {
               :aria-label="`Group of ${list === 'chosen' ? 'Members' : 'Other users'}`"
             />
             <input
+              v-bind="fieldProps"
               type="search"
               class="inputtext min-w-0 flex-1"
               placeholder="Search"
@@ -253,9 +254,65 @@ function hashColor(str: string) {
     </section>
     <!-- bulk edit -->
     <section class="flex flex-col gap-3">
-      <h2 class="text-xl font-bold">
-        Share with a permission
-      </h2>
+      <div class="flex items-center gap-2">
+        <h2 class="text-xl font-bold">
+          Share with a permission
+        </h2>
+        <Dialog
+          title="Share with a permission"
+          :pt="{ panel: { class: 'flex h-[70vh] w-full flex-col sm:w-[900px]' } }"
+        >
+          <template #trigger>
+            <DialogTrigger class="btn-outline-primary">
+              Open dialog
+            </DialogTrigger>
+          </template>
+          <template #default="{ setClose }">
+            <TransferList
+              v-model="sharedWith"
+              v-model:checked="sharedChecked"
+              mode="click"
+              chosen-checkable
+              :items="users"
+              item-value="id"
+              item-label="name"
+              :item-keywords="(u: User) => [groupName(u.groupId)]"
+              available-label="Users"
+              chosen-label="Shared with"
+              searchable
+              class="flex-1 p-3"
+            >
+              <template #chosen-item="{ item, label }">
+                <span class="flex items-center gap-2">
+                  <span class="min-w-0 flex-1 truncate font-medium">{{ label }}</span>
+                  <!--
+              The wrapper stops the events, so a press on the Select does not check the row or move
+              the focus to the list. See the Gotchas in the TransferList README.
+            -->
+                  <span class="shrink-0" @mousedown.stop @click.stop @keydown.stop>
+                    <Select
+                      :model-value="permissionOf(item.id)"
+                      :items="permissionOptions"
+                      item-label="label"
+                      item-value="value"
+                      class="w-32"
+                      :pt="{ trigger: 'py-1 text-sm' }"
+                      :aria-label="`Permission of ${label}`"
+                      @update:model-value="(value: Permission) => setPermission(item.id, value)"
+                    />
+                  </span>
+                </span>
+              </template>
+            </TransferList>
+
+            <div class="flex flex-center gap-2 border-t border-elevated p-4">
+              <button type="button" class="btn btn-primary min-w-btn" @click="setClose()">
+                Confirm
+              </button>
+            </div>
+          </template>
+        </Dialog>
+      </div>
       <p class="text-sm text-muted">
         Click a user to share with them. Check rows in the Chosen List with their checkboxes, then
         set the permission of all of them at one time. A change to the Select of a checked row

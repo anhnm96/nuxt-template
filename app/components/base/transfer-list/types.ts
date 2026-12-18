@@ -69,6 +69,24 @@ export interface TransferFilterSlotProps {
   query: string
   /** Sets the Search Query. The list matches it against the Label and `itemKeywords`. */
   setQuery: (query: string) => void
+  /**
+   * Bind it to the text field of the slot with `v-bind`. The arrows, `PageUp` and `PageDown` then
+   * move the Active Option, `Enter` acts on it, and `Escape` clears the search. A screen reader
+   * announces the Active Option. It holds no value, label or placeholder; give them yourself.
+   */
+  fieldProps: TransferFieldProps
+}
+
+/** The ARIA and the handlers that make a text field control the list, as the built-in search field does. */
+export interface TransferFieldProps {
+  'role': 'combobox'
+  'aria-expanded': 'true'
+  'aria-autocomplete': 'list'
+  'aria-controls': string
+  'aria-activedescendant': string | undefined
+  'aria-describedby': string | undefined
+  'onFocus': () => void
+  'onKeydown': (event: KeyboardEvent) => void
 }
 
 export interface TransferEmptySlotProps {

@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="I, K extends Key = Key">
 import type { ListboxClickPart } from '../listbox/context'
 import type { ListboxIndicator } from '../listbox/Listbox.vue'
-import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListMode, TransferListSide, TransferOption, TransferVirtualProp } from './types'
+import type { TransferEmptySlotProps, TransferFieldProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListMode, TransferListSide, TransferOption, TransferVirtualProp } from './types'
 import type { ListOption } from '~/composables/useOptionList'
 import Button from '~/components/base/button/Button.vue'
 import Checkbox from '~/components/Checkbox.vue'
@@ -364,6 +364,19 @@ function onFieldKeydown(event: KeyboardEvent) {
   if (FIELD_LIST_KEYS.has(event.key) && !event.shiftKey && nav.handleKeydown(event)) onUserMove()
 }
 
+// The built-in search field and a field in the `#filter` slot both use this object, so their keys
+// and ARIA are the same.
+const fieldProps = computed<TransferFieldProps>(() => ({
+  'role': 'combobox',
+  'aria-expanded': 'true',
+  'aria-autocomplete': 'list',
+  'aria-controls': listId,
+  'aria-activedescendant': activeDescendantId.value,
+  'aria-describedby': describedBy.value,
+  'onFocus': onFocus,
+  'onKeydown': onFieldKeydown,
+}))
+
 function onOptionClick(option: PaneOption, event?: MouseEvent, part?: ListboxClickPart) {
   // The press moved the Active Option already. A click with no press, such as one from
   // assistive technology, must move it too.
@@ -428,22 +441,15 @@ provideListbox({
     <!-- search -->
     <div v-if="customFilter || searchable" class="border-t border-elevated px-3 py-2" data-slot="transfer-list-filter">
       <!-- One object: Vue does not camelize slot props, so `:set-query` would arrive as `set-query`. -->
-      <slot name="filter" v-bind="{ list: side, query, setQuery }">
+      <slot name="filter" v-bind="{ list: side, query, setQuery, fieldProps }">
         <!-- A combobox that is always expanded, so the arrows and `Enter` reach the list. See DESIGN.md. -->
         <input
           v-model="query"
+          v-bind="fieldProps"
           type="search"
-          role="combobox"
-          aria-expanded="true"
-          aria-autocomplete="list"
           class="inputtext w-full"
-          :aria-controls="listId"
-          :aria-activedescendant="activeDescendantId"
-          :aria-describedby="describedBy"
           :placeholder="searchPlaceholder"
           :aria-label="t('transfer_list.search_in', { list: label })"
-          @focus="onFocus"
-          @keydown="onFieldKeydown"
         >
       </slot>
     </div>
@@ -451,7 +457,7 @@ provideListbox({
     <Listbox
       :id="listId"
       ref="listbox"
-      class="h-64 max-h-none max-w-none min-w-0 flex-auto rounded-b-lg border-t border-elevated outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      class="h-64 max-h-none max-w-none min-w-0 flex-auto overscroll-auto rounded-b-lg border-t border-elevated outline-none focus-visible:ring-2 focus-visible:ring-primary"
       tabindex="0"
       :labelled-by="labelId"
       :aria-activedescendant="activeDescendantId"

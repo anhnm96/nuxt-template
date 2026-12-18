@@ -158,7 +158,7 @@
 .select-list {
   /* `relative` makes the list the `offsetParent` of its Options. See `rowTopIn`. */
   @apply relative flex max-h-64 flex-col overflow-y-auto overscroll-contain p-1 select-none;
-  min-width: max(var(--trigger-width, 0px), 180px);
+  min-width: calc(var(--trigger-width, 0px) + 16px);
   max-width: 25rem;
 }
 

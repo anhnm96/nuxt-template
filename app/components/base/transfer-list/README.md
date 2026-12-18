@@ -158,7 +158,15 @@ search **and** `filter` accepts it. These rows are the Visible Items of the list
   state.
 
 The `#filter` slot replaces the search field of each list with your own controls. It shows
-whether or not `searchable` is set. Call `setQuery` from it to keep the built-in search:
+whether or not `searchable` is set. Call `setQuery` from it to keep the built-in search.
+Bind `fieldProps` to your text field with `v-bind`, so the field controls the list as the
+built-in search field does:
+
+- The arrows, `PageUp` and `PageDown` move the Active Option, and `Enter` acts on it.
+- `Escape` clears the search. It does not close a dialog around the list.
+- A screen reader announces the Active Option.
+
+`fieldProps` holds no value, label or placeholder. Give them yourself:
 
 ```vue
 <script setup lang="ts">
@@ -180,9 +188,10 @@ const group = reactive<Record<TransferListSide, string | null>>({ available: nul
     item-label="name"
     :filter="(u: User, list: TransferListSide) => !group[list] || u.groupId === group[list]"
   >
-    <template #filter="{ list, query, setQuery }">
+    <template #filter="{ list, query, setQuery, fieldProps }">
       <Select v-model="group[list]" :items="groups" item-label="name" item-value="id" clearable aria-label="Group" />
       <input
+        v-bind="fieldProps"
         type="search"
         aria-label="Search"
         :value="query"
@@ -258,7 +267,7 @@ A default in `code` is an i18n key in the `common` locale files.
 
 | Slot | Props | Content |
 | --- | --- | --- |
-| `filter` | `{ list, query, setQuery }` | The area above the rows of each list, in place of the search field. `setQuery(text)` sets the Search Query. |
+| `filter` | `{ list, query, setQuery, fieldProps }` | The area above the rows of each list, in place of the search field. `setQuery(text)` sets the Search Query. Bind `fieldProps` to your text field with `v-bind`, so its keys move the Active Option as in the built-in search field. |
 | `item` | `{ item, list, label, description, checked, locked }` | The content of a row in both lists, in place of the Label and the description. The checkbox and the row button stay, and the slot content is the accessible name of the row. `label` and `description` come from `itemLabel` and `itemDescription`. `checked` is `true` when this row is checked, and always `false` in a list with no checks. For the checks of all rows, use `v-model:checked`. |
 | `available-item` | same as `item`, with `list: 'available'` | The content of a row in the Available List only. Without it, the Available List uses `item`. |
 | `chosen-item` | same as `item`, with `list: 'chosen'` | The content of a row in the Chosen List only. Without it, the Chosen List uses `item`. |
