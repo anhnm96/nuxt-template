@@ -142,7 +142,13 @@
     "toast": {
       "save_failed": "The event could not be saved.",
       "delete_failed": "The event could not be deleted.",
-      "move_failed": "The event could not be moved."
+      "move_failed": "The event could not be moved.",
+      "no_calendar_selected": "Turn on a calendar first, so the new event has somewhere to go."
+    },
+    "month": {
+      "more": "+{count} more",
+      "grid_label": "Month grid. Arrow keys move between days, Enter creates an event, and Shift+Enter opens the day.",
+      "cell_label": "{date}, double-click or drag to create; Shift+Enter opens this day"
     }
   }
 }

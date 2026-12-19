@@ -17,10 +17,10 @@ all-day events that already exist, which makes the missing create conspicuous
 rather than merely absent.
 
 **Creating an event with every calendar switched off produces nothing visible.**
-The new event is filed onto the first calendar in the list, which in that state
-is a hidden one. No block appears and nothing is said. The natural response is to
-repeat the gesture, which silently stacks up duplicates the user will find later
-with no idea where they came from.
+*Closed — see Further Notes.* The new event was filed onto the first calendar in
+the list, which in that state is a hidden one. No block appeared and nothing was
+said. The natural response is to repeat the gesture, which silently stacks up
+duplicates the user will find later with no idea where they came from.
 
 **Double-clicking the all-day row's "+N more" counter can create an event.** The
 first click expands the row and removes the counter; the second click lands on
@@ -211,9 +211,14 @@ left unapplied at the time. The hidden-calendar create was judged plausible
 rather than confirmed; it is included because its failure is silent, which is the
 worst kind to leave behind.
 
-Work has landed since this spec was written. None of it closes the four gaps
-above, but an implementer should know it is there rather than rediscover or redo
-it:
+Work has landed since this spec was written. One of the four gaps is closed by
+it; the rest an implementer should know about rather than rediscover or redo:
+
+- **The hidden-calendar create is fixed.** It was taken on with the month view,
+  which inherited the same create path. The page now refuses a create that has
+  no visible calendar to file the event onto and says why
+  (`schedule.toast.no_calendar_selected`), rather than filing it onto a hidden
+  one. The three remaining gaps are unaffected.
 
 - Resize in the time grid became vertical-only. `Alt`+`←`/`→` on a timed event
   is consumed and does nothing, because a day later always pushed it past the

@@ -142,7 +142,13 @@
     "toast": {
       "save_failed": "予定を保存できませんでした。",
       "delete_failed": "予定を削除できませんでした。",
-      "move_failed": "予定を移動できませんでした。"
+      "move_failed": "予定を移動できませんでした。",
+      "no_calendar_selected": "新しい予定の保存先がありません。カレンダーを表示してください。"
+    },
+    "month": {
+      "more": "他{count}件",
+      "grid_label": "月グリッド。矢印キーで日を移動し、Enterで予定を作成、Shift+Enterでその日を開きます。",
+      "cell_label": "{date}、ダブルクリックまたはドラッグで作成。Shift+Enterでこの日を開きます"
     }
   }
 }

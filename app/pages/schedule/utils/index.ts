@@ -130,3 +130,52 @@ export function computeOffscreenChips<T>(
     chips.push({ side: 'end', target: Math.max(nearestRight.end - visW + revealPad, 0), item: nearestRight.item })
   return chips
 }
+
+/**
+ * One day as the schedule writes it, in labels and in announcements alike.
+ *
+ * The format is defined once here because it is the view-facing date spelling:
+ * the app ships `en` and `ja`, so this is the line that becomes locale-driven,
+ * and a copy of the pattern elsewhere would be missed when it does.
+ *
+ * @param timestamp - The day to name (ms).
+ */
+export function formatDayLabel(timestamp: number): string {
+  return dayjs(timestamp).format('ddd D MMM')
+}
+
+/**
+ * A day range as the live region says it: one date, or two joined by "to".
+ *
+ * Shared by the week's all-day row and the month view, which announce the same
+ * sentence about the same kind of edit.
+ *
+ * @param start - Start timestamp (ms).
+ * @param end - End timestamp (ms).
+ */
+export function describeDayRange(start: number, end: number): string {
+  const from = formatDayLabel(start)
+  const to = formatDayLabel(end)
+  return from === to ? from : `${from} to ${to}`
+}
+
+/**
+ * Horizontal geometry of a run of day columns, as percentages.
+ *
+ * Shared by every day-column surface: the week's all-day bars and its
+ * drag-to-create outline, and the month's bars, previews and `+N more`
+ * counters. The insets are the point of sharing — a bar and the dashed
+ * rectangle drawn over the same columns misalign the moment two copies of
+ * these numbers disagree.
+ *
+ * @param startCol - First column covered, inclusive.
+ * @param endCol - Last column covered, inclusive.
+ * @param columnCount - Columns across the surface.
+ */
+export function columnSpanStyle(startCol: number, endCol: number, columnCount: number) {
+  const column = 100 / columnCount
+  return {
+    left: `calc(${startCol * column}% + 2px)`,
+    width: `calc(${(endCol - startCol + 1) * column}% - 4px)`,
+  }
+}

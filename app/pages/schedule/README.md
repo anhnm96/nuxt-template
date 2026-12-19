@@ -1,6 +1,6 @@
 # Schedule
 
-A calendar page with three view families over one set of events.
+A calendar page with four view families over one set of events.
 
 - **Day** and **Week** share a component and differ only in how many columns
   they render. They are the calendar proper: a scrollable time grid with an
@@ -8,10 +8,13 @@ A calendar page with three view families over one set of events.
 - **Timeline** is a different animal — rows are calendars and time runs
   horizontally, which makes it a resource timeline nearer to a Gantt chart than
   to a calendar. It shares the event data and nothing else.
-- **Month** is not built.
+- **Month** draws whole days only: six rows of seven, no hours anywhere. It
+  shares the gesture core with the week's all-day row and nothing else, because
+  an event here has a position in a day but not within one.
 
-Events are fetched for the month around the selected day, padded by a week on
-each side. Creating, editing, deleting, dragging and resizing use
+Events are fetched for the month around the selected day, padded by two weeks on
+each side. Two, not one: the month grid always draws six rows, which in a short
+month reaches fourteen days past its end. Creating, editing, deleting, dragging and resizing use
 `useScheduleMutations`, which writes to `/api/schedule/events` and refetches the
 list. A drag moves the event in the query cache at once and restores it if the
 write fails.
@@ -109,6 +112,23 @@ in each day it touches; the edges where it was cut are not its own edges.
 column, so it is shown in the all-day row instead. It keeps its clock times; it has not
 become an all-day event.
 
+**Month grid** — The six-by-seven grid of day cells. It always draws six rows, whatever
+the month needs, so the rows never change height as the months are paged through.
+
+**Bar** — An event that covers whole days in the month grid, drawn as a filled span. An
+all-day event is one; so is any timed event that reaches into a second day.
+
+**Moment** — A timed event inside one day, drawn in the month grid as a dot and a clock
+time with no fill. It marks a point in the day rather than a span, which is all the month
+grid can say about it.
+
+**Lane** — One row of bars within a week row. Bars are packed into the lowest lane that
+is free across every column they cover, and a bar always takes a lane above a moment.
+
+**Lane cap** — How many lanes a week row has room to draw, measured from the rendered row
+height. The events past it are counted into the row's `+N more`, which opens the day in
+full.
+
 ## Gestures
 
 **Drag threshold** — The distance a pointer must travel before a press counts as a drag
@@ -188,6 +208,44 @@ to *create* an all-day event yet — see Outstanding work.
 
 `Escape` cancels a pointer gesture in flight, from anywhere in the view.
 
+### Month — day cells
+
+The month has two focus scopes of its own, one per layer: the day cells below
+and the events above them.
+
+| Keys | Does |
+| --- | --- |
+| `←` `→` | Previous / next day |
+| `↑` `↓` | Same weekday, previous / next week |
+| `Home` `End` | First / last day of that week row |
+| `Enter` | Create an event of the default length on that day |
+| `Shift`+`Enter` | Open that day in the Day view |
+
+Every arrow is consumed, modifiers included, so `Alt`+`←` never reaches the
+browser as Back.
+
+The day number is not focusable. A focusable control there would be a third tab
+stop in each of the 42 cells, so `Shift`+`Enter` is the keyboard route to the
+Day view, and the cell's label says so.
+
+### Month — events
+
+| Keys | Does |
+| --- | --- |
+| `Shift`+`←` `→` | Move the event by one day |
+| `Shift`+`↑` `↓` | Move the event by one week |
+| `Alt`+`←` `→` | Resize the end by one day |
+| `Alt`+`Shift`+`←` `→` | Resize the start by one day |
+| `Enter` `Space` | Open the event |
+
+Vertical arrows carry a whole week here rather than a snap unit: the month grid
+has no minutes in it, and a week is what one row down means. A moment keeps its
+clock time through either.
+
+The `+N more` counters share this scope. They are in the events layer rather
+than in the cells for that reason — an event past the lane cap is not rendered
+at all, so without the counter in the roving order nothing could reach it.
+
 ### What gets announced
 
 Edits are mirrored into a polite live region, because a keyboard edit otherwise
@@ -202,6 +260,12 @@ changes the screen with nothing said.
 | An all-day bar is resized | `Sprint week end moved, now Mon 17 Aug to Thu 20 Aug` |
 | …and a promoted one dropped under 24 hours | the same, plus `, now in the time grid` |
 | An all-day bar is moved | `Sprint week moved to Tue 18 Aug to Fri 21 Aug` |
+| `Enter` on a month day cell | `Event created Mon 7 Sep` |
+| A month event is moved | `Standup moved to Tue 8 Sep` |
+| A month event is resized | `Sprint week end moved, now Mon 17 Aug to Thu 20 Aug` |
+
+A pointer drag announces nothing, in the month as in the week: it shows the user
+where the event is going as it travels.
 
 ## Things worth knowing before you change it
 
@@ -256,14 +320,47 @@ clamped to that day's last instant: clamping rewrites the timestamp to
 being a timed event drawn in that row: its floor is a snap unit, and shrinking it
 under 24 hours is how it returns to the grid.
 
+**Both of the week's surfaces preview through one drag state, by convention
+rather than by construction.** `useDayIndexGestures` owns `dragPreview` and
+`createDrag`; the week's time grid writes to the same refs for its own
+gestures. Only one gesture is meant to be in flight across the two, but each
+surface has its own `usePointerDrag`, whose re-entry guard covers only its own
+gestures — so two simultaneous touches, one on an all-day bar and one on a
+timed block, would both write. Making it structural means the composable
+handing out a claim that refuses while another is live, instead of exposing the
+refs. Not done; the month view has one surface and is unaffected.
+
+**The month grid always draws six rows.** A grid that grew and shrank with the
+month would change its row height as the months are paged through, moving every
+event under the pointer. The cost is that a short month overhangs by up to
+fourteen days, which is what the fetch padding is sized for; events in those
+cells would otherwise be missing with nothing to show it.
+
+**The month is two layers, and the gestures are split between them.** The cells
+below are the create surface and the first focus scope; the events above are
+`pointer-events-none` except on the bars themselves, so empty space inside a
+row still starts a create on the cell underneath.
+
+**An in-flight month drag is drawn in lane 0, lifted above the row.** Its real
+lane is unknowable while it travels: the row it is crossing into has its own
+packing, and re-packing on every pointer move would make the bar jump between
+lanes under the cursor.
+
+**The month packs lanes by column occupancy, not by lane end times.** Reusing
+`assignLanes` would re-sort the row by start time, which lets a Monday-only
+moment take the lane above a Monday-to-Friday bar — the opposite of the rule
+that bars push moments down.
+
 **Anything absolutely positioned inside the scroll container needs the container
 positioned.** A `sr-only` live region caught this once — with no positioned
 ancestor it resolved against the document and gave the page a second scrollbar.
 
 **The unit test environment cannot measure layout.** `getBoundingClientRect`
 returns a 0×0 box there, so anything mapping coordinates to columns or minutes is
-covered by Playwright instead. Pure layout maths — segmentation, promotion, lane
-packing — is unit tested next to it.
+covered by Playwright instead (`tests/playwright/e2e/schedule-month.spec.ts`).
+The month's measured lane cap is in that set for the same reason. Pure layout
+maths — segmentation, promotion, lane packing, the month's six rows — is unit
+tested next to it (`utils/week.spec.ts`, `utils/month.spec.ts`).
 
 ## Outstanding work
 

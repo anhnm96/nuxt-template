@@ -3,8 +3,9 @@ import type useWeekGridGestures from '../../composables/useWeekGridGestures'
 import type { AllDayBar } from '../../utils/week'
 import type { ScheduleEventUI } from '~/services/schedule'
 import type { DayColumn } from '~/utils/schedule'
-import dayjs from 'dayjs/esm'
-import { countHiddenPerColumn, isPromotedToAllDay } from '../../utils/week'
+import { WEEK_SURFACE } from '../../composables/useWeekGridGestures'
+import { columnSpanStyle, describeDayRange } from '../../utils'
+import { countHiddenPerColumn, isPromotedToAllDay, lastCoveredDay } from '../../utils/week'
 import WeekAllDayBar from './WeekAllDayBar.vue'
 
 const props = defineProps<{
@@ -60,17 +61,15 @@ const tabbableKey = computed(() =>
 /** Column span of a bar, following the live preview while it is dragged. */
 function spanOf(bar: AllDayBar) {
   const preview = props.gestures.dragPreview.value
-  if (preview?.surface === 'allDay' && preview.event.id === bar.event.id)
+  if (preview?.surface === WEEK_SURFACE.ALL_DAY && preview.event.id === bar.event.id)
     return { startIndex: preview.start, endIndex: preview.end }
   return { startIndex: bar.startIndex, endIndex: bar.endIndex }
 }
 
 function barStyle(bar: AllDayBar) {
   const { startIndex, endIndex } = spanOf(bar)
-  const width = 100 / dayCount.value
   return {
-    left: `calc(${startIndex * width}% + 2px)`,
-    width: `calc(${(endIndex - startIndex + 1) * width}% - 4px)`,
+    ...columnSpanStyle(startIndex, endIndex, dayCount.value),
     top: `${ROW_PADDING + bar.lane * (BAR_HEIGHT + LANE_GAP)}px`,
     height: `${BAR_HEIGHT}px`,
   }
@@ -79,13 +78,9 @@ function barStyle(bar: AllDayBar) {
 /** Translucent selection shown while dragging empty row space. */
 const createStyle = computed(() => {
   const drag = props.gestures.createDrag.value
-  if (drag?.surface !== 'allDay') return null
-  const lo = Math.min(drag.start, drag.end)
-  const hi = Math.max(drag.start, drag.end)
-  const width = 100 / dayCount.value
+  if (drag?.surface !== WEEK_SURFACE.ALL_DAY) return null
   return {
-    left: `calc(${lo * width}% + 2px)`,
-    width: `calc(${(hi - lo + 1) * width}% - 4px)`,
+    ...columnSpanStyle(Math.min(drag.start, drag.end), Math.max(drag.start, drag.end), dayCount.value),
     top: `${ROW_PADDING}px`,
     height: `${BAR_HEIGHT}px`,
   }
@@ -111,10 +106,16 @@ function moveFocus(step: number, fromKey: string) {
   focusBar(next?.key ?? null)
 }
 
-function describeRange(start: number, end: number) {
-  const from = dayjs(start).format('ddd D MMM')
-  const to = dayjs(end).format('ddd D MMM')
-  return from === to ? from : `${from} to ${to}`
+/**
+ * A committed range as the live region says it.
+ *
+ * The end is cut the way the bar is laid out, not read raw: `buildAllDayBars`
+ * ends a bar on `lastCoveredDay`, and a timed end landing exactly on midnight
+ * belongs to the day before. Reading `range.end` here would name a day the bar
+ * visibly does not cover. See {@link MonthEventBar} for the same cut.
+ */
+function describeApplied(event: ScheduleEventUI, range: { start: number, end: number }) {
+  return describeDayRange(range.start, lastCoveredDay({ ...event, ...range }).valueOf())
 }
 
 /**
@@ -159,7 +160,7 @@ function onKeydown(nativeEvent: KeyboardEvent) {
     // floor, and shrinking it under 24h returns it to the grid.
     const range = props.gestures.resizeEventBy(bar.event, edge, { days: horizontal, wholeDays: !bar.promoted })
     if (!range) return
-    props.announce(`${bar.event.title} ${edge} moved, now ${describeRange(range.start, range.end)}${demotionNote(bar, range)}`)
+    props.announce(`${bar.event.title} ${edge} moved, now ${describeApplied(bar.event, range)}${demotionNote(bar, range)}`)
     props.focusEvent(bar.event.id)
     return
   }
@@ -167,7 +168,7 @@ function onKeydown(nativeEvent: KeyboardEvent) {
     nativeEvent.preventDefault()
     if (!bar.fullyVisible) return
     const range = props.gestures.nudgeEvent(bar.event, { days: horizontal })
-    props.announce(`${bar.event.title} moved to ${describeRange(range.start, range.end)}`)
+    props.announce(`${bar.event.title} moved to ${describeApplied(bar.event, range)}`)
     props.focusEvent(bar.event.id)
     return
   }

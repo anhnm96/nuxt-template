@@ -4,6 +4,7 @@ import type { PlacedSegment } from '../../utils/week'
 import type { ScheduleEventUI } from '~/services/schedule'
 import type { DayColumn } from '~/utils/schedule'
 import dayjs from 'dayjs/esm'
+import { WEEK_SURFACE } from '../../composables/useWeekGridGestures'
 import { isPromotedToAllDay, MINUTES_PER_DAY, tooltipLanes } from '../../utils/week'
 import WeekEventBlock from './WeekEventBlock.vue'
 
@@ -60,7 +61,7 @@ function rangeGeometry(startAbs: number, endAbs: number, dayIndex: number) {
 
 const gridPreview = computed(() => {
   const preview = props.gestures.dragPreview.value
-  return preview?.surface === 'grid' ? preview : null
+  return preview?.surface === WEEK_SURFACE.GRID ? preview : null
 })
 
 /** The block that follows the pointer while an event is being moved. */
@@ -113,7 +114,7 @@ const dragBadge = computed(() => {
     dayIndex = Math.floor(preview.start / MINUTES_PER_DAY)
     start = preview.start
     end = preview.end
-  } else if (create?.surface === 'grid') {
+  } else if (create?.surface === WEEK_SURFACE.GRID) {
     dayIndex = create.dayIndex
     const base = create.dayIndex * MINUTES_PER_DAY
     start = base + Math.min(create.start, create.end)
@@ -137,7 +138,7 @@ const dragBadge = computed(() => {
 /** Translucent selection shown while dragging empty grid space. */
 const createStyle = computed(() => {
   const drag = props.gestures.createDrag.value
-  if (drag?.surface !== 'grid') return null
+  if (drag?.surface !== WEEK_SURFACE.GRID) return null
   const lo = Math.min(drag.start, drag.end)
   const hi = Math.max(drag.start, drag.end)
   return {

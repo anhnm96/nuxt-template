@@ -10,6 +10,7 @@ import Tabs from '~/components/tab/Tabs.vue'
 import { API_DATE_FORMAT, EDIT_SCOPE, getScheduleList } from '~/services/schedule'
 import { ALL_DAY_DISPLAY, EVENT_LAYOUT, HOUR_HEIGHTS } from '~/utils/schedule'
 import CreateScheduleDialog from './components/CreateScheduleDialog.vue'
+import MonthView from './components/month/MonthView.vue'
 import RecurrenceScopeDialog from './components/RecurrenceScopeDialog.vue'
 import Sidebar from './components/Sidebar.vue'
 import TimelineDay from './components/TimelineDay.vue'
@@ -51,10 +52,17 @@ const selectedCalendarIds = ref<string[]>([])
 // The day the view is anchored to. Drives the visible date range.
 const selectedDay = ref<Dayjs>(dayjs())
 
-// Date range to fetch: the month containing the anchored day, padded by a week
-// on each side so overflow days shown in week/month views are covered too.
-const fetchStart = computed(() => selectedDay.value.startOf('month').subtract(7, 'day').format('YYYY-MM-DD'))
-const fetchEnd = computed(() => selectedDay.value.endOf('month').add(7, 'day').format('YYYY-MM-DD'))
+// Date range to fetch: the month containing the anchored day, padded on each
+// side so the overflow days shown in the week and month views are covered too.
+//
+// The padding is two weeks because the month view always draws six rows: a
+// 28-day month starting on the first day of a row trails 14 days into the next
+// one, and events there would otherwise render as empty cells with no sign
+// that anything was missing. Padding the month keeps the query key month-sized,
+// so paging a day or a week inside it still costs no request.
+const FETCH_PADDING_DAYS = 14
+const fetchStart = computed(() => selectedDay.value.startOf('month').subtract(FETCH_PADDING_DAYS, 'day').format('YYYY-MM-DD'))
+const fetchEnd = computed(() => selectedDay.value.endOf('month').add(FETCH_PADDING_DAYS, 'day').format('YYYY-MM-DD'))
 // Get data for schedule. Refetches whenever the visible period (or view) changes.
 const { data: scheduleListRes } = useQuery({
   key: () => [SCHEDULE_LIST_KEY, fetchStart.value, fetchEnd.value],
@@ -120,6 +128,7 @@ const days = computed<DayColumn[]>(() => {
 
 // Label shown for the active date range, e.g. "Jun 15 - 21, 2026".
 const activeDateLabel = computed(() => {
+  if (viewMode.value === VIEW_MODE.MONTH) return selectedDay.value.format('MMMM YYYY')
   const start = rangeStart.value
   const end = rangeStart.value.add(dayCount.value - 1, 'day')
 
@@ -139,7 +148,10 @@ function goToToday() {
 }
 
 /** Paging steps by whatever the current view shows. */
-const pageUnit = computed(() => (viewMode.value === VIEW_MODE.DAY ? 'day' : 'week'))
+const pageUnit = computed(() => {
+  if (viewMode.value === VIEW_MODE.DAY) return 'day'
+  return viewMode.value === VIEW_MODE.MONTH ? 'month' : 'week'
+})
 
 function goToPrev() {
   selectedDay.value = selectedDay.value.subtract(1, pageUnit.value)
@@ -159,7 +171,14 @@ function isVisible(ev: ScheduleEventUI) {
 const visibleEvents = computed(() => uiEvents.value.filter(isVisible))
 
 const dialogStore = useDialogStore()
+const toast = useToast()
 const { moveEvent } = useScheduleMutations()
+
+/** The month's day numbers open that day in the Day view. */
+function onOpenDay(day: Dayjs) {
+  selectedDay.value = day
+  viewMode.value = VIEW_MODE.DAY
+}
 
 function openEventDialog(event: ScheduleEvent) {
   return dialogStore.showDialog({
@@ -176,8 +195,15 @@ function onEventClick(event: ScheduleEventUI) {
 // Drag or click empty space to create a new event. The week grid has no
 // calendar axis, so it leaves the calendar to us; the timeline names its row.
 function onCreateRange({ start, end, calendarId, allDay }: { start: number, end: number, calendarId?: string, allDay: boolean }) {
-  const resourceId = calendarId ?? selectedCalendarIds.value[0] ?? calendarList.value[0]?.id
-  if (!resourceId) return
+  // Only a calendar that is currently shown, never merely the first that
+  // exists: filing a new event onto a hidden calendar draws nothing and says
+  // nothing, and the natural response is to repeat the gesture, which stacks
+  // up duplicates the user finds later with no idea where they came from.
+  const resourceId = calendarId ?? selectedCalendarIds.value[0]
+  if (!resourceId) {
+    toast.show({ severity: 'error', title: t('schedule.toast.no_calendar_selected') })
+    return
+  }
   openEventDialog({
     id: '',
     title: '',
@@ -250,7 +276,7 @@ async function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, st
               <Tab class="h-7 rounded-lg! py-1" :value="VIEW_MODE.WEEK">
                 {{ t('schedule.view.week') }}
               </Tab>
-              <Tab disabled class="h-7 rounded-lg! py-1" :value="VIEW_MODE.MONTH">
+              <Tab class="h-7 rounded-lg! py-1" :value="VIEW_MODE.MONTH">
                 {{ t('schedule.view.month') }}
               </Tab>
               <Tab class="h-7 rounded-lg! py-1" :value="VIEW_MODE.TIMELINE">
@@ -337,6 +363,15 @@ async function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, st
           @edit-event="onEventClick"
           @create-range="onCreateRange"
           @resize-event="onResizeEvent"
+        />
+        <MonthView
+          v-if="viewMode === VIEW_MODE.MONTH"
+          :visible-month="selectedDay"
+          :events="visibleEvents"
+          @edit-event="onEventClick"
+          @create-range="onCreateRange"
+          @resize-event="onResizeEvent"
+          @open-day="onOpenDay"
         />
         <TimelineDay
           v-if="viewMode === VIEW_MODE.TIMELINE"

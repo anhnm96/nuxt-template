@@ -5,7 +5,12 @@ import { EVENT_LAYOUT } from '~/utils/schedule'
 import { assignLanes } from './index'
 
 /**
- * Layout math for the week/day view.
+ * Layout math for the week/day view, and the schedule's shared day math.
+ *
+ * The month view imports `MINUTES_PER_DAY`, `isPromotedToAllDay`,
+ * `lastCoveredDay` and `countHiddenPerColumn` from here. They are day-level
+ * facts rather than week-view ones; this file is named for the view that
+ * needed them first.
  *
  * Every day is assumed to be exactly 24 hours long: minute values are counted
  * from midnight and day boundaries are a fixed 1440 minutes apart. That holds
@@ -287,7 +292,7 @@ export function placeSegments(
  * last day as-is. A timed event's end is exclusive, so one landing exactly on
  * midnight belongs to the previous day rather than opening a new column.
  */
-function lastCoveredDay(event: ScheduleEventUI) {
+export function lastCoveredDay(event: ScheduleEventUI) {
   const end = dayjs(event.end)
   if (!event.timed) return end.startOf('day')
   return end.isSame(end.startOf('day')) ? end.subtract(1, 'day').startOf('day') : end.startOf('day')
@@ -346,12 +351,16 @@ export function buildAllDayBars(
 /**
  * Number of bars hidden per day column once the all-day row is capped.
  *
- * @param bars - Lane-assigned bars from {@link buildAllDayBars}.
+ * @param bars - Lane-assigned bars; the month passes its own, column-relative.
  * @param visibleLanes - How many lanes the collapsed row shows.
  * @param dayCount - Number of displayed columns.
  * @returns One count per column; `0` where nothing is hidden.
  */
-export function countHiddenPerColumn(bars: AllDayBar[], visibleLanes: number, dayCount: number): number[] {
+export function countHiddenPerColumn(
+  bars: Pick<AllDayBar, 'lane' | 'startIndex' | 'endIndex'>[],
+  visibleLanes: number,
+  dayCount: number,
+): number[] {
   // The type argument matters: without it `Array.from({ length })` yields
   // `unknown[]`, and `fill` does not narrow it back.
   const counts = Array.from<number>({ length: dayCount }).fill(0)

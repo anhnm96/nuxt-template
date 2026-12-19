@@ -1,10 +1,7 @@
-import type { Dayjs } from 'dayjs/esm'
+import type { DragEdge, EventLike } from './useDayIndexGestures'
 import type { DayColumn } from '~/utils/schedule'
-import dayjs from 'dayjs/esm'
 import { MINUTES_PER_DAY } from '../utils/week'
-
-/** Which part of a block the pointer grabbed. */
-export type WeekDragEdge = 'start' | 'end' | 'move'
+import useDayIndexGestures from './useDayIndexGestures'
 
 export const WEEK_SURFACE = {
   /** The scrollable time grid; positions are minutes. */
@@ -13,29 +10,6 @@ export const WEEK_SURFACE = {
   ALL_DAY: 'allDay',
 } as const
 export type WeekSurface = ValueOf<typeof WEEK_SURFACE>
-
-/**
- * An in-flight move or resize, mirrored live so the view can preview it.
- *
- * `start`/`end` are in the surface's own unit: minutes from midnight of the
- * first displayed day on the grid, day indices in the all-day row.
- */
-export interface WeekDragPreview<TEvent> {
-  event: TEvent
-  surface: WeekSurface
-  edge: WeekDragEdge
-  start: number
-  end: number
-}
-
-/** An in-flight drag-to-create selection, in its surface's unit. */
-export interface WeekCreateDrag {
-  surface: WeekSurface
-  /** Day column the selection belongs to (the grid locks a create to one day). */
-  dayIndex: number
-  start: number
-  end: number
-}
 
 interface UseWeekGridGesturesOptions<TEvent> {
   /** The displayed day columns; column count and the minute origin come from here. */
@@ -70,22 +44,18 @@ interface UseWeekGridGesturesOptions<TEvent> {
   onEdit: (event: TEvent) => void
 }
 
-interface EventLike {
-  id: string
-  start: number
-  end: number
-}
-
 /**
  * Owns every pointer and keyboard interaction in the week view: creating by
  * dragging empty space, moving a block in two dimensions, and resizing it by
  * an edge — on the time grid and on the all-day row alike.
  *
- * Both surfaces share one drag state, for the same reason the timeline's three
- * gestures do: only one can be in flight at a time, and a single state makes
- * that structural rather than a convention. What differs is only the unit —
- * the grid works in minutes from the first displayed day's midnight (so a day
- * change is just ±1440), the all-day row in whole day indices.
+ * The all-day half is {@link useDayIndexGestures}, which the month view uses
+ * too; this adds the time grid on top. Both surfaces preview through that one
+ * drag state, because only one gesture is meant to be in flight across them —
+ * by convention rather than by construction; see {@link useDayIndexGestures}
+ * for why it is not enforced. What differs is only the unit — the grid works in minutes from the first
+ * displayed day's midnight (so a day change is just ±1440), the all-day row in
+ * whole day indices.
  *
  * The state returned is raw positions; turning it into styles is the view's
  * job, since that needs the layout model the view owns.
@@ -113,16 +83,6 @@ export default function useWeekGridGestures<TEvent extends EventLike>(
     onEdit,
   } = options
 
-  // Non-null only while a move/resize is in flight. Shallow because the state
-  // is always replaced wholesale, and because `ref` would rewrite the event as
-  // `UnwrapRef<TEvent>` — a different type from the one the caller passed in.
-  const dragPreview = shallowRef<WeekDragPreview<TEvent> | null>(null)
-  // Non-null only while a create selection is in flight.
-  const createDrag = shallowRef<WeekCreateDrag | null>(null)
-
-  /** True while any gesture is running; the view uses it to suppress tooltips. */
-  const isDragging = computed(() => !!dragPreview.value || !!createDrag.value)
-
   const autoScroll = useDragAutoScroll(() => toValue(scrollEl) ?? null)
 
   // ─── Coordinate space ────────────────────────────────────────────────────
@@ -132,17 +92,7 @@ export default function useWeekGridGestures<TEvent extends EventLike>(
   const rangeEndMin = () => (toValue(endHour) + 1) * 60
 
   /** Midnight of the first displayed day — the origin every minute is measured from. */
-  function origin(): Dayjs {
-    return toValue(days)[0]!.dayjs.startOf('day')
-  }
-
-  function toTimestamp(absMinutes: number) {
-    return origin().add(absMinutes, 'minute').valueOf()
-  }
-
-  function toAbsMinutes(timestamp: number) {
-    return dayjs(timestamp).diff(origin(), 'minute')
-  }
+  const origin = () => toValue(days)[0]!.dayjs.startOf('day')
 
   /** Alt held during a gesture drops snapping to the minute. */
   function snapFor(nativeEvent: { altKey: boolean }) {
@@ -170,62 +120,25 @@ export default function useWeekGridGestures<TEvent extends EventLike>(
     return rangeStartMin() + ((clientY - rect.top) / toValue(hourHeight)) * 60
   }
 
-  /** Whether a press has travelled far enough to be a drag rather than a click. */
-  function clearedThreshold(nativeEvent: PointerEvent, origin: { x: number, y: number }) {
-    return Math.abs(nativeEvent.clientX - origin.x) >= dragThresholdPx
-      || Math.abs(nativeEvent.clientY - origin.y) >= dragThresholdPx
-  }
+  // The all-day row's gestures, in whole day indices. Its drag state is shared
+  // with the grid's below: only one gesture runs at a time across both.
+  const index = useDayIndexGestures<TEvent, WeekSurface>({
+    dayCount,
+    origin,
+    surfaceEl: allDayEl,
+    surface: WEEK_SURFACE.ALL_DAY,
+    indexFromPoint: (clientX, _clientY, el) => columnFromX(clientX, el),
+    snapMinutes,
+    dragThresholdPx,
+    onCommit,
+    onCreate,
+    onEdit,
+    onDragEnd: () => autoScroll.endDrag(),
+  })
 
-  /**
-   * Whether an event is the current drag target, compared by id: layout
-   * recomputation replaces item references, so identity would never match.
-   */
-  function isDragTarget(event: EventLike) {
-    return dragPreview.value?.event.id === event.id
-  }
+  const { dragPreview, createDrag, toTimestamp, toAbsMinutes, clearedThreshold } = index
 
-  // Swallows the click that follows a drag: a fast drag can land its pointerup
-  // on the block, which would otherwise wrongly open the edit dialog.
-  let suppressEventClick = false
-  function suppressNextClick() {
-    suppressEventClick = true
-    setTimeout(() => {
-      suppressEventClick = false
-    })
-  }
-
-  function onEventClick(event: TEvent) {
-    if (suppressEventClick) return
-    onEdit(event)
-  }
-
-  /**
-   * Moves focus onto the element a gesture started from.
-   *
-   * Every gesture calls `preventDefault` on its pointerdown to stop the browser
-   * selecting text mid-drag, and that suppresses its focus handling too. Left
-   * alone, clicking the calendar leaves focus wherever it was — usually the
-   * document — so the next Tab starts at the top of the page and walks the
-   * whole chrome before it reaches the grid. Focusing here also moves the
-   * roving tabindex to what was clicked, so arrow keys carry on from there.
-   *
-   * `preventScroll` because the target is already under the pointer; letting
-   * the browser scroll it into view would shift the grid mid-gesture.
-   *
-   * `focusVisible: false` because focus moved by script matches `:focus-visible`
-   * — the browser reads a scripted move as intentional navigation, and the
-   * `preventDefault` above has already erased the evidence that a pointer
-   * started this. Without the flag a click lights the focus indicator up, which
-   * is noise: the user knows where they just clicked. The keyboard paths call
-   * `focus` without it, so arrows and Tab still light it up. A browser that
-   * ignores the option simply shows the indicator, as it did before.
-   */
-  function focusGestureTarget(nativeEvent: PointerEvent) {
-    const el = nativeEvent.currentTarget as HTMLElement | null
-    el?.closest<HTMLElement>('[tabindex]')?.focus({ preventScroll: true, focusVisible: false })
-  }
-
-  // ─── Create: drag empty space to define a new range ──────────────────────
+  // ─── Create: drag empty grid space to define a new range ─────────────────
 
   /**
    * A press on empty space, watched to see whether it becomes a create.
@@ -236,12 +149,11 @@ export default function useWeekGridGestures<TEvent extends EventLike>(
    * thing, a range being drawn.
    */
   interface WatchedPress {
-    surface: WeekSurface
     /** The coordinate reference the press was measured against. */
     el: HTMLElement
     origin: { x: number, y: number }
     dayIndex: number
-    /** Where the range starts, in the surface's unit. */
+    /** Where the range starts, in minutes of the day. */
     start: number
   }
   let watchedPress: WatchedPress | null = null
@@ -254,31 +166,12 @@ export default function useWeekGridGestures<TEvent extends EventLike>(
     const el = toValue(gridEl)
     if (!el) return
     nativeEvent.preventDefault() // Prevent text selection while dragging.
-    focusGestureTarget(nativeEvent)
+    index.focusGestureTarget(nativeEvent)
     watchedPress = {
-      surface: WEEK_SURFACE.GRID,
       el,
       origin: { x: nativeEvent.clientX, y: nativeEvent.clientY },
       dayIndex: columnFromX(nativeEvent.clientX, el),
       start: minuteFromY(nativeEvent.clientY, el, snapFor(nativeEvent)),
-    }
-    createGesture.start(nativeEvent)
-  }
-
-  /** Press on empty all-day space; a create grows by whole day columns. */
-  function startAllDayCreate(nativeEvent: PointerEvent) {
-    if (nativeEvent.button !== 0) return
-    const el = toValue(allDayEl)
-    if (!el) return
-    nativeEvent.preventDefault()
-    focusGestureTarget(nativeEvent)
-    const index = columnFromX(nativeEvent.clientX, el)
-    watchedPress = {
-      surface: WEEK_SURFACE.ALL_DAY,
-      el,
-      origin: { x: nativeEvent.clientX, y: nativeEvent.clientY },
-      dayIndex: index,
-      start: index,
     }
     createGesture.start(nativeEvent)
   }
@@ -288,22 +181,12 @@ export default function useWeekGridGestures<TEvent extends EventLike>(
     if (!press) return
     // Below the threshold it is still a click, and a click creates nothing.
     if (!createDrag.value && !clearedThreshold(nativeEvent, press.origin)) return
-
-    if (press.surface === WEEK_SURFACE.GRID) {
-      autoScroll.updateFromPointer(nativeEvent.clientY)
-      createDrag.value = {
-        surface: press.surface,
-        dayIndex: press.dayIndex,
-        start: press.start,
-        end: minuteFromY(nativeEvent.clientY, press.el, snapFor(nativeEvent)),
-      }
-      return
-    }
+    autoScroll.updateFromPointer(nativeEvent.clientY)
     createDrag.value = {
-      surface: press.surface,
+      surface: WEEK_SURFACE.GRID,
       dayIndex: press.dayIndex,
       start: press.start,
-      end: columnFromX(nativeEvent.clientX, press.el),
+      end: minuteFromY(nativeEvent.clientY, press.el, snapFor(nativeEvent)),
     }
   }
 
@@ -317,26 +200,13 @@ export default function useWeekGridGestures<TEvent extends EventLike>(
 
     const lo = Math.min(drag.start, drag.end)
     const hi = Math.max(drag.start, drag.end)
-
-    if (drag.surface === WEEK_SURFACE.GRID) {
-      // Cleared the threshold in pixels but not in time — a few pixels at a
-      // coarse snap round to the same minute, and a zero-length event is not
-      // something the user asked for.
-      if (hi <= lo) return
-      const base = drag.dayIndex * MINUTES_PER_DAY
-      onCreate({ start: toTimestamp(base + lo), end: toTimestamp(base + hi), allDay: false })
-      return
-    }
-    // All-day: the range is inclusive of both end columns, so a drag inside a
-    // single column is a valid one-day event rather than an empty range.
-    onCreate({
-      start: toTimestamp(lo * MINUTES_PER_DAY),
-      end: toTimestamp(hi * MINUTES_PER_DAY),
-      allDay: true,
-    })
+    // Cleared the threshold in pixels but not in time — a few pixels at a
+    // coarse snap round to the same minute, and a zero-length event is not
+    // something the user asked for.
+    if (hi <= lo) return
+    const base = drag.dayIndex * MINUTES_PER_DAY
+    onCreate({ start: toTimestamp(base + lo), end: toTimestamp(base + hi), allDay: false })
   }
-
-  // ─── Create: double-click for an event of the default length ─────────────
 
   /**
    * Double-click on empty grid space: an event of the default length starting
@@ -360,19 +230,10 @@ export default function useWeekGridGestures<TEvent extends EventLike>(
     })
   }
 
-  /** Double-click on empty all-day space: a one-day event in the column clicked. */
-  function createAtAllDay(nativeEvent: MouseEvent) {
-    const el = toValue(allDayEl)
-    if (!el) return
-    const base = columnFromX(nativeEvent.clientX, el) * MINUTES_PER_DAY
-    onCreate({ start: toTimestamp(base), end: toTimestamp(base), allDay: true })
-  }
-
   // ─── Move: drag the body, keeping the duration ───────────────────────────
   let moveEvent: TEvent | null = null
-  let moveSurface: WeekSurface = WEEK_SURFACE.GRID
   let moveOrigin = { x: 0, y: 0 }
-  /** Pointer position when the press started, in the surface's unit. */
+  /** Pointer position when the press started, in minutes. */
   let moveGrab = 0
   let moveStart = 0
   let moveLength = 0
@@ -389,29 +250,12 @@ export default function useWeekGridGestures<TEvent extends EventLike>(
     const el = toValue(gridEl)
     if (!el) return
     nativeEvent.preventDefault()
-    focusGestureTarget(nativeEvent)
+    index.focusGestureTarget(nativeEvent)
     moveEvent = event
-    moveSurface = WEEK_SURFACE.GRID
     moveOrigin = { x: nativeEvent.clientX, y: nativeEvent.clientY }
     moveGrab = columnFromX(nativeEvent.clientX, el) * MINUTES_PER_DAY + rawMinuteFromY(nativeEvent.clientY, el)
     moveStart = toAbsMinutes(event.start)
     moveLength = toAbsMinutes(event.end) - moveStart
-    moveGesture.start(nativeEvent)
-  }
-
-  /** Press on an all-day bar's body; it slides by whole columns. */
-  function startAllDayMove(nativeEvent: PointerEvent, event: TEvent, startIndex: number, endIndex: number, fullyVisible: boolean) {
-    if (nativeEvent.button !== 0 || !fullyVisible) return
-    const el = toValue(allDayEl)
-    if (!el) return
-    nativeEvent.preventDefault()
-    focusGestureTarget(nativeEvent)
-    moveEvent = event
-    moveSurface = WEEK_SURFACE.ALL_DAY
-    moveOrigin = { x: nativeEvent.clientX, y: nativeEvent.clientY }
-    moveGrab = columnFromX(nativeEvent.clientX, el)
-    moveStart = startIndex
-    moveLength = endIndex - startIndex
     moveGesture.start(nativeEvent)
   }
 
@@ -420,32 +264,19 @@ export default function useWeekGridGestures<TEvent extends EventLike>(
     // Below the threshold it could still be a click, so do nothing yet. Once
     // the preview exists the gesture is a move and the test is behind us.
     if (!dragPreview.value && !clearedThreshold(nativeEvent, moveOrigin)) return
-
-    if (moveSurface === WEEK_SURFACE.GRID) {
-      const el = toValue(gridEl)
-      if (!el) return
-      autoScroll.updateFromPointer(nativeEvent.clientY)
-      const pointer = columnFromX(nativeEvent.clientX, el) * MINUTES_PER_DAY + rawMinuteFromY(nativeEvent.clientY, el)
-      const snap = snapFor(nativeEvent)
-      // Snap the resulting start rather than the delta, so a block dragged
-      // back to where it began lands exactly there.
-      let start = Math.round((moveStart + pointer - moveGrab) / snap) * snap
-      // Keep the whole event inside the displayed window. Minute-of-day is
-      // deliberately not clamped per column: that would forbid an overnight
-      // event from being moved across midnight.
-      start = clamp(start, rangeStartMin(), (dayCount() - 1) * MINUTES_PER_DAY + rangeEndMin() - moveLength)
-      dragPreview.value = { event: moveEvent, surface: moveSurface, edge: 'move', start, end: start + moveLength }
-      return
-    }
-
-    const el = toValue(allDayEl)
+    const el = toValue(gridEl)
     if (!el) return
-    const start = clamp(
-      moveStart + columnFromX(nativeEvent.clientX, el) - moveGrab,
-      0,
-      dayCount() - 1 - moveLength,
-    )
-    dragPreview.value = { event: moveEvent, surface: moveSurface, edge: 'move', start, end: start + moveLength }
+    autoScroll.updateFromPointer(nativeEvent.clientY)
+    const pointer = columnFromX(nativeEvent.clientX, el) * MINUTES_PER_DAY + rawMinuteFromY(nativeEvent.clientY, el)
+    const snap = snapFor(nativeEvent)
+    // Snap the resulting start rather than the delta, so a block dragged
+    // back to where it began lands exactly there.
+    let start = Math.round((moveStart + pointer - moveGrab) / snap) * snap
+    // Keep the whole event inside the displayed window. Minute-of-day is
+    // deliberately not clamped per column: that would forbid an overnight
+    // event from being moved across midnight.
+    start = clamp(start, rangeStartMin(), (dayCount() - 1) * MINUTES_PER_DAY + rangeEndMin() - moveLength)
+    dragPreview.value = { event: moveEvent, surface: WEEK_SURFACE.GRID, edge: 'move', start, end: start + moveLength }
   }
 
   function onMoveEnd() {
@@ -456,92 +287,46 @@ export default function useWeekGridGestures<TEvent extends EventLike>(
     // Never previewed: the press never cleared the threshold, so it was a
     // click — let the edit handler open it as usual.
     if (!drag) return
-    suppressNextClick()
+    index.suppressNextClick()
     if (drag.start === moveStart) return // Back where it started.
-
-    if (drag.surface === WEEK_SURFACE.GRID) {
-      onCommit({ event: drag.event, start: toTimestamp(drag.start), end: toTimestamp(drag.end) })
-      return
-    }
-    // All-day: shift both timestamps by whole days, which preserves the clock
-    // time of a promoted (timed) event rather than flattening it to midnight.
-    const shift = drag.start - moveStart
-    onCommit({
-      event: drag.event,
-      start: dayjs(drag.event.start).add(shift, 'day').valueOf(),
-      end: dayjs(drag.event.end).add(shift, 'day').valueOf(),
-    })
+    onCommit({ event: drag.event, start: toTimestamp(drag.start), end: toTimestamp(drag.end) })
   }
 
   // ─── Resize: drag an edge, moving only that end ──────────────────────────
   let resizeEvent: TEvent | null = null
-  let resizeSurface: WeekSurface = WEEK_SURFACE.GRID
-  let resizeEdge: Exclude<WeekDragEdge, 'move'> = 'end'
-  /** The bar's original span, in the surface's unit. */
+  let resizeEdge: Exclude<DragEdge, 'move'> = 'end'
+  /** The block's original span, in minutes. */
   let resizeSpan = { start: 0, end: 0 }
 
   const resizeGesture = usePointerDrag({ onMove: onResizeMove, onEnd: onResizeEnd })
 
-  function startGridResize(nativeEvent: PointerEvent, event: TEvent, edge: Exclude<WeekDragEdge, 'move'>) {
+  function startGridResize(nativeEvent: PointerEvent, event: TEvent, edge: Exclude<DragEdge, 'move'>) {
     if (nativeEvent.button !== 0) return
     const el = toValue(gridEl)
     if (!el) return
     nativeEvent.preventDefault()
     nativeEvent.stopPropagation()
-    focusGestureTarget(nativeEvent)
+    index.focusGestureTarget(nativeEvent)
     resizeEvent = event
-    resizeSurface = WEEK_SURFACE.GRID
     resizeEdge = edge
     resizeSpan = { start: toAbsMinutes(event.start), end: toAbsMinutes(event.end) }
-    dragPreview.value = { event, surface: resizeSurface, edge, ...resizeSpan }
-    resizeGesture.start(nativeEvent)
-  }
-
-  function startAllDayResize(
-    nativeEvent: PointerEvent,
-    event: TEvent,
-    edge: Exclude<WeekDragEdge, 'move'>,
-    startIndex: number,
-    endIndex: number,
-  ) {
-    if (nativeEvent.button !== 0) return
-    const el = toValue(allDayEl)
-    if (!el) return
-    nativeEvent.preventDefault()
-    nativeEvent.stopPropagation()
-    focusGestureTarget(nativeEvent)
-    resizeEvent = event
-    resizeSurface = WEEK_SURFACE.ALL_DAY
-    resizeEdge = edge
-    resizeSpan = { start: startIndex, end: endIndex }
-    dragPreview.value = { event, surface: resizeSurface, edge, ...resizeSpan }
+    dragPreview.value = { event, surface: WEEK_SURFACE.GRID, edge, ...resizeSpan }
     resizeGesture.start(nativeEvent)
   }
 
   function onResizeMove(nativeEvent: PointerEvent) {
     const drag = dragPreview.value
     if (!drag || !resizeEvent) return
-
-    if (resizeSurface === WEEK_SURFACE.GRID) {
-      const el = toValue(gridEl)
-      if (!el) return
-      autoScroll.updateFromPointer(nativeEvent.clientY)
-      const snap = snapFor(nativeEvent)
-      const position = columnFromX(nativeEvent.clientX, el) * MINUTES_PER_DAY
-        + minuteFromY(nativeEvent.clientY, el, snap)
-      // Only the dragged edge moves; keep one snap unit clear of the other.
-      dragPreview.value = resizeEdge === 'start'
-        ? { ...drag, start: Math.min(position, resizeSpan.end - snap) }
-        : { ...drag, end: Math.max(position, resizeSpan.start + snap) }
-      return
-    }
-
-    const el = toValue(allDayEl)
+    const el = toValue(gridEl)
     if (!el) return
-    const index = columnFromX(nativeEvent.clientX, el)
+    autoScroll.updateFromPointer(nativeEvent.clientY)
+    const snap = snapFor(nativeEvent)
+    const position = columnFromX(nativeEvent.clientX, el) * MINUTES_PER_DAY
+      + minuteFromY(nativeEvent.clientY, el, snap)
+    // Only the dragged edge moves; keep one snap unit clear of the other.
     dragPreview.value = resizeEdge === 'start'
-      ? { ...drag, start: Math.min(index, resizeSpan.end) }
-      : { ...drag, end: Math.max(index, resizeSpan.start) }
+      ? { ...drag, start: Math.min(position, resizeSpan.end - snap) }
+      : { ...drag, end: Math.max(position, resizeSpan.start + snap) }
   }
 
   function onResizeEnd() {
@@ -550,128 +335,17 @@ export default function useWeekGridGestures<TEvent extends EventLike>(
     dragPreview.value = null
     resizeEvent = null
     autoScroll.endDrag()
-    suppressNextClick()
+    index.suppressNextClick()
     if (!drag || !event) return
     // No change → a plain click on the handle.
     if (drag.start === resizeSpan.start && drag.end === resizeSpan.end) return
-
-    if (drag.surface === WEEK_SURFACE.GRID) {
-      // The untouched edge keeps its original timestamp, so a cross-day
-      // event's other end isn't rounded into the displayed window.
-      onCommit({
-        event,
-        start: resizeEdge === 'start' ? toTimestamp(drag.start) : event.start,
-        end: resizeEdge === 'end' ? toTimestamp(drag.end) : event.end,
-      })
-      return
-    }
-    // All-day: shift the dragged end by whole days, preserving its clock time.
-    const shift = resizeEdge === 'start' ? drag.start - resizeSpan.start : drag.end - resizeSpan.end
+    // The untouched edge keeps its original timestamp, so a cross-day event's
+    // other end isn't rounded into the displayed window.
     onCommit({
       event,
-      start: resizeEdge === 'start' ? dayjs(event.start).add(shift, 'day').valueOf() : event.start,
-      end: resizeEdge === 'end' ? dayjs(event.end).add(shift, 'day').valueOf() : event.end,
+      start: resizeEdge === 'start' ? toTimestamp(drag.start) : event.start,
+      end: resizeEdge === 'end' ? toTimestamp(drag.end) : event.end,
     })
-  }
-
-  // ─── Keyboard editing ────────────────────────────────────────────────────
-
-  interface Delta {
-    /** Minutes to shift by; defaults to one snap unit's worth when omitted. */
-    minutes?: number
-    /** Whole days to shift by. */
-    days?: number
-    /**
-     * The event is measured in whole days, so a resize may shrink it to one day
-     * but no further — the moved edge stops at its own day's boundary.
-     *
-     * True only for genuine all-day events. A promoted event is a timed one
-     * that happens to be drawn in the all-day row; it keeps clock times, its
-     * floor is a snap unit, and shrinking it under 24h is how it returns to the
-     * grid.
-     */
-    wholeDays?: boolean
-  }
-
-  function shift(timestamp: number, { minutes = 0, days: dayDelta = 0 }: Delta) {
-    return dayjs(timestamp).add(dayDelta, 'day').add(minutes, 'minute').valueOf()
-  }
-
-  /**
-   * Move an event by keyboard, keeping its duration.
-   *
-   * @returns The committed range, so the caller can announce what actually happened.
-   */
-  function nudgeEvent(event: TEvent, delta: Delta) {
-    const range = { start: shift(event.start, delta), end: shift(event.end, delta) }
-    onCommit({ event, ...range })
-    return range
-  }
-
-  /**
-   * Resize an event by keyboard. The opposite edge is untouched, and the moved
-   * edge stops at a floor: one snap unit for a timed event, or the far end of
-   * its own day for one measured in whole days — see `wholeDays`.
-   *
-   * The day floor is the whole point: without it, shrinking a one-day all-day
-   * event once more lands its end on its start, leaving an event of no duration
-   * still drawn across a full column, which reads as "nothing happened".
-   *
-   * @returns The committed range, or `null` when the edge could not move.
-   */
-  function resizeEventBy(event: TEvent, edge: Exclude<WeekDragEdge, 'move'>, delta: Delta) {
-    const shifted = shift(edge === 'start' ? event.start : event.end, delta)
-    // A whole-day event is refused outright once the moved edge would cross the
-    // other one's day, rather than being clamped to that day's last instant:
-    // clamping rewrites the timestamp to 23:59:59.999, the store keeps whole
-    // seconds, and every further press then "moves" the event by a millisecond
-    // and announces it.
-    // The snap floor is itself held back to the edge's current position, so an
-    // event already shorter than one snap unit — reachable by an Alt-held
-    // pointer resize, which snaps to the minute — cannot be "shortened" into
-    // growing: without this, asking a 1-minute event's start to move 15 minutes
-    // later moves it 14 minutes earlier instead.
-    const minLength = snapMinutes * 60_000
-
-    /**
-     * Stops the moved edge at the snap floor.
-     *
-     * `limit` is the furthest it may travel toward the opposite edge; `stay`
-     * is its current position, returned when the move is refused outright.
-     *
-     * Overshooting the floor clamps for a minute-sized delta, so holding an
-     * arrow walks the edge down and parks it there. A delta measured in days
-     * is refused instead, because a day overshoots a snap unit by so much that
-     * clamping invents a length nobody asked for: a promoted 24-hour event
-     * asked to shrink by one day would come back fifteen minutes long. Same
-     * reasoning as the `wholeDays` refusal below, one floor further in.
-     */
-    const applyFloor = (limit: number, stay: number) => {
-      const clamped = edge === 'start' ? Math.min(shifted, limit) : Math.max(shifted, limit)
-      return delta.days && clamped !== shifted ? stay : clamped
-    }
-
-    const range = edge === 'start'
-      ? {
-          start: delta.wholeDays
-            ? (dayjs(shifted).isAfter(event.end, 'day') ? event.start : shifted)
-            : applyFloor(Math.max(event.end - minLength, event.start), event.start),
-          end: event.end,
-        }
-      : {
-          start: event.start,
-          end: delta.wholeDays
-            ? (dayjs(shifted).isBefore(event.start, 'day') ? event.end : shifted)
-            : applyFloor(Math.min(event.start + minLength, event.end), event.end),
-        }
-    if (range.start === event.start && range.end === event.end) return null
-    onCommit({ event, ...range })
-    return range
-  }
-
-  /** Create a range from the keyboard, bypassing the pointer path. */
-  function createRange(payload: { start: number, end: number, allDay: boolean }) {
-    onCreate(payload)
   }
 
   // ─── Escape cancels whatever is in flight ────────────────────────────────
@@ -679,35 +353,34 @@ export default function useWeekGridGestures<TEvent extends EventLike>(
     createGesture.stop()
     moveGesture.stop()
     resizeGesture.stop()
-    createDrag.value = null
-    dragPreview.value = null
     moveEvent = null
     resizeEvent = null
     watchedPress = null
-    autoScroll.endDrag()
+    // Clears the shared drag state and stops the all-day half's gestures.
+    index.cancel()
   }
 
   useEventListener(document, 'keydown', (nativeEvent: KeyboardEvent) => {
-    if (nativeEvent.key === 'Escape' && isDragging.value) cancel()
+    if (nativeEvent.key === 'Escape' && index.isDragging.value) cancel()
   })
 
   return {
     dragPreview,
     createDrag,
-    isDragging,
-    isDragTarget,
-    onEventClick,
+    isDragging: index.isDragging,
+    isDragTarget: index.isDragTarget,
+    onEventClick: index.onEventClick,
     startGridCreate,
     startGridMove,
     startGridResize,
-    startAllDayCreate,
-    startAllDayMove,
-    startAllDayResize,
+    startAllDayCreate: index.startCreate,
+    startAllDayMove: index.startMove,
+    startAllDayResize: index.startResize,
     createAtGrid,
-    createAtAllDay,
-    nudgeEvent,
-    resizeEventBy,
-    createRange,
+    createAtAllDay: index.createAt,
+    nudgeEvent: index.nudgeEvent,
+    resizeEventBy: index.resizeEventBy,
+    createRange: onCreate,
     cancel,
     /** Minutes one keyboard step moves or resizes by. */
     snapMinutes,
