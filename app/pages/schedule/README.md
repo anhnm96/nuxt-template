@@ -37,18 +37,32 @@ The calendars come from `calendars.mock.json`.
 
 ## Event tooltip
 
-`EventTooltip` shows the details of an event on hover. In the week grid it opens
-outside the day column, on the side toward the center of the grid. It covers a
-neighbor day, never the other events of the same day. The day view has one
-column, so there it opens beside the event.
+`EventTooltip` shows the details of an event on hover. It opens outside the band
+of the grid that holds the event, so it covers a neighbor band and never the other
+events the event's own band holds.
 
-`WeekGridBody` passes each event block a `TooltipLane` (`tooltipLanes` in
-`utils/week.ts`). It holds the side, which comes from the column index, and a
-getter for the column box. The tooltip is positioned against a box with the width
-of the day column and the height of the event (the Tooltip Reference). Do not use
-a large `offset` to place it outside the column. The hover bridge spans the
-offset, so it would cover the other events of the same day. See the Tooltip
-DESIGN.md, "The Anchor takes the hover, the Reference takes the position".
+A band is a `TooltipRegion` (`tooltipRegions` in `utils/index.ts`). It holds the
+side and a getter for the band box. The side comes from the band index: a band
+opens away from the nearer edge of the grid, which is where the room is. A grid of
+one band has no outside to open into and gets no regions, so there the tooltip
+falls back to its own `placement`.
+
+The two grids differ only in the axis:
+
+| Grid | Band | Opens | Source of the box |
+| --- | --- | --- | --- |
+| Week grid | the day column | left or right | `WeekGridBody` keeps a ref per column |
+| Month grid | the week row | top or bottom | `MonthView` divides the grid box by the row count |
+| Month day popover | the popover surface | right, then flips | `usePopover`'s `popoverEl` |
+
+The month reads its row box by arithmetic rather than by a ref, for the reason
+`indexFromPoint` gives: the CSS grid makes every row the same height.
+
+The Reference is a box that takes the axis it opens along from the band, and the
+other axis from the event. Do not use a large `offset` to place the tooltip
+outside the band instead. The hover bridge spans the offset, so it would cover the
+other events of the same band. See the Tooltip DESIGN.md, "The Anchor takes the
+hover, the Reference takes the position".
 
 The timeline opens it below the bar and follows the cursor along the bar.
 

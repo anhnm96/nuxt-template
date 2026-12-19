@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type useDayIndexGestures from '../../composables/useDayIndexGestures'
+import type { TooltipRegion } from '../../utils'
 import type { MonthBar, RowSpan } from '../../utils/month'
 import type { ScheduleEventUI } from '~/services/schedule'
 import { columnSpanStyle } from '../../utils'
@@ -28,6 +29,8 @@ const props = defineProps<{
   tabbableKey: string | null
   /** Events hidden behind the lane cap, per column. */
   hiddenPerColumn: number[]
+  /** This row's band, which its tooltips open outside of. */
+  tooltipRegion?: TooltipRegion
 }>()
 
 const emit = defineEmits<{
@@ -92,6 +95,7 @@ const { t } = useI18n()
       :dragging="gestures.isDragging.value"
       :drag-target="bar.event.id === dragTargetId"
       :tabbable="bar.key === tabbableKey"
+      :tooltip-region="tooltipRegion"
       @move="gestures.startMove($event, bar.event, bar.eventStartIndex, bar.eventEndIndex, bar.fullyVisible)"
       @resize="(nativeEvent, edge) => gestures.startResize(nativeEvent, bar.event, edge, bar.eventStartIndex, bar.eventEndIndex)"
       @edit="gestures.onEventClick(bar.event)"

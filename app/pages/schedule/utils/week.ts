@@ -10,7 +10,8 @@ import { assignLanes } from './index'
  * The month view imports `MINUTES_PER_DAY`, `isPromotedToAllDay`,
  * `lastCoveredDay` and `countHiddenPerColumn` from here. They are day-level
  * facts rather than week-view ones; this file is named for the view that
- * needed them first.
+ * needed them first. `TooltipRegion` started here too, as `TooltipLane`, and
+ * moved to `./index` once the month opened tooltips on the other axis.
  *
  * Every day is assumed to be exactly 24 hours long: minute values are counted
  * from midnight and day boundaries are a fixed 1440 minutes apart. That holds
@@ -34,30 +35,6 @@ const STACK_OFFSET = 14
 /** A timed event long enough that the grid would paint it as a full column. */
 export function isPromotedToAllDay(event: Pick<ScheduleEventUI, 'timed' | 'start' | 'end'>): boolean {
   return event.timed && event.end - event.start >= ALL_DAY_PROMOTION_MINUTES * 60_000
-}
-
-/**
- * A day column of the week grid, as an event tooltip uses it. The tooltip opens outside
- * the column so it never covers the other events of the same day.
- */
-export interface TooltipLane {
-  /** The side toward the center of the grid. */
-  placement: 'left' | 'right'
-  /** The column box. A getter, because scroll, zoom and resize move the column. */
-  box: () => DOMRect | undefined
-}
-
-/**
- * The tooltip lanes of a grid with `count` columns. A single column (the day view) has
- * no outside to open into, so it gets no lanes.
- */
-export function tooltipLanes(count: number, column: (index: number) => HTMLElement | null | undefined): TooltipLane[] {
-  if (count < 2) return []
-  return Array.from({ length: count }, (_, index) => ({
-    // The column center is at or left of the grid center.
-    placement: 2 * index <= count - 1 ? 'right' : 'left',
-    box: () => column(index)?.getBoundingClientRect(),
-  }))
 }
 
 /** One day's slice of a timed event. An overnight event yields one per day it covers. */

@@ -5,7 +5,8 @@ import type { ScheduleEventUI } from '~/services/schedule'
 import type { DayColumn } from '~/utils/schedule'
 import dayjs from 'dayjs/esm'
 import { WEEK_SURFACE } from '../../composables/useWeekGridGestures'
-import { isPromotedToAllDay, MINUTES_PER_DAY, tooltipLanes } from '../../utils/week'
+import { tooltipRegions } from '../../utils'
+import { isPromotedToAllDay, MINUTES_PER_DAY } from '../../utils/week'
 import WeekEventBlock from './WeekEventBlock.vue'
 
 const props = defineProps<{
@@ -35,9 +36,13 @@ const hours = computed(() =>
 const rangeStartMin = computed(() => props.startHour * 60)
 const gridHeight = computed(() => hours.value.length * props.hourHeight)
 
-// Not reactive: the lanes read the columns only when a tooltip is positioned.
+// Not reactive: the regions read the columns only when a tooltip is positioned.
 const columnEls: (HTMLElement | null)[] = []
-const lanes = computed(() => tooltipLanes(props.days.length, index => columnEls[index]))
+// Keyed off the count, not the array: a same-length `days` would otherwise hand every
+// block a fresh region, and `Tooltip` rebuilds its Reference when that prop changes.
+const dayCount = computed(() => props.days.length)
+const tooltipColumns = computed(() =>
+  tooltipRegions(dayCount.value, 'horizontal', index => columnEls[index]?.getBoundingClientRect()))
 
 // ─── Now indicator ─────────────────────────────────────────────────────────
 
@@ -403,7 +408,7 @@ function onEventsKeydown(nativeEvent: KeyboardEvent) {
           :data-event-id="segment.event.id"
           class="pointer-events-auto"
           :segment="segment"
-          :tooltip-lane="lanes[col]"
+          :tooltip-region="tooltipColumns[col]"
           :preview="previewFor(segment)"
           :dragging="gestures.isDragging.value"
           :drag-target="gestures.isDragTarget(segment.event)"

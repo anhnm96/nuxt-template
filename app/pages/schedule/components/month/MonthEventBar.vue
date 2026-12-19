@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { StyleValue } from 'vue'
+import type { TooltipRegion } from '../../utils'
 import type { MonthBar } from '../../utils/month'
 import dayjs from 'dayjs/esm'
 import { formatDayLabel } from '../../utils'
@@ -26,6 +27,11 @@ const props = defineProps<{
    * nothing listens to makes a dead strip at each end of the bar.
    */
   readOnly?: boolean
+  /**
+   * The band the tooltip opens outside of: this bar's week row, or the day popover.
+   * Absent in a grid too small to have an outside, where `placement` stands in.
+   */
+  tooltipRegion?: TooltipRegion
 }>()
 
 const emit = defineEmits<{
@@ -105,7 +111,7 @@ const ariaLabel = computed(() => {
       />
     </template>
 
-    <EventTooltip placement="bottom" :event="event" :dragging="dragging" />
+    <EventTooltip placement="bottom" :event="event" :dragging="dragging" :region="tooltipRegion" />
   </button>
 </template>
 

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { Dayjs } from 'dayjs/esm'
+import type { TooltipRegion } from '../../utils'
 import type { MonthBar, RowSpan } from '../../utils/month'
 import type { ScheduleEventUI } from '~/services/schedule'
 import dayjs from 'dayjs/esm'
 import PopoverSurface from '~/components/base/popover/PopoverSurface.vue'
 import { usePopover } from '~/components/base/popover/usePopover'
 import useDayIndexGestures from '../../composables/useDayIndexGestures'
-import { describeDayRange, formatDayLabel } from '../../utils'
+import { describeDayRange, formatDayLabel, tooltipRegions } from '../../utils'
 import {
   buildMonthLayout,
   buildMonthWeeks,
@@ -60,6 +61,15 @@ const todayStamp = useIntervalValue(() => dayjs().startOf('day').valueOf(), 60_0
 const today = computed(() => dayjs(todayStamp.value || undefined))
 
 const weeks = computed(() => buildMonthWeeks(props.visibleMonth, 1, today.value))
+/**
+ * Week rows on screen, as a primitive.
+ *
+ * `weeks` rebuilds on the daily `today` tick as well as on navigation, and almost
+ * always to the same count. Anything derived from the count alone reads this, so an
+ * identity-only rebuild stops here rather than handing every tooltip a fresh region;
+ * `Tooltip` rebuilds its Reference when that prop changes identity.
+ */
+const weekCount = computed(() => weeks.value.length)
 const weekdayLabels = computed(() => weeks.value[0]?.days.map(day => day.dayjs.format('ddd')) ?? [])
 
 const layout = computed(() => buildMonthLayout(props.events, weeks.value))
@@ -78,6 +88,27 @@ useResizeObserver(cellsEl, ([entry]) => {
 const visibleLanes = computed(() => laneCapacity(rowHeight.value, DATE_ROW_HEIGHT, LANE_HEIGHT))
 
 const hiddenPerRow = computed(() => countHiddenPerRow(layout.value, visibleLanes.value))
+
+/**
+ * The band one week row occupies, in viewport coordinates.
+ *
+ * Arithmetic on the grid box rather than a per-row ref, for the reason
+ * `indexFromPoint` below gives: the CSS grid makes every row the same height.
+ * The box is read when a tooltip is positioned, so it follows scroll and resize
+ * without a second measurement.
+ */
+function rowBox(row: number) {
+  const rect = cellsEl.value?.getBoundingClientRect()
+  if (!rect) return undefined
+  const height = rect.height / weekCount.value
+  return DOMRect.fromRect({ x: rect.x, width: rect.width, y: rect.y + row * height, height })
+}
+
+/*
+ * A bar's tooltip opens outside its week row, so it never covers the other lanes
+ * of the same week. The week grid does the same one axis over; see `tooltipRegions`.
+ */
+const rowRegions = computed(() => tooltipRegions(weekCount.value, 'vertical', rowBox))
 
 // ─── Gestures ──────────────────────────────────────────────────────────────
 
@@ -380,6 +411,19 @@ const popoverBars = computed(() => {
     .filter(bar => bar.startCol <= column && column <= bar.endCol)
 })
 
+/*
+ * The popover lists a day's events, so a tooltip opening inside it would cover the
+ * entries the user opened it to read. `right` is a preference only; the tooltip's
+ * flip middleware moves it when the popover sits near the right edge.
+ *
+ * Not a computed: the body reads nothing reactive, because `box` defers its read to
+ * call time.
+ */
+const popoverRegion: TooltipRegion = {
+  placement: 'right',
+  box: () => popover.popoverEl.value?.getBoundingClientRect(),
+}
+
 /**
  * Opens a day's full list, anchored to the counter that asked for it.
  *
@@ -540,6 +584,7 @@ watch(() => props.events, (events) => {
           :create-span="createSpans?.[row] ?? null"
           :tabbable-key="tabbableKey"
           :hidden-per-column="hiddenPerRow[row] ?? []"
+          :tooltip-region="rowRegions[row]"
           @show-day="showDay"
         />
       </div>
@@ -557,6 +602,7 @@ watch(() => props.events, (events) => {
             :key="bar.key"
             :data-event-id="bar.event.id"
             read-only
+            :tooltip-region="popoverRegion"
             :bar="{ ...bar, continuesBefore: false, continuesAfter: false }"
             :bar-style="{ left: '0px', right: '0px', top: `${lane * LANE_HEIGHT}px`, height: `${LANE_HEIGHT - 2}px` }"
             @edit="gestures.onEventClick(bar.event)"

@@ -179,3 +179,44 @@ export function columnSpanStyle(startCol: number, endCol: number, columnCount: n
     width: `calc(${(endCol - startCol + 1) * column}% - 4px)`,
   }
 }
+
+/**
+ * A band of a grid that an event tooltip must not cover.
+ *
+ * The tooltip opens outside the band, so it never hides the other events the band
+ * holds. The week grid's band is a day column, which holds that day's events; the
+ * month's is a week row, which holds that week's lanes. See the tooltip's `DESIGN.md`
+ * for why a Reference does this and a large `offset` does not.
+ */
+export interface TooltipRegion {
+  /** The side to open toward, measured from the band. */
+  placement: Position
+  /** The band box. A getter, because scroll, zoom and resize move the band. */
+  box: () => DOMRect | undefined
+}
+
+/**
+ * The tooltip regions of a grid of `count` bands along `axis`.
+ *
+ * Each band opens away from the nearer edge of the grid, which is where the room is.
+ * A grid of one band (the day view) has no outside to open into, so it gets no regions
+ * and its tooltips fall back to their own `placement`.
+ *
+ * @param count - Bands in the grid.
+ * @param axis - How the bands are laid out; `horizontal` for columns, `vertical` for rows.
+ * @param box - The box of band `index`, read when a tooltip is positioned.
+ */
+export function tooltipRegions(
+  count: number,
+  axis: 'horizontal' | 'vertical',
+  box: (index: number) => DOMRect | undefined,
+): TooltipRegion[] {
+  if (count < 2) return []
+  // Named once, so the rule below reads as one question: which half is this band in?
+  const [near, far] = axis === 'horizontal' ? (['right', 'left'] as const) : (['bottom', 'top'] as const)
+  return Array.from({ length: count }, (_, index) => ({
+    // The band's center is at or before the grid's center.
+    placement: 2 * index <= count - 1 ? near : far,
+    box: () => box(index),
+  }))
+}

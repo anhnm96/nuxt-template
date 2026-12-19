@@ -30,6 +30,9 @@ import { expect, test } from '@nuxt/test-utils/playwright'
 const ROW_END = 20
 const NEXT_ROW_START = 21
 
+/** Rows the month always draws; `MONTH_ROWS` in `utils/month.ts`. */
+const ROWS = 6
+
 function monthGrid(page: Page) {
   return page.getByRole('grid', { name: /^Month grid/ })
 }
@@ -225,4 +228,46 @@ test('events past the lane cap stay reachable through the day popover', async ({
   const popover = page.locator('[data-slot="month-day"]')
   await expect(popover.locator(`[aria-label*="${first}"]`)).toBeVisible()
   await expect(popover.locator(`[aria-label*="${second}"]`)).toBeVisible()
+})
+
+test('an event tooltip opens clear of its own week row', async ({ page, goto }) => {
+  await openMonth(page, goto)
+  const cells = monthGrid(page).getByRole('gridcell')
+
+  const title = 'e2e tooltip subject'
+  const bar = await createEvent(page, cells.nth(ROW_END), title, false)
+  await expect(bar).toBeVisible()
+
+  await bar.hover()
+  const surface = page.locator('[data-tooltip-group="schedule-event"]')
+  await expect(surface).toBeVisible()
+  await expect(surface).toContainText(title)
+
+  /*
+   * The band of the row the bar sits in. Read the same way the view does, by
+   * dividing the grid rather than measuring a row: `getByRole('row')` uses
+   * `display: contents`, so it reports no box of its own.
+   */
+  const grid = (await monthGrid(page).boundingBox())!
+  const barBox = (await bar.boundingBox())!
+  const rowHeight = grid.height / ROWS
+  const row = Math.floor((barBox.y + barBox.height / 2 - grid.y) / rowHeight)
+  const band = { top: grid.y + row * rowHeight, bottom: grid.y + (row + 1) * rowHeight }
+
+  /*
+   * Retried, because one surface serves every event and slides between them.
+   * Measured as it arrives, it reports a point on the way rather than where it
+   * settles. See the Tooltip DESIGN.md on the group surface.
+   *
+   * Clear of the band on one side or the other; which side is the view's choice.
+   */
+  await expect(async () => {
+    const tip = (await surface.boundingBox())!
+    const above = tip.y + tip.height <= band.top + 1
+    const below = tip.y >= band.bottom - 1
+    expect(
+      above || below,
+      `tooltip ${tip.y}..${tip.y + tip.height} overlaps row ${row} band ${band.top}..${band.bottom}`,
+    ).toBe(true)
+  }).toPass({ timeout: 5000 })
 })

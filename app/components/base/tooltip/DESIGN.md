@@ -84,9 +84,10 @@ standalone path and the group surface. The hover bridge comes from `offset` and 
 it spans only the gap between the Reference and the tooltip.
 
 Use a Reference to open a tooltip outside a region without a bridge across it. The week
-grid's event tooltip measures a box as wide as the day column. A large `offset` from the
-event would also place it outside the column, but the bridge would then span the column. It
-would catch the pointer before the pointer reaches the other events of the same day.
+grid's event tooltip measures a box as wide as the day column, and the month grid's a box
+as tall as the week row. A large `offset` from the event would also place it outside the
+region, but the bridge would then span the region. It would catch the pointer before the
+pointer reaches the other events of that region.
 
 The bridge does not span the part of the region between the Anchor and the Reference's
 edge. The pointer crosses that part within the hide delay (`HANDOFF_WAIT_MS` in a group).
