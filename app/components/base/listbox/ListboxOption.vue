@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T">
-import type { ListboxIndicator } from './Listbox.vue'
+import type { ListboxIndicator } from './ListboxView.vue'
 import type { ListOption } from '~/composables/useOptionList'
 import { injectListboxContext, REORDER_HANDLE } from './context'
 
@@ -14,11 +14,11 @@ const props = defineProps<{
   option: ListOption<T>
   /** Index within Visible Options, so hovering can move the Active Option. */
   index: number
-  /** See the `indicator` prop of `Listbox`. */
+  /** See the `indicator` prop of `ListboxView`. */
   indicator?: ListboxIndicator
-  /** See the `checkArea` prop of `Listbox`. */
+  /** See the `checkArea` prop of `ListboxView`. */
   checkArea?: boolean
-  /** The Row is in the `DragList` of a `reorderable` Listbox. */
+  /** The Row is in the `DragList` of a `reorderable` ListboxView. */
   reorderable?: boolean
 }>()
 
@@ -78,6 +78,7 @@ function onClick(event: MouseEvent) {
         tabindex="-1"
         class="pointer-events-none"
         :checked="isSelected"
+        :indeterminate="checked === 'mixed'"
         :disabled="isUnselectable"
       >
       <Icon v-else-if="checked === 'mixed'" size="14" name="ph:minus-bold" />
@@ -86,7 +87,7 @@ function onClick(event: MouseEvent) {
     <!-- A checkbox Row has no Item, so the `#option` slot of the consumer does not draw it. -->
     <span v-if="checked !== undefined" class="truncate">{{ option.label }}</span>
     <slot v-else :option="option" :selected="isSelected" :active="isActive">
-      <span class="truncate">{{ option.label }}</span>
+      <span class="truncate" :title="option.label">{{ option.label }}</span>
     </slot>
   </div>
 </template>

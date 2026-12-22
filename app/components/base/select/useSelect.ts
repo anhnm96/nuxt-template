@@ -1,5 +1,6 @@
 import type { MaybeRefOrGetter, Ref } from 'vue'
-import type { FilterFn, ListOption, OptionAccessors, OptionValueOf } from '~/composables/useOptionList'
+import type { FilterFn, ListOption, OptionAccessors } from '~/composables/useOptionList'
+import { selectAllRow, syntheticRow, useSelectAll } from '~/components/base/listbox/useSelectAll'
 
 /**
  * The option-list model — Items to Options, filtering, Groups, Visible Options and the Active
@@ -7,13 +8,6 @@ import type { FilterFn, ListOption, OptionAccessors, OptionValueOf } from '~/com
  * this widget applies to it: who owns the Query, when the popup may open, and the keymap.
  * See ADR-0012.
  */
-
-/**
- * What `v-model` carries, given the selection mode. `M` is threaded from Select's `multiple`
- * prop, whose `M & boolean` declaration is load-bearing — see that prop's note, or ADR-0003.
- */
-export type SelectModel<T, VK, M extends boolean>
-  = M extends true ? OptionValueOf<T, VK>[] : MaybeNull<OptionValueOf<T, VK>>
 
 export interface UseSelectOptions<T> {
   /** Raw `items`: Options when flat, Groups when `itemChildren` is set. */
@@ -61,26 +55,12 @@ export interface UseSelectOptions<T> {
   onSelect: (option: ListOption<T>) => void
 }
 
-/** The Key of the select-all Row. A symbol, so it is never the Key of an Option. */
-const SELECT_ALL_KEY = Symbol('select-all')
-
 /** The Key of the action Row. A symbol, so it is never the Key of an Option. */
 const ACTION_KEY = Symbol('action')
-
-/** A Row that is not an Item, such as the select-all Row. It has no Item and no Value. */
-function syntheticRow<T>(key: symbol, label: string, disabled: boolean, id: string): ListOption<T> {
-  return { item: undefined as T, key, value: undefined, label, keywords: [], disabled, id, group: '' }
-}
 
 /** The action Row shows also when the Search Query matches nothing: it can act on the Search Query. */
 function actionRow<T>(state: { disabled: boolean } | null | undefined, id: string): ListOption<T> | null {
   return state ? syntheticRow(ACTION_KEY, '', state.disabled, `${id}-opt-action`) : null
-}
-
-/** No Row when the Search Query matches nothing, so the empty state still shows. */
-function selectAllRow<T>(label: string | undefined, id: string, matched: ListOption<T>[]): ListOption<T> | null {
-  if (!label || !matched.length) return null
-  return syntheticRow(SELECT_ALL_KEY, label, matched.every(option => option.disabled), `${id}-opt-all`)
 }
 
 function isPrintableKey(event: KeyboardEvent) {
@@ -109,46 +89,12 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     trailing: () => actionRow(toValue(options.action), toValue(options.id)),
   })
 
-  const { allOptions, matchedOptions, groups, visibleOptions, activeKey, activeOption, activeDescendantId, keyOfValue, selectedKeys, isSelected, setActiveIndex, setScrollToIndex, navigate, nav } = list
+  const { allOptions, groups, visibleOptions, activeKey, activeOption, activeDescendantId, keyOfValue, selectedKeys, isSelected, setActiveIndex, setScrollToIndex, navigate, nav } = list
 
   // ---------------------------------------------------------------- select all
 
-  /** The Options that the select-all Row selects: what the Search Query matches, and is enabled. */
-  const selectAllCovers = computed(() => matchedOptions.value.filter(option => !option.disabled))
-
-  const selectAllChecked = computed<boolean | 'mixed'>(() => {
-    const covered = selectAllCovers.value
-    const count = covered.filter(isSelected).length
-    if (count === 0) return false
-    return count === covered.length ? true : 'mixed'
-  })
-
-  const isSelectAll = (option: ListOption<T>) => option.key === SELECT_ALL_KEY
+  const { isSelectAll, checkedState, withAllToggled } = useSelectAll(list)
   const isAction = (option: ListOption<T>) => option.key === ACTION_KEY
-
-  /**
-   * The checked state of a Row that is a checkbox over other Options. Other Rows give
-   * `undefined`.
-   */
-  function checkedState(option: ListOption<T>) {
-    return isSelectAll(option) ? selectAllChecked.value : undefined
-  }
-
-  /**
-   * The Values after the user uses the select-all Row: the Values of the Options it covers are
-   * added, or removed when all of them are selected. Other selected Values stay.
-   */
-  function toggleAll(values: readonly unknown[]) {
-    const covered = selectAllCovers.value
-    if (selectAllChecked.value === true) {
-      const removed = new Set(covered.map(option => option.key))
-      return values.filter((value) => {
-        const key = keyOfValue(value)
-        return key === null || !removed.has(key)
-      })
-    }
-    return [...values, ...covered.filter(option => !isSelected(option)).map(option => option.value)]
-  }
 
   // -------------------------------------------------------------- open / close
 
@@ -178,7 +124,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     // A mouse click opens the Popover directly. It positions the way `ArrowDown` does, so
     // the current selection is highlighted and scrolled into view.
     defaultPosition: 'selected-or-first',
-    onActiveLost: () => navigate(list.firstEnabledIndex()),
+    onActiveLost: () => navigate(list.firstReachableIndex()),
     onClose() {
       // The Search Query resets on close — a stale invisible filter is a confusing state
       // to come back to.
@@ -199,7 +145,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
    * in them. See DESIGN.md — "Search and filtering".
    */
   function moveToFirst() {
-    const index = list.firstEnabledIndex()
+    const index = list.firstReachableIndex()
     // The same first Option, as after a page that `loadMore` adds, keeps the list where it is.
     if (visibleOptions.value[index]?.key !== activeKey.value) navigate(index)
   }
@@ -275,7 +221,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
    * `End` goes to the Row.
    */
   function lastForEnd() {
-    const index = list.lastEnabledIndex()
+    const index = list.lastReachableIndex()
     return index === -1 ? nav.lastEnabled() : index
   }
 
@@ -348,7 +294,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     checkedState,
     isSelectAll,
     isAction,
-    toggleAll,
+    withAllToggled,
   }
 }
 

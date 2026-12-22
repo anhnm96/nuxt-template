@@ -1,657 +1,380 @@
-import type { ListboxContext } from './context'
-import type { ListboxIndicator } from './Listbox.vue'
-import type { ListGroup, ListOption } from '~/composables/useOptionList'
-import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h, ref } from 'vue'
-import Select from '~/components/base/select/Select.vue'
-import { provideListboxContext } from './context'
+import type { VueWrapper } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
+import { createBlock, h, nextTick, openBlock, withCtx } from 'vue'
 import Listbox from './Listbox.vue'
-import { DEFAULT_HEIGHTS, layoutRows, rowsBetween, toRowHeights, useVirtualRows } from './useVirtualRows'
 
-const heights = { optionHeight: 30, groupHeight: 20 }
+const fruits = [
+  { id: 'apple', name: 'Apple' },
+  { id: 'banana', name: 'Banana', locked: true },
+  { id: 'cherry', name: 'Cherry', words: ['red'] },
+  { id: 'date', name: 'Date' },
+]
 
-function group(label: string, first: number, count: number): ListGroup<number> {
-  return {
-    label,
-    id: `grp-${label}`,
-    options: Array.from({ length: count }, (_, i) => ({
-      item: first + i,
-      key: first + i,
-      value: first + i,
-      label: `Option ${first + i}`,
-      keywords: [],
-      disabled: false,
-      id: `opt-${first + i}`,
-      group: label,
-    })),
-  }
-}
-
-function keys(rows: ReturnType<typeof rowsBetween<number>>) {
-  return rows.groups.map(row => row.runs.flatMap(run => run.options.map(option => option.key)))
-}
-
-/** The height that the spacers and the Rendered Rows give the list. */
-function renderedHeight(rows: ReturnType<typeof rowsBetween<number>>) {
-  return rows.groups.reduce((sum, row) => sum + row.gap + (row.group.label ? heights.groupHeight : 0)
-    + row.runs.reduce((runs, run) => runs + run.before + run.options.length * heights.optionHeight, 0)
-    + row.after, rows.before + rows.after)
-}
-
-describe('virtual rows — layout', () => {
-  it('uses the default heights for `true` and for a height that is not given', () => {
-    expect(toRowHeights(undefined)).toBeUndefined()
-    expect(toRowHeights(false)).toBeUndefined()
-    expect(toRowHeights(true)).toEqual(DEFAULT_HEIGHTS)
-    expect(toRowHeights({ optionHeight: 48 })).toEqual({ ...DEFAULT_HEIGHTS, optionHeight: 48 })
-    expect(toRowHeights({ overscan: 10 })).toEqual(DEFAULT_HEIGHTS)
-  })
-
-  it('counts a label Row only for a Group that has a label', () => {
-    const groups = [group('', 0, 3), group('A', 3, 2), group('B', 5, 4)]
-    expect(layoutRows(groups, heights)).toEqual({
-      offsets: [0, 3, 5],
-      tops: [0, 90, 170],
-      total: 310,
-    })
-  })
-
-  it('gives the Options in a range and the height of the others', () => {
-    const groups = [group('', 0, 100)]
-    const rows = rowsBetween(groups, layoutRows(groups, heights), heights, 300, 390)
-    expect(keys(rows)).toEqual([[10, 11, 12]])
-    expect(rows.groups[0]!.runs).toMatchObject([{ firstIndex: 10, start: 10, before: 300 }])
-    expect(rows.groups[0]).toMatchObject({ gap: 0, after: 2610 })
-    expect(rows).toMatchObject({ before: 0, after: 0 })
-  })
-
-  it('includes an Option that is in the range in part', () => {
-    const groups = [group('', 0, 100)]
-    const rows = rowsBetween(groups, layoutRows(groups, heights), heights, 315, 375)
-    expect(keys(rows)).toEqual([[10, 11, 12]])
-  })
-
-  it('gives only the Groups in the range, each with its position in Visible Options', () => {
-    // each Group is 20 + 10 * 30 = 320 high
-    const groups = [group('A', 0, 10), group('B', 10, 10), group('C', 20, 10), group('D', 30, 10)]
-    const layout = layoutRows(groups, heights)
-    // from the last Option of B to the first Option of C
-    const rows = rowsBetween(groups, layout, heights, 610, 690)
-    expect(rows.groups.map(row => row.group.label)).toEqual(['B', 'C'])
-    expect(keys(rows)).toEqual([[19], [20]])
-    expect(rows.groups.map(row => row.runs[0]!.firstIndex)).toEqual([19, 20])
-    expect(rows.groups[0]!.runs[0]).toMatchObject({ start: 9, before: 270 })
-    expect(rows.groups[0]!.after).toBe(0)
-    expect(rows.groups[1]!.runs[0]).toMatchObject({ start: 0, before: 0 })
-    expect(rows.groups[1]!.after).toBe(270)
-    expect(rows).toMatchObject({ before: 320, after: 320 })
-  })
-
-  it('keeps the height of all Rows for every range', () => {
-    const groups = [group('A', 0, 7), group('', 7, 13), group('C', 20, 30)]
-    const layout = layoutRows(groups, heights)
-    for (const from of [-100, 0, 215, 600, layout.total - 50]) {
-      for (const keep of [-1, 0, 6, 7, 30, 49]) {
-        const rows = rowsBetween(groups, layout, heights, from, from + 250, keep)
-        expect(renderedHeight(rows)).toBe(layout.total)
-      }
-    }
-  })
-
-  it('keeps an Option far from the range in its own run, before or after the range', () => {
-    const groups = [group('', 0, 100)]
-    const layout = layoutRows(groups, heights)
-    const after = rowsBetween(groups, layout, heights, 300, 390, 80)
-    expect(keys(after)).toEqual([[10, 11, 12, 80]])
-    expect(after.groups[0]!.runs).toMatchObject([{ start: 10, before: 300 }, { firstIndex: 80, start: 80, before: 67 * 30 }])
-    expect(after.groups[0]!.after).toBe(19 * 30)
-
-    const before = rowsBetween(groups, layout, heights, 300, 390, 2)
-    expect(keys(before)).toEqual([[2, 10, 11, 12]])
-    expect(before.groups[0]!.runs).toMatchObject([{ start: 2, before: 60 }, { start: 10, before: 7 * 30 }])
-  })
-
-  it('keeps an Option of a far Group with the label of that Group', () => {
-    const groups = [group('A', 0, 10), group('B', 10, 10), group('C', 20, 10), group('D', 30, 10)]
-    const layout = layoutRows(groups, heights)
-    const rows = rowsBetween(groups, layout, heights, 0, 100, 35)
-    expect(rows.groups.map(row => row.group.label)).toEqual(['A', 'D'])
-    expect(keys(rows)).toEqual([[0, 1, 2], [35]])
-    expect(rows.groups[1]).toMatchObject({ gap: 640, after: 4 * 30 })
-    expect(rows).toMatchObject({ before: 0, after: 0 })
-  })
-
-  it('does not repeat an Option that is in the range', () => {
-    const groups = [group('', 0, 100)]
-    const rows = rowsBetween(groups, layoutRows(groups, heights), heights, 300, 390, 11)
-    expect(keys(rows)).toEqual([[10, 11, 12]])
-    expect(rows.groups[0]!.runs).toHaveLength(1)
-  })
-
-  it('gives no Rows for an empty list', () => {
-    expect(rowsBetween([], layoutRows([], heights), heights, 0, 100)).toEqual({ groups: [], before: 0, after: 0 })
-  })
-})
-
-/** Registered by a Nuxt plugin that unit mounts never run. */
-const clickOutside = {}
-
-const items = Array.from({ length: 1000 }, (_, i) => ({ id: `i${i}`, name: `Item ${i}`, cat: `Cat ${Math.floor(i / 100)}` }))
-
-function mountSelect(props: Record<string, any> = {}) {
-  const host = document.createElement('div')
-  host.className = 'popovers'
-  document.body.appendChild(host)
-  return mount(Select, {
-    props: { items, itemLabel: 'name', itemValue: 'id', ...props },
+function mountListbox(props: Record<string, unknown> = {}, slots: Record<string, any> = {}, attrs: Record<string, unknown> = {}) {
+  // A generic component infers its types from literal props only. These are spread from a record.
+  const wrapper: VueWrapper = mount(Listbox as any, {
+    props: {
+      'items': fruits,
+      'itemLabel': 'name',
+      'itemValue': 'id',
+      'itemDisabled': 'locked',
+      'itemKeywords': 'words',
+      'onUpdate:modelValue': (value: unknown) => wrapper.setProps({ modelValue: value }),
+      ...props,
+    },
+    attrs: { 'aria-label': 'Fruit', ...attrs },
+    slots,
     attachTo: document.body,
-    global: { directives: { clickOutside } },
-  })
+  }) as VueWrapper
+  return wrapper
 }
 
-async function open(wrapper: ReturnType<typeof mountSelect>) {
-  const trigger = wrapper.get('[data-slot="select-trigger"]')
-  await trigger.trigger('keydown', { key: 'ArrowDown' })
+const list = (w: VueWrapper) => w.get<HTMLElement>('[role="listbox"]')
+const field = (w: VueWrapper) => w.get<HTMLInputElement>('[role="combobox"]')
+const rows = (w: VueWrapper) => w.findAll('[role="option"]')
+const row = (w: VueWrapper, label: string) => rows(w).find(r => r.text() === label)!
+const active = (w: VueWrapper) => w.find('[data-active]').exists() ? w.get('[data-active]').text() : null
+const model = (w: VueWrapper) => (w.props() as any).modelValue
+const updates = (w: VueWrapper) => w.emitted('update:modelValue') ?? []
+
+async function press(w: VueWrapper, key: string, init: Record<string, unknown> = {}) {
+  await list(w).trigger('keydown', { key, ...init })
+}
+async function focusList(w: VueWrapper) {
+  list(w).element.focus()
   await nextTick()
-  await nextTick()
-  return trigger
 }
 
-function options() {
-  return [...document.querySelectorAll('[role="option"]')]
-}
+afterEach(() => {
+  document.body.innerHTML = ''
+})
 
-describe('listbox — loading more', () => {
-  const page = (from: number) => items.slice(from, from + 20)
-
-  /** A promise that the test settles, as a request does. */
-  function deferred() {
-    let resolve!: () => void
-    let reject!: (error: Error) => void
-    const promise = new Promise<void>((res, rej) => {
-      resolve = res
-      reject = rej
-    })
-    return { promise, resolve, reject }
-  }
-
-  async function flush() {
-    for (let i = 0; i < 4; i++) await nextTick()
-  }
-
-  /** A list that is far from its end until a test says otherwise. */
-  function layout(atEnd: () => boolean) {
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(256)
-    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => (atEnd() ? 256 : 100_000))
-  }
-
-  afterEach(() => {
-    vi.restoreAllMocks()
-    document.querySelectorAll('.popovers').forEach(n => n.remove())
+describe('listbox, single', () => {
+  it('selects the clicked Option, and a second click keeps it', async () => {
+    const w = mountListbox()
+    await row(w, 'Cherry').trigger('click')
+    expect(model(w)).toBe('cherry')
+    expect(row(w, 'Cherry').attributes('aria-selected')).toBe('true')
+    await row(w, 'Cherry').trigger('click')
+    expect(model(w)).toBe('cherry')
+    expect(updates(w)).toHaveLength(1)
   })
 
-  it('loads the next page when a scroll reaches the end, one time for each page', async () => {
-    let atEnd = false
-    layout(() => atEnd)
-    const requests: ReturnType<typeof deferred>[] = []
-    const loadMore = vi.fn(() => {
-      requests.push(deferred())
-      return requests.at(-1)!.promise
-    })
-    const wrapper = mountSelect({ items: page(0), loadMore })
-    await open(wrapper)
-    expect(loadMore).not.toHaveBeenCalled()
-
-    atEnd = true
-    const listbox = document.querySelector('[data-slot="listbox"]')!
-    listbox.dispatchEvent(new Event('scroll'))
-    await flush()
-    expect(loadMore).toHaveBeenCalledTimes(1)
-    expect(listbox.getAttribute('aria-busy')).toBe('true')
-    expect(document.querySelector('[data-slot="listbox-loading-more"]')).not.toBeNull()
-
-    // a second scroll while the page loads asks for nothing
-    listbox.dispatchEvent(new Event('scroll'))
-    await flush()
-    expect(loadMore).toHaveBeenCalledTimes(1)
-
-    // the page arrives, and the end is still in view: the next page loads with no scroll
-    await wrapper.setProps({ items: page(0).concat(page(20)) })
-    requests[0]!.resolve()
-    await flush()
-    expect(loadMore).toHaveBeenCalledTimes(2)
-
-    // a page that adds nothing ends the requests
-    requests[1]!.resolve()
-    await flush()
-    expect(listbox.hasAttribute('aria-busy')).toBe(false)
-    expect(document.querySelector('[data-slot="listbox-loading-more"]')).toBeNull()
-    listbox.dispatchEvent(new Event('scroll'))
-    await flush()
-    expect(loadMore).toHaveBeenCalledTimes(2)
+  it('moves with the arrows and selects only on Space or Enter', async () => {
+    const w = mountListbox()
+    await focusList(w)
+    expect(active(w)).toBe('Apple')
+    await press(w, 'End')
+    expect(active(w)).toBe('Date')
+    expect(updates(w)).toHaveLength(0)
+    await press(w, 'Enter')
+    expect(model(w)).toBe('date')
+    await press(w, 'Home')
+    await press(w, ' ')
+    expect(model(w)).toBe('apple')
   })
 
-  it('loads the next page when the keyboard reaches the last enabled Option', async () => {
-    layout(() => false)
-    const loadMore = vi.fn()
-    const withDisabledEnd = page(0).map((item, i) => ({ ...item, off: i >= 18 }))
-    const wrapper = mountSelect({ items: withDisabledEnd, itemDisabled: 'off', loadMore })
-    const trigger = await open(wrapper)
-    await trigger.trigger('keydown', { key: 'ArrowDown' })
-    await flush()
-    expect(loadMore).not.toHaveBeenCalled()
-    await trigger.trigger('keydown', { key: 'End' })
-    await flush()
-    expect(document.getElementById(trigger.attributes('aria-activedescendant')!)?.textContent?.trim()).toBe('Item 17')
-    expect(loadMore).toHaveBeenCalledTimes(1)
+  it('starts on the Selected Option when the list gets the focus', async () => {
+    const w = mountListbox({ modelValue: 'date' })
+    expect(active(w)).toBeNull()
+    await focusList(w)
+    expect(active(w)).toBe('Date')
+    expect(list(w).attributes('aria-activedescendant')).toBe(row(w, 'Date').attributes('id'))
   })
 
-  it('asks again for a failed page only when the user reaches the end', async () => {
-    layout(() => true)
-    const loadMore = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined)
-    await open(mountSelect({ items: page(0), loadMore }))
-    // a list too short to scroll is at its end after the first render
-    expect(loadMore).toHaveBeenCalledTimes(1)
-
-    // the failure settles with the end in view: no request until the user reaches the end again
-    await flushPromises()
-    await flush()
-    const listbox = document.querySelector('[data-slot="listbox"]')!
-    expect(listbox.hasAttribute('aria-busy')).toBe(false)
-    expect(loadMore).toHaveBeenCalledTimes(1)
-
-    listbox.dispatchEvent(new Event('scroll'))
-    await flush()
-    expect(loadMore).toHaveBeenCalledTimes(2)
+  it('reaches a disabled Option and does not select it', async () => {
+    const w = mountListbox()
+    await focusList(w)
+    await press(w, 'ArrowDown')
+    expect(active(w)).toBe('Banana')
+    expect(row(w, 'Banana').attributes('aria-disabled')).toBe('true')
+    await press(w, 'Enter')
+    await press(w, ' ')
+    await row(w, 'Banana').trigger('click')
+    expect(updates(w)).toHaveLength(0)
   })
 
-  it('does not ask again for a failed page when an open puts the Active Option on the last Option', async () => {
-    layout(() => false)
-    const loadMore = vi.fn().mockRejectedValue(new Error('offline'))
-    const wrapper = mountSelect({ items: page(0), loadMore, modelValue: 'i19' })
-    // the Selected Option is the last one, so the open reaches the end
-    const trigger = await open(wrapper)
-    await flushPromises()
-    await flush()
-    expect(loadMore).toHaveBeenCalledTimes(1)
-
-    await trigger.trigger('keydown', { key: 'Escape' })
-    await flush()
-    await open(wrapper)
-    await flushPromises()
-    await flush()
-    expect(loadMore).toHaveBeenCalledTimes(1)
-
-    // a key that cannot move past the last Option is the user's: it asks again
-    await trigger.trigger('keydown', { key: 'ArrowDown' })
-    await flush()
-    expect(loadMore).toHaveBeenCalledTimes(2)
+  it('finds a Label by Typeahead', async () => {
+    const w = mountListbox()
+    await focusList(w)
+    await press(w, 'c')
+    expect(active(w)).toBe('Cherry')
   })
 
-  it('asks again for a failed page at the wheel when the list cannot scroll', async () => {
-    layout(() => true)
-    const loadMore = vi.fn().mockRejectedValue(new Error('offline'))
-    await open(mountSelect({ items: page(0), loadMore }))
-    await flushPromises()
-    await flush()
-    expect(loadMore).toHaveBeenCalledTimes(1)
-
-    const listbox = document.querySelector('[data-slot="listbox"]')!
-    listbox.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }))
-    await flush()
-    expect(loadMore).toHaveBeenCalledTimes(2)
-    // more events of the same gesture ask for nothing
-    await flushPromises()
-    listbox.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }))
-    await flush()
-    expect(loadMore).toHaveBeenCalledTimes(2)
+  it('emits the whole Item without `itemValue`', async () => {
+    const w = mountListbox({ itemValue: undefined, itemKey: 'id' })
+    await row(w, 'Date').trigger('click')
+    expect(model(w)).toEqual(fruits[3])
   })
 
-  it('waits while the consumer loads, and checks the end when `loading` becomes false', async () => {
-    layout(() => true)
-    const loadMore = vi.fn()
-    const wrapper = mountSelect({ items: page(0), loadMore, loading: true })
-    await open(wrapper)
-    document.querySelector('[data-slot="listbox"]')!.dispatchEvent(new Event('scroll'))
-    await flush()
-    expect(loadMore).not.toHaveBeenCalled()
-
-    await wrapper.setProps({ loading: false })
-    await flush()
-    expect(loadMore).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not ask again in a loop when the consumer sets `loading` around a failed page', async () => {
-    layout(() => true)
-    let wrapper!: ReturnType<typeof mountSelect>
-    const loadMore = vi.fn(async () => {
-      await wrapper.setProps({ loading: true })
-      await wrapper.setProps({ loading: false })
-      throw new Error('offline')
-    })
-    wrapper = mountSelect({ items: page(0), loadMore })
-    await open(wrapper)
-    for (let i = 0; i < 5; i++) {
-      await flushPromises()
-      await flush()
-    }
-    expect(loadMore).toHaveBeenCalledTimes(1)
+  it('ignores `selectAll` and Ctrl+A', async () => {
+    const w = mountListbox({ selectAll: true })
+    expect(rows(w)).toHaveLength(4)
+    await focusList(w)
+    await press(w, 'a', { ctrlKey: true })
+    expect(updates(w)).toHaveLength(0)
   })
 })
 
-describe('listbox — scrolling the Active Option', () => {
-  const ROW = 32
-
-  beforeEach(() => {
-    // the test DOM has no layout: a view of 8 Rows, each Row at its index
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(8 * ROW)
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.getAttribute('role') === 'option' ? ROW : 8 * ROW
-    })
-    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-      return options().indexOf(this) * ROW
-    })
-    window.scrollTo = vi.fn()
-    Element.prototype.scrollIntoView = vi.fn()
+describe('listbox, multiple', () => {
+  it('casts a bare `multiple` attribute', async () => {
+    const w = mountListbox({ multiple: '' })
+    await row(w, 'Date').trigger('click')
+    expect(model(w)).toEqual(['date'])
+    expect(list(w).attributes('aria-multiselectable')).toBe('true')
   })
 
-  afterEach(() => {
-    vi.restoreAllMocks()
-    delete (Element.prototype as Partial<Element>).scrollIntoView
-    document.querySelectorAll('.popovers').forEach(n => n.remove())
+  it('toggles with a click and with Space', async () => {
+    const w = mountListbox({ multiple: true, modelValue: ['apple'] })
+    await row(w, 'Cherry').trigger('click')
+    expect(model(w)).toEqual(['apple', 'cherry'])
+    await press(w, ' ')
+    expect(model(w)).toEqual(['apple'])
   })
 
-  it('scrolls the list, and not the page, to show the Active Option', async () => {
-    const wrapper = mountSelect({ modelValue: 'i100' })
-    const trigger = await open(wrapper)
-    const listbox = document.querySelector<HTMLElement>('[data-slot="listbox"]')!
-    // an open puts the Selected Option, Row 100, in the middle of the view
-    expect(listbox.scrollTop).toBe(100 * ROW + ROW / 2 - 4 * ROW)
+  it('starts on the first Option, not on a Selected Option', async () => {
+    const w = mountListbox({ multiple: true, modelValue: ['date'] })
+    await focusList(w)
+    expect(active(w)).toBe('Apple')
+  })
 
-    await trigger.trigger('keydown', { key: 'Home' })
-    await nextTick()
-    await nextTick()
-    expect(listbox.scrollTop).toBe(0)
-    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
-    expect(window.scrollTo).not.toHaveBeenCalled()
+  it('selects a range with Shift and skips a disabled Option', async () => {
+    const w = mountListbox({ multiple: true })
+    await row(w, 'Apple').trigger('click')
+    await row(w, 'Date').trigger('click', { shiftKey: true })
+    expect(model(w)).toEqual(['apple', 'cherry', 'date'])
+  })
+
+  it('selects with Shift and an arrow, and passes over a disabled Option', async () => {
+    const w = mountListbox({ multiple: true })
+    await focusList(w)
+    await press(w, 'ArrowDown', { shiftKey: true })
+    expect(active(w)).toBe('Banana')
+    expect(updates(w)).toHaveLength(0)
+    await press(w, 'ArrowDown', { shiftKey: true })
+    expect(model(w)).toEqual(['cherry'])
+  })
+
+  it('selects and clears all with Ctrl+A, and keeps a disabled Selected Option and an unknown Value', async () => {
+    const w = mountListbox({ multiple: true, modelValue: ['banana', 'gone'] })
+    await focusList(w)
+    await press(w, 'a', { ctrlKey: true })
+    expect(model(w)).toEqual(['banana', 'gone', 'apple', 'cherry', 'date'])
+    await press(w, 'a', { ctrlKey: true })
+    expect(model(w)).toEqual(['banana', 'gone'])
+  })
+
+  it('shows the state of the select-all Row and toggles it', async () => {
+    const w = mountListbox({ multiple: true, selectAll: true, modelValue: ['apple'] })
+    const all = () => row(w, 'Select all')
+    const box = () => all().get<HTMLInputElement>('input').element
+    expect(all().attributes('aria-checked')).toBe('mixed')
+    expect(box().indeterminate).toBe(true)
+    await all().trigger('click')
+    expect(model(w)).toEqual(['apple', 'cherry', 'date'])
+    expect(all().attributes('aria-checked')).toBe('true')
+    expect(box().indeterminate).toBe(false)
+    // The click made the Row the Active Option.
+    await press(w, ' ')
+    expect(model(w)).toEqual([])
+  })
+
+  it('does not add the select-all Row to a range', async () => {
+    const w = mountListbox({ multiple: true, selectAll: true })
+    await row(w, 'Cherry').trigger('click')
+    await press(w, 'Home', {})
+    await press(w, 'ArrowDown', { shiftKey: true })
+    await press(w, 'ArrowUp', { shiftKey: true })
+    expect(active(w)).toBe('Select all')
+    expect(model(w)).toEqual(['cherry', 'apple'])
+  })
+
+  it('follows `multiple` when it changes', async () => {
+    const w = mountListbox({ modelValue: null })
+    await w.setProps({ multiple: true, modelValue: ['apple'] })
+    await row(w, 'Date').trigger('click')
+    expect(model(w)).toEqual(['apple', 'date'])
+  })
+
+  it('uses a checkbox when multiple, a tick when single, and `indicator` over both', async () => {
+    const w = mountListbox({ multiple: true })
+    expect(w.findAll('input[type="checkbox"]')).toHaveLength(4)
+    await w.setProps({ indicator: 'tick' })
+    expect(w.findAll('input[type="checkbox"]')).toHaveLength(0)
+    await w.setProps({ indicator: undefined, multiple: false })
+    expect(w.findAll('input[type="checkbox"]')).toHaveLength(0)
   })
 })
 
-describe('listbox — virtual', () => {
-  beforeEach(() => {
-    // the test DOM has no layout
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(256)
+describe('listbox, search', () => {
+  it('filters by Label and keywords, and Enter selects the first match', async () => {
+    const w = mountListbox({ searchable: true })
+    field(w).element.focus()
+    await field(w).setValue('red')
+    expect(rows(w).map(r => r.text())).toEqual(['Cherry'])
+    expect(active(w)).toBe('Cherry')
+    expect(field(w).attributes('aria-activedescendant')).toBe(row(w, 'Cherry').attributes('id'))
+    await field(w).trigger('keydown', { key: 'Enter' })
+    expect(model(w)).toBe('cherry')
   })
 
-  afterEach(() => {
-    vi.restoreAllMocks()
-    document.querySelectorAll('.popovers').forEach(n => n.remove())
+  it('leaves Space to the field, and ignores the Enter of an IME composition', async () => {
+    const w = mountListbox({ searchable: true })
+    field(w).element.focus()
+    await nextTick()
+    await field(w).trigger('keydown', { key: ' ' })
+    await field(w).trigger('keydown', { key: 'Enter', isComposing: true })
+    expect(updates(w)).toHaveLength(0)
   })
 
-  it('renders every Option when `virtual` is not set', async () => {
-    await open(mountSelect())
-    expect(options()).toHaveLength(1000)
-    const listbox = document.querySelector('[data-slot="listbox"]')!
-    expect(listbox.hasAttribute('data-virtual')).toBe(false)
-    expect(options()[0]!.hasAttribute('aria-setsize')).toBe(false)
+  it('clears the search with Escape, and lets the next Escape pass', async () => {
+    const w = mountListbox({ searchable: true })
+    const passed = vi.fn()
+    document.body.addEventListener('keydown', passed)
+    await field(w).setValue('red')
+    await field(w).trigger('keydown', { key: 'Escape' })
+    expect(field(w).element.value).toBe('')
+    expect(passed).not.toHaveBeenCalled()
+    await field(w).trigger('keydown', { key: 'Escape' })
+    expect(passed).toHaveBeenCalledOnce()
+    document.body.removeEventListener('keydown', passed)
   })
 
-  it('renders only the Rows near the view', async () => {
-    await open(mountSelect({ virtual: true }))
-    expect(document.querySelector('[data-slot="listbox"]')!.hasAttribute('data-virtual')).toBe(true)
-    // 256 / 32 Rows in view, 1 for a Row in view in part after a scroll, and 4 after them
-    expect(options()).toHaveLength(13)
-    expect(options()[0]!.getAttribute('style')).toContain('height: 32px')
-    expect(options()[0]!.getAttribute('aria-posinset')).toBe('1')
-    expect(options()[0]!.getAttribute('aria-setsize')).toBe('1000')
+  it('selects all only what the search matches, and keeps the other Values', async () => {
+    const w = mountListbox({ multiple: true, selectAll: true, searchable: true, modelValue: ['apple'] })
+    await field(w).setValue('e')
+    await field(w).setValue('dat')
+    await row(w, 'Select all').trigger('click')
+    expect(model(w)).toEqual(['apple', 'date'])
   })
 
-  it('scrolls to an Active Option that is not rendered', async () => {
-    const wrapper = mountSelect({ virtual: true })
-    const trigger = await open(wrapper)
-    await trigger.trigger('keydown', { key: 'End' })
-    await nextTick()
-    await nextTick()
+  it('shows the empty state with the query', async () => {
+    const w = mountListbox({ searchable: true }, { empty: ({ query }: { query: string }) => `None for ${query}` })
+    await field(w).setValue('zzz ')
+    expect(list(w).text()).toBe('None for zzz')
+  })
+})
 
-    const listbox = document.querySelector('[data-slot="listbox"]')!
-    // 1000 Rows of 32, less the 256 of the view
-    expect(listbox.scrollTop).toBe(31744)
-    const active = document.getElementById(trigger.attributes('aria-activedescendant')!)!
-    expect(active.textContent?.trim()).toBe('Item 999')
-    expect(active.getAttribute('aria-posinset')).toBe('1000')
+describe('listbox, states', () => {
+  it('has no keyboard stop and changes nothing while disabled', async () => {
+    const w = mountListbox({ disabled: true, searchable: true })
+    expect(list(w).attributes('tabindex')).toBeUndefined()
+    expect(list(w).attributes('aria-disabled')).toBe('true')
+    expect(field(w).element.disabled).toBe(true)
+    await row(w, 'Apple').trigger('click')
+    expect(updates(w)).toHaveLength(0)
   })
 
-  it('keeps the Active Option in the document after a scroll takes it far from the view', async () => {
-    const wrapper = mountSelect({ virtual: true, modelValue: 'i500' })
-    const trigger = await open(wrapper)
-    const listbox = document.querySelector('[data-slot="listbox"]')!
-    // a scroll with the wheel or the scrollbar, which does not move the Active Option
-    listbox.scrollTop = 0
-    listbox.dispatchEvent(new Event('scroll'))
-    await nextTick()
-
-    expect(options()[0]!.textContent?.trim()).toBe('Item 0')
-    const active = document.getElementById(trigger.attributes('aria-activedescendant')!)
-    expect(active?.textContent?.trim()).toBe('Item 500')
-    expect(active?.getAttribute('aria-posinset')).toBe('501')
-    // the spacers keep the height of all Rows
-    const heightOf = (el: Element) => Number.parseFloat((el as HTMLElement).style.height) || 0
-    const total = [...listbox.querySelectorAll('[aria-hidden="true"], [role="option"]')]
-      .filter(el => el.parentElement === listbox || el.parentElement?.parentElement === listbox)
-      .reduce((sum, el) => sum + heightOf(el), 0)
-    expect(total).toBe(1000 * 32)
+  it('ignores the keys while disabled, also when the list has the focus', async () => {
+    // Chromium lets Tab reach a list that scrolls, also without a `tabindex`.
+    const w = mountListbox({ disabled: true, multiple: true, modelValue: ['date'] })
+    list(w).element.tabIndex = -1
+    await focusList(w)
+    expect(document.activeElement).toBe(list(w).element)
+    expect(active(w)).toBeNull()
+    for (const init of [{ key: 'ArrowDown' }, { key: ' ' }, { key: 'Enter' }, { key: 'a', ctrlKey: true }, { key: 'ArrowDown', shiftKey: true }])
+      await list(w).trigger('keydown', init)
+    expect(updates(w)).toHaveLength(0)
   })
 
-  it('renders the Rows at the offset of the list after the list changes length', async () => {
-    const wrapper = mountSelect({ virtual: true, searchable: true })
-    await open(wrapper)
-    const search = document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
-    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
-    await nextTick()
-    await nextTick()
-    const listbox = document.querySelector('[data-slot="listbox"]')!
-    expect(listbox.scrollTop).toBe(31744)
-
-    // 19 Options are left, which is less than the old offset
-    search.value = '99'
-    search.dispatchEvent(new Event('input'))
-    await nextTick()
-    await nextTick()
-    // the new Query puts the Active Option on the first match, so the list shows its start
-    expect(options()[0]!.textContent?.trim()).toBe('Item 99')
-    expect(listbox.scrollTop).toBe(0)
-
-    // an offset that the engine did not set, with no `scroll` event
-    listbox.scrollTop = 0
-    search.value = ''
-    search.dispatchEvent(new Event('input'))
-    await nextTick()
-    await nextTick()
-    expect(options()[0]!.textContent?.trim()).toBe('Item 0')
-    // 13 Rows near the view, and the Active Option, which stays rendered
-    expect(options()).toHaveLength(14)
-    expect(options().at(-1)!.textContent?.trim()).toBe('Item 99')
+  it('ignores the keys when it becomes disabled while it has the focus', async () => {
+    const w = mountListbox()
+    await focusList(w)
+    await w.setProps({ disabled: true })
+    await press(w, 'Enter')
+    expect(updates(w)).toHaveLength(0)
   })
 
-  it('scrolls an Option out from under the sticky label of its Group', async () => {
-    // the test DOM reports no padding, and the label is one padding below the edge
-    const realStyle = window.getComputedStyle
-    vi.spyOn(window, 'getComputedStyle').mockImplementation(el => new Proxy(realStyle(el), {
-      get(style, key) {
-        if (key === 'paddingTop' || key === 'paddingBottom') return '4px'
-        const value = Reflect.get(style, key)
-        return typeof value === 'function' ? value.bind(style) : value
+  it('says that it is invalid and required', () => {
+    const w = mountListbox({ invalid: true, required: true })
+    expect(list(w).attributes()).toMatchObject({ 'aria-invalid': 'true', 'aria-required': 'true' })
+  })
+
+  it('puts class and style on the box and the other attributes on the list', () => {
+    const w = mountListbox({ id: 'fruit' }, {}, { class: 'w-56', style: 'color: red' })
+    expect(w.classes()).toContain('w-56')
+    expect(w.attributes('style')).toContain('red')
+    expect(list(w).attributes()).toMatchObject({ 'id': 'fruit', 'aria-label': 'Fruit' })
+    expect(list(w).classes()).not.toContain('w-56')
+  })
+
+  it('shows a spinner for a first load, and keeps the Options of a later load', async () => {
+    const w = mountListbox({ loading: true, items: [], searchable: true })
+    expect(w.find('[role="listbox"]').exists()).toBe(false)
+    expect(field(w).attributes('aria-controls')).toBeUndefined()
+    await w.setProps({ items: fruits })
+    expect(rows(w)).toHaveLength(4)
+    expect(list(w).attributes('aria-busy')).toBe('true')
+  })
+
+  it('groups the Options and names each Group', () => {
+    const w = mountListbox({ itemChildren: 'fruits', itemGroup: 'title', items: [{ title: 'Red', fruits: [fruits[2]] }, { title: 'Other', fruits: [fruits[0]] }] })
+    const groups = w.findAll('[role="group"]')
+    expect(groups.map(g => document.getElementById(g.attributes('aria-labelledby')!)!.textContent!.trim())).toEqual(['Red', 'Other'])
+  })
+})
+
+describe('listbox, slots', () => {
+  it('renders only the two changed Rows again when the Active Option moves', async () => {
+    const option = vi.fn(({ option }: any) => [h('span', option.label)])
+    // The output of the compiler for a template with an `#option` slot. Vue treats the slots of
+    // `h` and of `mount` as dynamic, so with those every Row renders again.
+    const w = mount({
+      render() {
+        openBlock()
+        return createBlock(Listbox as any, { items: fruits, itemLabel: 'name', itemValue: 'id' }, { option: withCtx(option), _: 1 })
       },
-    }))
-    const wrapper = mountSelect({ virtual: true, itemGroup: 'cat', modelValue: 'i250' })
-    await open(wrapper)
-    const listbox = document.querySelector('[data-slot="listbox"]')!
-    // Option 250 is Row 50 of the third Group: 2 * 3228 + 28 + 50 * 32
-    const top = 8084
-    // the Option starts 2px above the lower edge of the label, which is less than the padding
-    listbox.scrollTop = top - 28 + 2
-    const trigger = wrapper.get('[data-slot="select-trigger"]')
-    await trigger.trigger('keydown', { key: 'ArrowDown' })
-    await trigger.trigger('keydown', { key: 'ArrowUp' })
-    await nextTick()
-    await nextTick()
-    expect(listbox.scrollTop).toBe(top - 28)
+    }, { attachTo: document.body }) as VueWrapper
+    await focusList(w)
+    option.mockClear()
+    await press(w, 'End')
+    expect(active(w)).toBe('Date')
+    expect(option).toHaveBeenCalledTimes(2)
   })
 
-  it('opens at the Selected Option', async () => {
-    await open(mountSelect({ virtual: true, modelValue: 'i500' }))
-    const selected = document.querySelector('[role="option"][aria-selected="true"]')!
-    expect(selected.textContent?.trim()).toBe('Item 500')
-    // the Option is in the middle of the view
-    expect(document.querySelector('[data-slot="listbox"]')!.scrollTop).toBe(500 * 32 + 16 - 128)
-  })
-
-  it('opens at the Selected Option in the middle of the part of the view below its Group label', async () => {
-    await open(mountSelect({ virtual: true, itemGroup: 'cat', modelValue: 'i250' }))
-    // 2 Groups of 100 Options and their labels, then the label of the Group of the Option
-    const top = 3 * 28 + 250 * 32
-    // the label hides the top 28 pixels, so the middle of the rest is at 28 + (256 - 28) / 2
-    expect(document.querySelector('[data-slot="listbox"]')!.scrollTop).toBe(top + 16 - (256 + 28) / 2)
-  })
-
-  it('scrolls the smallest distance for the keyboard after an open', async () => {
-    const wrapper = mountSelect({ virtual: true, modelValue: 'i500' })
-    const trigger = await open(wrapper)
-    const listbox = document.querySelector('[data-slot="listbox"]')!
-    const centered = listbox.scrollTop
-    // Rows 501 to 503 are in view below the Selected Option in full, and Row 504 only in part
-    for (let step = 0; step < 3; step++) await trigger.trigger('keydown', { key: 'ArrowDown' })
-    await nextTick()
-    await nextTick()
-    expect(listbox.scrollTop).toBe(centered)
-    await trigger.trigger('keydown', { key: 'ArrowDown' })
-    await nextTick()
-    await nextTick()
-    expect(listbox.scrollTop).toBe(505 * 32 - 256)
-  })
-
-  it('renders `overscan` Options outside the view on each side', async () => {
-    await open(mountSelect({ virtual: { overscan: 10 } }))
-    // 256 / 32 Rows in view, 1 for a Row in view in part after a scroll, and 10 after them
-    expect(options()).toHaveLength(19)
-  })
-
-  it('counts an Option within its Group, and takes the height of the Option from the prop', async () => {
-    const wrapper = mountSelect({ virtual: { optionHeight: 40 }, itemGroup: 'cat', modelValue: 'i250' })
-    await open(wrapper)
-    const selected = document.querySelector('[role="option"][aria-selected="true"]')!
-    expect(selected.getAttribute('aria-posinset')).toBe('51')
-    expect(selected.getAttribute('aria-setsize')).toBe('100')
-    expect(selected.getAttribute('style')).toContain('height: 40px')
-    // the label of the Group is rendered and names it, also when it is far from the view
-    const group = selected.closest('[role="group"]')!
-    expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent?.trim()).toBe('Cat 2')
+  it('shows the default content for a slot that the consumer does not give', () => {
+    expect(rows(mountListbox()).map(r => r.text())).toEqual(['Apple', 'Banana', 'Cherry', 'Date'])
+    expect(mountListbox({ items: [], emptyText: 'Nothing' }).text()).toBe('Nothing')
   })
 })
 
-describe('virtual rows — scrolling', () => {
-  beforeEach(() => {
-    // the test DOM has no layout
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300)
-  })
-
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
-  it('builds the Rendered Rows again only when a scroll passes an Option height', async () => {
-    const groups = [group('', 0, 1000)]
-    const builds = vi.fn()
-    let rendered!: ReturnType<typeof useVirtualRows<number>>['rendered']
-    const wrapper = mount(defineComponent({
-      setup() {
-        const scroller = useTemplateRef<HTMLElement>('scroller')
-        rendered = useVirtualRows({ groups, heights, scroller }).rendered
-        watch(rendered, builds)
-        return () => h('div', { ref: 'scroller' })
-      },
-    }), { attachTo: document.body })
+describe('listbox, autofocus', () => {
+  it('focuses the list, or the search field when there is one', async () => {
+    const w = mountListbox({ autofocus: true })
     await nextTick()
-    const el = wrapper.element as HTMLElement
-    const scrollTo = async (top: number) => {
-      el.scrollTop = top
-      el.dispatchEvent(new Event('scroll'))
-      await nextTick()
-    }
-
-    await scrollTo(3000)
-    builds.mockClear()
-    const firstIndex = () => rendered.value.groups[0]!.runs[0]!.firstIndex
-    const first = firstIndex()
-    await scrollTo(3010)
-    await scrollTo(3029)
-    expect(builds).not.toHaveBeenCalled()
-
-    await scrollTo(3030)
-    expect(builds).toHaveBeenCalledTimes(1)
-    expect(firstIndex()).toBe(first + 1)
-    wrapper.unmount()
-  })
-})
-
-describe('listbox — indicator', () => {
-  const option = (n: number): ListOption<number> => ({ item: n, key: n, value: n, label: `Item ${n}`, keywords: [], disabled: false, id: `l-opt-${n}`, group: '' })
-  const groups: ListGroup<number>[] = [{ label: '', id: 'l-grp-0', options: [option(0), option(1)] }]
-
-  /** Mounts the Listbox alone, with option 0 selected. */
-  function mountListbox(indicator: ListboxIndicator, { checkArea = false, onOptionSelect = () => {} }: {
-    checkArea?: boolean
-    onOptionSelect?: ListboxContext['onOptionSelect']
-  } = {}) {
-    const Host = defineComponent(() => {
-      provideListboxContext({
-        activeKey: ref(null),
-        isSelected: o => o.key === 0,
-        setActiveIndex: () => {},
-        onOptionSelect,
-        setScrollToIndex: () => {},
-        virtual: () => undefined,
-      })
-      return () => h(Listbox, { id: 'l', state: 'options', groups, indicator, checkArea })
-    })
-    return mount(Host)
-  }
-
-  it('shows `aria-selected` and a tick slot with `tick`', () => {
-    const rows = mountListbox('tick').findAll('[role="option"]')
-    expect(rows.map(r => r.attributes('aria-selected'))).toEqual(['true', 'false'])
-    expect(rows.every(r => r.find('.select-option-check').exists())).toBe(true)
+    expect(document.activeElement).toBe(list(w).element)
+    expect(active(w)).toBe('Apple')
+    const searchable = mountListbox({ autofocus: true, searchable: true })
+    expect(document.activeElement).toBe(field(searchable).element)
   })
 
-  it('shows no `aria-selected` and no tick slot with `none`', () => {
-    const rows = mountListbox('none').findAll('[role="option"]')
-    expect(rows).toHaveLength(2)
-    expect(rows.map(r => r.attributes('aria-selected'))).toEqual([undefined, undefined])
-    expect(rows.some(r => r.find('.select-option-check').exists())).toBe(false)
+  it('focuses the list after a first load, but does not take the focus from the user', async () => {
+    const w = mountListbox({ autofocus: true, loading: true, items: [] })
+    await w.setProps({ loading: false, items: fruits })
+    expect(document.activeElement).toBe(list(w).element)
+
+    const other = document.body.appendChild(document.createElement('button'))
+    const w2 = mountListbox({ autofocus: true, loading: true, items: [] })
+    other.focus()
+    await w2.setProps({ loading: false, items: fruits })
+    expect(document.activeElement).toBe(other)
   })
 
-  describe('checkArea', () => {
-    it('marks each row with `data-check-area` only when it is set', () => {
-      const marked = (checkArea: boolean) => mountListbox('checkbox', { checkArea })
-        .findAll('[role="option"]')
-        .map(r => r.attributes('data-check-area'))
-      expect(marked(true)).toEqual(['true', 'true'])
-      expect(marked(false)).toEqual([undefined, undefined])
-    })
+  it('starts on the Selected Option when the Options arrive while the search field has the focus', async () => {
+    const w = mountListbox({ autofocus: true, searchable: true, loading: true, items: [], modelValue: 'date' })
+    expect(document.activeElement).toBe(field(w).element)
+    await w.setProps({ loading: false, items: fruits })
+    expect(active(w)).toBe('Date')
 
-    it('gives `part: check` for a click on the check area, and `part: row` for the rest of the row', async () => {
-      const onOptionSelect = vi.fn()
-      const row = mountListbox('checkbox', { checkArea: true, onOptionSelect }).findAll('[role="option"]')[1]!
-      await row.get('.select-option-check').trigger('click')
-      await row.get('.truncate').trigger('click')
-      expect(onOptionSelect.mock.calls.map(([option, , part]) => [option.key, part])).toEqual([[1, 'check'], [1, 'row']])
-    })
+    // The user can also move the focus to the field during the load.
+    const w2 = mountListbox({ searchable: true, loading: true, items: [], modelValue: 'cherry' })
+    field(w2).element.focus()
+    await w2.setProps({ loading: false, items: fruits })
+    expect(active(w2)).toBe('Cherry')
+  })
 
-    it('gives `part: row` for a click on the check area when it is not set', async () => {
-      const onOptionSelect = vi.fn()
-      const row = mountListbox('checkbox', { onOptionSelect }).findAll('[role="option"]')[1]!
-      await row.get('.select-option-check').trigger('click')
-      expect(onOptionSelect.mock.calls.map(([, , part]) => part)).toEqual(['row'])
-    })
+  it('takes no focus without the prop', () => {
+    mountListbox()
+    expect(document.activeElement).toBe(document.body)
   })
 })

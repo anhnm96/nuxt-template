@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { ListboxState } from '~/components/base/listbox/Listbox.vue'
+import type { ListboxState } from '~/components/base/listbox/ListboxView.vue'
 import type { ListGroup } from '~/composables/useOptionList'
-import Listbox from '~/components/base/listbox/Listbox.vue'
+import ListboxView from '~/components/base/listbox/ListboxView.vue'
 import { injectAutocompleteContext } from './context'
 
 const ctx = injectAutocompleteContext()
@@ -57,7 +57,7 @@ watch([liveView, ctx.isOpen], ([next, isOpen]) => {
   -->
   <div class="autocomplete-popup flex flex-col" data-slot="autocomplete-popup" @mousedown.prevent>
     <!-- listbox -->
-    <Listbox
+    <ListboxView
       :id="ctx.listboxId.value"
       :state="view.state"
       :groups="view.groups"
@@ -78,6 +78,6 @@ watch([liveView, ctx.isOpen], ([next, isOpen]) => {
       <template #empty="slotProps">
         <slot name="empty" v-bind="slotProps" />
       </template>
-    </Listbox>
+    </ListboxView>
   </div>
 </template>

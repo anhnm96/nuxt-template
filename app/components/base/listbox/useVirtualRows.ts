@@ -3,7 +3,7 @@ import type { ListGroup, ListOption } from '~/composables/useOptionList'
 import type { ScrollAlign } from '~/composables/useVirtualListScroll'
 
 /**
- * The Rows that `Listbox` draws. In a Virtual List these are the Rendered Rows; in any other
+ * The Rows that `ListboxView` draws. In a Virtual List these are the Rendered Rows; in any other
  * list they are all Rows. Terms in Title Case are defined in CONTEXT.md. DESIGN.md has the
  * reasons for fixed heights and for an engine of our own.
  */

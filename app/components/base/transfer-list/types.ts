@@ -22,7 +22,7 @@ export type TransferListMode = 'check' | 'click'
 
 /**
  * `TransferList` gives each pane this type, with the `optionHeight` of that list. It is the
- * `VirtualProp` of `Listbox` without `groupHeight`, because the lists have no Groups.
+ * `VirtualProp` of `ListboxView` without `groupHeight`, because the lists have no Groups.
  */
 export type TransferPaneVirtual = boolean | Omit<Exclude<VirtualProp, boolean>, 'groupHeight'>
 

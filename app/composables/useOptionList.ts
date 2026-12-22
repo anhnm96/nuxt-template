@@ -62,6 +62,13 @@ export type OptionValueOf<T, VK>
     : VK extends (item: T) => infer R ? R
       : T
 
+/**
+ * What `v-model` carries in a host with a `multiple` prop. `M` comes from that prop, whose
+ * `M & boolean` declaration is load-bearing. See ADR-0003.
+ */
+export type OptionModel<T, VK, M extends boolean>
+  = M extends true ? OptionValueOf<T, VK>[] : MaybeNull<OptionValueOf<T, VK>>
+
 /** The normalised view of an Item. See CONTEXT.md — Option. */
 export interface ListOption<T> {
   item: T
@@ -139,6 +146,11 @@ export interface UseOptionListOptions<T> {
   loop?: MaybeRefOrGetter<boolean | undefined>
   /** Printable characters jump the cursor. Off wherever a text field owns them. */
   typeahead?: MaybeRefOrGetter<boolean | undefined>
+  /**
+   * The Active Option skips a disabled Option. `false` in a `Listbox`, where it is content that the
+   * user must be able to reach. The host must then refuse to select it. @defaultValue true
+   */
+  skipDisabled?: MaybeRefOrGetter<boolean | undefined>
   /** Names the host in dev warnings, e.g. `'Select'`. */
   componentName: string
   /**
@@ -450,21 +462,28 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
     return option !== leadingRow.value && option !== trailingRow.value
   }
 
-  /**
-   * The index of the first enabled Option of `items`. An open, a new Query or a lost Active
-   * Option moves the Active Option here, so `Enter` does not use the leading or the trailing Row
-   * by accident. The arrows still reach both Rows.
-   */
-  function firstEnabledIndex() {
-    return visibleOptions.value.findIndex(option => isItemOption(option) && !option.disabled)
+  const skipsDisabled = () => toValue(options.skipDisabled) ?? true
+
+  /** An Option of `items` that the Active Option can be on. */
+  function isReachable(option: ListOption<T>) {
+    return isItemOption(option) && !(option.disabled && skipsDisabled())
   }
 
   /**
-   * The index of the last enabled Option of `items`. An open from the end lands here, and the
-   * end of the list for `loadMore` is here.
+   * The index of the first enabled Option of `items`, or with `skipDisabled: false` of the first
+   * Option. An open, a new Query or a lost Active Option moves the Active Option here, so `Enter`
+   * does not use the leading or the trailing Row by accident. The arrows still reach both Rows.
    */
-  function lastEnabledIndex() {
-    return visibleOptions.value.findLastIndex(option => isItemOption(option) && !option.disabled)
+  function firstReachableIndex() {
+    return visibleOptions.value.findIndex(isReachable)
+  }
+
+  /**
+   * The index of the last enabled Option of `items`, or with `skipDisabled: false` of the last
+   * Option. An open from the end lands here, and the end of the list for `loadMore` is here.
+   */
+  function lastReachableIndex() {
+    return visibleOptions.value.findLastIndex(isReachable)
   }
 
   /** Pure state change. Pointer hover uses this: see `navigate` for why it must not scroll. */
@@ -475,12 +494,15 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
 
   /**
    * The view scrolls, not this model. In a Virtual List the Active Option can be a Row that
-   * is not in the document, and only `Listbox` knows where that Row is.
+   * is not in the document, and only `ListboxView` knows where that Row is.
    */
-  let scrollToIndex: ScrollToIndex | undefined
+  let scrollView: ScrollToIndex | undefined
   function setScrollToIndex(fn: ScrollToIndex) {
-    scrollToIndex = fn
+    scrollView = fn
   }
+
+  /** Shows an Option and does not make it the Active Option. Does nothing until the view mounts. */
+  const scrollToIndex: ScrollToIndex = (index, align) => scrollView?.(index, align)
 
   /**
    * Nothing is focused inside the list, so the browser will not reveal the Active Option for us.
@@ -492,7 +514,7 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
    */
   async function scrollActiveIntoView(align?: ScrollAlign) {
     await nextTick()
-    if (activeIndex.value !== -1) scrollToIndex?.(activeIndex.value, align)
+    if (activeIndex.value !== -1) scrollToIndex(activeIndex.value, align)
   }
 
   /** Keyboard-driven move: change the Active Option *and* reveal it. */
@@ -502,15 +524,21 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
   }
 
   /**
+   * A `ListOption` already carries `disabled` and `label`, so `entries` needs a mapping only when
+   * the Active Option can be on a disabled Option. `Tree` maps its Nodes in the same way.
+   */
+  const navEntries = computed(() => skipsDisabled()
+    ? visibleOptions.value
+    : visibleOptions.value.map(option => ({ disabled: false, label: option.label })))
+
+  /**
    * The movement arithmetic — stepping, the edges, the page keys, seeking past disabled
    * Options and Typeahead — is shared with `Menu`. ADR-0009 explains why only the algorithm
    * is shared and not the data: the cursor stays here, because `activeKey` is a listbox's
    * (ADR-0001) and "move" for these widgets means `navigate`, which never takes DOM focus.
-   *
-   * A `ListOption` already carries `disabled` and `label`, so `entries` needs no mapping.
    */
   const nav = useListNavigation({
-    entries: () => visibleOptions.value,
+    entries: () => navEntries.value,
     index: () => activeIndex.value,
     onMove: navigate,
     loop: () => toValue(options.loop) ?? false,
@@ -532,11 +560,12 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
     isSelected,
     setActiveIndex,
     setScrollToIndex,
+    scrollToIndex,
     scrollActiveIntoView,
     navigate,
     nav,
-    firstEnabledIndex,
-    lastEnabledIndex,
+    firstReachableIndex,
+    lastReachableIndex,
   }
 }
 

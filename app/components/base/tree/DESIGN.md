@@ -423,7 +423,7 @@ change the scrollbar while rows are measured, and the test DOM cannot cover them
 "Fixed heights" in `base/listbox/DESIGN.md`.
 
 The rows are absolutely positioned, and the `::before` of the root has the height of all rows.
-Listbox uses spacers before and after its rows. A spacer cannot put a Kept Row far from the
+`ListboxView` uses spacers before and after its rows. A spacer cannot put a Kept Row far from the
 others at its own position; an absolute row needs only its index.
 
 ### The Focused Node keeps its row
@@ -465,14 +465,14 @@ line get only `--tree-index` and `--tree-level`; `tree.css` computes their place
 `--tree-row-height` and `--tree-indent`. Each row at or below a Moved Node dims on its own
 (`data-dimmed`), because no `li` holds the rows of a subtree.
 
-### Shared with Listbox
+### Shared with ListboxView
 
 `composables/useVirtualListScroll.ts` reads the scroll position and the view height, and
 scrolls to a Row. The Tree always uses its smallest scroll. It also gives the range of the
 Rows near the view, in whole Rows, with the overscan: `VIRTUAL_LIST_OVERSCAN`, or
 `:virtual="{ overscan }"`. A scroll of less than one Row does not change the range, so it does
 not build the Rendered Rows again.
-`Listbox` adds its Groups on top, and the Tree adds Kept Rows.
+`ListboxView` adds its Groups on top, and the Tree adds Kept Rows.
 
 ### The model is not incremental
 

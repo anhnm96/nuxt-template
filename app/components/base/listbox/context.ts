@@ -5,7 +5,7 @@ import type { ListOption, ScrollToIndex } from '~/composables/useOptionList'
 export type ListboxClickPart = 'row' | 'check'
 
 /**
- * The drag handle in a Row of a `reorderable` Listbox. `DragList` starts a drag only from it, and
+ * The drag handle in a Row of a `reorderable` ListboxView. `DragList` starts a drag only from it, and
  * `ListboxOption` does not cancel a press on it.
  */
 export const REORDER_HANDLE = '[data-reorder-handle]'
@@ -13,7 +13,7 @@ export const REORDER_HANDLE = '[data-reorder-handle]'
 /**
  * The live state an option row reads. A host provides it from its `useOptionList`.
  *
- * What `Listbox` draws is not here. It arrives as props, so a host can freeze it — see
+ * What `ListboxView` draws is not here. It arrives as props, so a host can freeze it — see
  * DESIGN.md.
  */
 export interface ListboxContext {
@@ -33,19 +33,19 @@ export interface ListboxContext {
    */
   onOptionPress?: (index: number) => void
   /**
-   * `Listbox` gives the list the function that scrolls an Option into view. Only `Listbox`
+   * `ListboxView` gives the list the function that scrolls an Option into view. Only `ListboxView`
    * knows which Rows are in the document.
    */
   setScrollToIndex: (scrollToIndex: ScrollToIndex) => void
   /** The `virtual` prop of the host. It is a mode and not content, so a host does not freeze it. */
   virtual: () => VirtualProp | undefined
   /**
-   * `Listbox` calls it when the end of the list is in view. `byUser` is `true` for a scroll or
+   * `ListboxView` calls it when the end of the list is in view. `byUser` is `true` for a scroll or
    * the wheel, and `false` for a check after a render or a settled load. See `useListEnd`.
    */
   onEndReached?: (byUser: boolean) => void
   /**
-   * Whether `onEndReached` can start a request now. `Listbox` checks the end again when it
+   * Whether `onEndReached` can start a request now. `ListboxView` checks the end again when it
    * becomes `true`.
    */
   canLoadMore?: () => boolean
@@ -57,7 +57,7 @@ export interface ListboxContext {
   /**
    * An Option that the keyboard reaches but that the user cannot select, such as a Locked Item of
    * a `TransferList`. APG lets a listbox keep a disabled Option focusable. `option.disabled`
-   * instead takes the Option out of navigation.
+   * instead takes the Option out of navigation, unless the host sets `skipDisabled: false`.
    */
   isUnselectable?: (option: ListOption<any>) => boolean
 }

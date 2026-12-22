@@ -14,7 +14,7 @@ state.
 
 A native checkbox in each row costs one `Tab` stop for each row. The Transfer buttons come after
 the last row, so with 200 Items a keyboard user presses `Tab` about 200 times to reach them. A
-listbox is one stop. It also makes the Virtual List possible: `Listbox.vue` keeps the Active
+listbox is one stop. It also makes the Virtual List possible: `ListboxView.vue` keeps the Active
 Option rendered.
 
 A screen reader announces a Checked Item as "selected". That is the word a multi-select listbox
@@ -22,9 +22,12 @@ has, and its support is better than `aria-checked` on an option. The glossary ke
 Checked Item, because a Selected Option is what a model holds.
 
 The checked state comes from `useCheckbox`, one instance for each list, over the Visible
-Items of that list. The Locked Item rule comes from it too; the pane keeps the anchor of a Shift
-range itself, so a range from the keyboard and from the pointer starts at the same row. The list itself
-is `Listbox.vue` over `useOptionList`, the same pair that `Select` uses.
+Items of that list. The Locked Item rule comes from it too; `useInlineListbox` keeps the anchor of a Shift
+range, so a range from the keyboard and from the pointer starts at the same row. The list itself
+is `ListboxView.vue` over `useOptionList`, the same pair that `Select` uses.
+
+The focus, the keys and the ranges come from `useInlineListbox` in `base/listbox/`, which `Listbox`
+shares. The pane keeps what only it does: a Transfer, a reorder and the buttons of a row.
 
 ## The focus stays on the list
 
@@ -115,7 +118,7 @@ In click mode a row is an action, not a choice, so a list of buttons was the oth
 A listbox keeps typeahead, the Active Option and one `Tab` stop for each list. A list of
 buttons gives one `Tab` stop for each row, the same cost that ruled out a native checkbox in each
 row. Each list therefore stays a listbox, with no `aria-multiselectable` and no `aria-selected`
-(`indicator="none"` on `Listbox.vue`). A hidden hint, linked by `aria-describedby`, tells a
+(`indicator="none"` on `ListboxView.vue`). A hidden hint, linked by `aria-describedby`, tells a
 screen reader user that `Enter` Transfers the row.
 
 Click mode has no checks, so it does not write `v-model:checked`. The Keys that a consumer
@@ -181,9 +184,9 @@ Two Transfers of the same size give the same text. A screen reader may not read 
 again when its text does not change. So `announce` empties the region and writes the new text
 on the next tick.
 
-## A Virtual List is the Listbox one
+## A Virtual List is the one of `ListboxView`
 
-`virtual` goes to `Listbox.vue` through `provideListbox`, so both lists use the engine that
+`virtual` goes to `ListboxView.vue` through `provideListbox`, so both lists use the engine that
 `Select` uses: fixed row heights, the Active Option kept rendered, and the same overscan. Checks,
 Select all, a Shift range and a Transfer work on the Items, not on the rows, so they need no
 change.
@@ -232,4 +235,4 @@ a slot is in ADR-0025.
 - **A drag of the Checked Items as a group.** `DragList` drags one item.
 - **A Transfer by double-click.** A double-click also toggles the check two times. The row
   button gives the one-click Transfer instead.
-- **Groups.** `Listbox.vue` draws them for `Select`. A TransferList has no use for them yet.
+- **Groups.** `ListboxView.vue` draws them for `Select`. A TransferList has no use for them yet.

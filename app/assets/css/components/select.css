@@ -108,6 +108,19 @@
   opacity: var(--opacity-disabled);
 }
 
+/*
+ * A list in the page, such as a `Listbox`, shows the Active Option only while it has the focus. The
+ * Active Option stays when the focus leaves, so a return continues from it. Without the focus,
+ * hover does not move it, so `:hover` shows the Row.
+ */
+.inline-listbox:not(:focus-within) .select-option[data-active] {
+  background-color: transparent;
+}
+
+.inline-listbox:not(:focus-within) .select-option:not([data-disabled]):hover {
+  @apply bg-list-item-bg;
+}
+
 /* Reserved whether or not the tick is drawn, so selecting never shifts the label. */
 .select-option-check {
   @apply grid w-4 shrink-0 place-items-center text-primary;
@@ -164,7 +177,7 @@
 
 /*
  * A Virtual List. Only some Rows are in the document, so the width cannot follow the widest
- * Label: it would change during a scroll. `Listbox` sets the height of each Row inline, and
+ * Label: it would change during a scroll. `ListboxView` sets the height of each Row inline, and
  * content that is higher is cut.
  *
  * Only a list in a Popover gets a fixed width. A list in the page, such as a list of a
@@ -182,4 +195,26 @@
 /* The layout counts one height for every Group label, so no label has a space above it. */
 .select-list[data-virtual] .select-group-label {
   margin-top: 0;
+}
+
+/*
+ * The box of a `Listbox`. The border, the focus ring and the invalid and disabled states come from
+ * the field surface in input.css. The background is the one of the sticky Group labels.
+ */
+.listbox {
+  @apply flex min-h-0 max-h-80 flex-col overflow-hidden bg-surface p-0;
+}
+
+/* The box sets the size, so the list has no limits of its own. */
+.listbox > .select-list {
+  @apply max-h-none min-h-0 min-w-0 max-w-none flex-auto overscroll-auto outline-hidden;
+}
+
+.popover .listbox > .select-list[data-virtual] {
+  width: auto;
+}
+
+/* The box is dimmed already. */
+.listbox.disabled .select-option {
+  opacity: 1;
 }

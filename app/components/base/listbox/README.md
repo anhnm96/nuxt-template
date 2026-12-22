@@ -1,263 +1,241 @@
 # Listbox
 
-The option list that [Select](../select/README.md) and
-[Autocomplete](../autocomplete/README.md) show in their popup: Groups, Options, the empty
-state and the first-load state. It is a view. It holds no selection, handles no key and never
-takes DOM focus; a **host** supplies all three.
+A list of Options that is always in view and holds which of them are selected: one value, or
+several with `multiple`. Use it where the choices must stay on screen, or as the content of a
+Popover that you open yourself. To save space with a list that opens from a field, use
+[Select](../select/README.md). To move Items between two lists, use
+[TransferList](../transfer-list/README.md). For commands, use [Menu](../menu/README.md).
 
-Use `Select` or `Autocomplete` in an application. Use `Listbox` only to build another host
-over [`useOptionList`](../../../composables/useOptionList.ts).
-
-This file is how to **use** it. For why it is built this way — props for what it draws and a
-context for the live state, the Virtual List, who scrolls — see [DESIGN.md](./DESIGN.md).
-Terms in Title Case are defined in [CONTEXT.md](../../../../CONTEXT.md).
+This file is how to **use** it. For why it is built this way, and for the internal `ListboxView`
+that `Select`, `Autocomplete` and `TransferList` also draw their lists with, see
+[DESIGN.md](./DESIGN.md). Terms in Title Case are defined in [CONTEXT.md](../../../../CONTEXT.md).
 
 ```vue
 <script setup lang="ts">
-import { provideListbox } from '~/components/base/listbox/context'
-
-interface Fruit {
-  id: string
-  name: string
-}
-
-const items: Fruit[] = [
-  { id: 'apple', name: 'Apple' },
-  { id: 'pear', name: 'Pear' },
-  { id: 'plum', name: 'Plum' },
+const plans = [
+  { id: 'free', name: 'Free' },
+  { id: 'team', name: 'Team' },
+  { id: 'business', name: 'Business' },
 ]
-const id = useId()
-const listboxId = `${id}-listbox`
-const query = ref('')
-const selected = ref<string[]>([])
-
-const list = useOptionList<Fruit>({
-  items,
-  accessors: { itemLabel: 'name', itemValue: 'id' },
-  id,
-  query,
-  selectedValues: selected,
-  componentName: 'FruitFilter',
-})
-const { groups, visibleOptions, activeOption, activeDescendantId, nav } = list
-
-// A click on an Option calls the second argument.
-provideListbox(list, (option) => {
-  selected.value = [option.value]
-})
-
-function onKeydown(event: KeyboardEvent) {
-  if (nav.handleKeydown(event)) return
-  if (event.key !== 'Enter' || !activeOption.value) return
-  event.preventDefault()
-  selected.value = [activeOption.value.value]
-}
+const plan = ref<string | null>(null)
 </script>
 
 <template>
-  <input
-    v-model="query"
-    role="combobox"
-    aria-label="Fruit"
-    aria-expanded="true"
-    aria-autocomplete="list"
-    :aria-controls="listboxId"
-    :aria-activedescendant="activeDescendantId"
-    @keydown="onKeydown"
-  >
+  <Listbox v-model="plan" :items="plans" item-value="id" item-label="name" aria-label="Plan" />
+</template>
+```
+
+> **Give the list a name** with `aria-label` or `aria-labelledby`. The component draws no title.
+
+A worked example of each section below is in `pages/playground/listbox.vue`.
+
+## v-model
+
+| Mode | Type | Empty |
+| --- | --- | --- |
+| Single | `V \| null` | `null` |
+| `multiple` | `V[]` | `[]` |
+
+`V` is what `itemValue` reads. Without `itemValue`, `V` is the whole Item, and `itemKey` is then
+required. The component writes a new array on each change and never changes the array you give it.
+A Value with no Item in `items` stays in a `multiple` model.
+
+A click on the Selected Option of a single Listbox keeps it. To let the user clear the value, add your
+own control that sets the model to `null`.
+
+## Several values
+
+```vue
+<script setup lang="ts">
+const columns = [
+  { id: 'name', label: 'Name', required: true },
+  { id: 'email', label: 'Email' },
+  { id: 'plan', label: 'Plan' },
+]
+const shown = ref(['name'])
+</script>
+
+<template>
   <Listbox
-    :id="listboxId"
-    :state="visibleOptions.length ? 'options' : 'empty'"
-    :groups="groups"
-    :query="query"
-    empty-text="No fruit"
+    v-model="shown"
+    multiple
+    select-all
+    searchable
+    :items="columns"
+    item-value="id"
+    item-label="label"
+    item-disabled="required"
+    aria-label="Shown columns"
   />
 </template>
 ```
 
-> **A host must call `provideListbox` first.** `Listbox` and its rows inject
-> `ListboxContext`, and they throw when no ancestor provides it. `provideListbox` is in
-> `context.ts` of this folder and is not auto-imported.
+- A click or `Space` changes one Option. `Shift` selects a range and unselects none.
+- `selectAll` adds a first Row that selects every enabled Option, or unselects them when all are
+  selected. With a search it acts only on the matches. `selectAll` does nothing without `multiple`.
+- A disabled Option keeps its state. The user can reach it with the keyboard, so a value that must
+  stay selected is not hidden from a screen reader.
 
-## The host contract
+## Search
 
-`Listbox` takes what it draws as props and reads the live state from the context. The host
-keeps the rest.
+`searchable` shows a field above the list. It matches the Label and `itemKeywords`, and ignores case
+and accents. `v-model` keeps the Values that the search hides.
 
-| The host does | How |
-| --- | --- |
-| Builds the list | `useOptionList`. Pass its `groups` to the `groups` prop. |
-| Provides the live state | `provideListbox(list, onOptionSelect, virtual?)`. `list` is the return value of `useOptionList`. |
-| Decides what a click does | `onOptionSelect(option)`. Replace, toggle or commit, and close the popup if there is one. `Listbox` does not call it for a disabled Option. |
-| Handles the keys | `nav.handleKeydown(event)` on the element that has focus. `Listbox` has no key handler. |
-| Names the Active Option | `aria-activedescendant` on the element that has focus, from `activeDescendantId`. |
-| Chooses the state | The `state` prop. See the next section. |
+## Groups
 
-`Listbox` gives `useOptionList` the function that scrolls an Option into view. Keyboard
-movement through `nav` or `navigate` then scrolls the list. Pointer hover moves the Active
-Option and does not scroll.
+`itemChildren` reads the Options of a Group and `itemGroup` reads its label. For a flat `items`, give
+only `itemGroup`.
 
-One `provideListbox` call serves one `Listbox`. The list keeps one scroll function, so a second
-`Listbox` below the same provider replaces the function of the first.
+```vue
+<script setup lang="ts">
+const regions = [
+  { name: 'Asia', countries: [{ code: 'JP', name: 'Japan' }] },
+  { name: 'Europe', countries: [{ code: 'FR', name: 'France' }] },
+]
+const country = ref<string | null>(null)
+</script>
 
-## State
+<template>
+  <Listbox
+    v-model="country"
+    :items="regions"
+    item-children="countries"
+    item-group="name"
+    item-value="code"
+    item-label="name"
+    aria-label="Country"
+  />
+</template>
+```
 
-`state` is one of three values. `Listbox` does not compute it, because hosts mean different
-things by a first load.
+## In a Popover
 
-| `state` | What renders |
-| --- | --- |
-| `'loading'` | The `#loading` slot, or a spinner. **No element has the listbox `id`.** |
-| `'options'` | `groups`. |
-| `'empty'` | The listbox with the `#empty` slot, or `emptyText`. |
+A Popover does not move the focus into its content, so set `autofocus`. `Dropdown` announces a menu;
+`aria-haspopup="listbox"` on your button corrects it.
 
-Give `loading` priority over `empty`: a first load has no result to report yet. While `state`
-is `loading`, remove `aria-controls` and `aria-activedescendant` from the control, because the
-id that they name is not in the document.
+```vue
+<script setup lang="ts">
+const columns = [{ id: 'email', label: 'Email' }, { id: 'plan', label: 'Plan' }]
+const shown = ref(['email'])
+</script>
+
+<template>
+  <Dropdown>
+    <button type="button" class="btn" aria-haspopup="listbox">
+      Columns
+    </button>
+    <template #popover>
+      <Listbox v-model="shown" multiple autofocus :items="columns" item-value="id" item-label="label" class="border-0" aria-label="Columns" />
+    </template>
+  </Dropdown>
+</template>
+```
 
 ## Virtual list
 
-The third argument of `provideListbox` is a getter for the host's `virtual` value. A value that
-is not falsy makes the list a Virtual List: only the Options in view and a few on each side are
-in the document.
-
-```ts
-provideListbox(list, onOptionSelect, () => props.virtual)
-```
-
-| Value | Height of an Option | Height of a Group label | Overscan |
-| --- | --- | --- | --- |
-| `true` | 32px | 28px | 4 |
-| `{ optionHeight?, groupHeight?, overscan? }` | The given height, or 32px | The given height, or 28px | The given count, or 4 |
-
-The overscan is the number of Options rendered outside the view on each side.
-
-A Virtual List differs from a list that renders every Option in three ways:
-
-- Every Option has one height and every Group label has one height. `Listbox` sets them
-  inline. Content that is higher is cut.
-- The list has the width of the trigger, with a 180px minimum. It does not follow the widest
-  Label.
-- A Group label has no space above it.
-
-The `VirtualProp` type is exported from `useVirtualRows.ts` of this folder, for the prop of the
-host. The Select README shows the same mode from the consumer's side, in
-[Virtual list](../select/README.md#virtual-list).
+`virtual` renders only the Options in view, for a list of some thousand Options. Every Option then
+has one height, 32px by default, and content that is higher is cut. For other heights, give
+`{ optionHeight, groupHeight, overscan }`, as in [Select](../select/README.md#virtual-list).
 
 ## API
 
-### Listbox
-
-#### Props
+### Props
 
 | Prop | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `id` | `string` | — *(required)* | The id of the listbox element. The control names it in `aria-controls`. |
-| `state` | `'loading' \| 'options' \| 'empty'` | — *(required)* | What renders. See [State](#state). |
-| `groups` | `ListGroup<any>[]` | — *(required)* | The Groups to draw while `state` is `options`. A Group with an empty `label` renders its Options with no heading. |
-| `labelledBy` | `string` | — | The id of the element that labels the listbox. |
-| `multiselectable` | `boolean` | `false` | Sets `aria-multiselectable`. It does not change what a click does. |
-| `emptyText` | `string` | — | The text of the empty state. It has no default, so the empty state is blank without it or the `#empty` slot. |
-| `query` | `string` | — | Passed to the `#empty` slot. |
-| `indicator` | `ListboxIndicator` (`'tick' \| 'checkbox' \| 'none'`) | `'tick'` | How a Row shows that it is selected: a check mark, or a checkbox that is only a picture of `aria-selected`. A screen reader hears the same in both. `none` is for Rows that are actions, not choices: a Row has no `aria-selected` and no tick slot. |
-| `checkArea` | `boolean` | `false` | Only the check area of a Row checks it, and the host gives the rest of the Row another action. `onOptionSelect` gets `part: 'check'` for a click on the check area. Use it with `indicator="checkbox"`. |
-| `reorderable` | `boolean` | `false` | A drag from the element with `data-reorder-handle` in a Row moves the Row. The host puts that element in the `#option` slot. Use it only with one Group that has no label. Needs Pinia. |
+| `items` | `I[]` | `[]` | The Items, or the Groups when `itemChildren` is given. |
+| `itemLabel` | key or `(item) => string` | the Item | The text of an Option, also for the search and Typeahead. |
+| `itemValue` | key or `(item) => V` | the Item | What `v-model` holds. |
+| `itemKey` | key or `(item) => Key` | `itemValue` | The identity of an Item. Required without `itemValue`. |
+| `itemDisabled` | key or `(item) => boolean` | — | The user can reach the Option but cannot change it. |
+| `itemKeywords` | key or `(item) => string[]` | — | Other words that the search matches. Never shown. |
+| `itemChildren` | key or `(group) => Item[]` | — | Reads the Options of a Group. The other accessors, except `itemGroup`, then read the children. |
+| `itemGroup` | key or `(item) => string` | — | The Group label, read from an element of `items`. |
+| `multiple` | `boolean` | `false` | The user can select several Options. |
+| `selectAll` | `boolean` | `false` | Adds the select-all Row. Needs `multiple`. |
+| `selectAllLabel` | `string` | `'Select all'` | The text of that Row. |
+| `indicator` | `'tick' \| 'checkbox'` | `'checkbox'` with `multiple`, else `'tick'` | How a Row shows that it is selected. A screen reader hears the same in both. |
+| `searchable` | `boolean` | `false` | Shows the search field. |
+| `searchPlaceholder` | `string` | `'Search…'` | The placeholder of the field, and its accessible name. |
+| `emptyText` | `string` | `'No results'` | Shown when there is no Option to show. |
+| `loading` | `boolean` | `false` | Shows a spinner while `items` is empty. With Items, only sets `aria-busy`. |
+| `virtual` | `boolean \| { optionHeight?, groupHeight?, overscan? }` | `false` | See [Virtual list](#virtual-list). |
+| `disabled` | `boolean` | `false` | The user cannot change the selection, and the list is not a `Tab` stop. A browser can still let `Tab` reach a list that scrolls, so that the user can read it. |
+| `invalid` | `boolean` | `false` | Shows the error border and sets `aria-invalid`. |
+| `required` | `boolean` | `false` | Sets `aria-required`. It does not validate. |
+| `autofocus` | `boolean` | `false` | Takes the focus on mount: the search field if there is one, otherwise the list. During a first load, the list takes it when the Options arrive, unless the user moved the focus. |
+| `id` | `string` | generated | The id of the `role="listbox"` element. |
 
-#### Events
-
-A click on an Option calls `onOptionSelect` from the context, not an event.
+### Events
 
 | Event | Payload | When |
 | --- | --- | --- |
-| `reorder` | `key: Key`, `to: number` | On a drop in the list after a drag with `reorderable`. `key` is the dragged Option, and `to` is its new index. The Rows go back to the order of `groups`, so the host writes the move. A drop outside the list, or `Escape`, does not emit. |
+| `update:modelValue` | `V \| null` or `V[]` | The user changed the selection. |
 
-#### Slots
+### Slots
 
 | Slot | Props | Content |
 | --- | --- | --- |
-| `loading` | — | Replaces the spinner while `state` is `loading`. |
-| `group` | `group: ListGroup` | The content of a Group label. Default: `group.label`. |
-| `option` | `option: ListOption`, `selected: boolean`, `active: boolean` | The content of an Option, beside the tick. Default: the Label in one line, cut with an ellipsis. |
-| `empty` | `query: string` | Replaces `emptyText`. `query` is an empty string when the prop is not set. |
+| `option` | `option`, `selected`, `active` | The content of an Option, beside the indicator. `option.item` is your Item. The select-all Row does not use it. |
+| `group` | `group` | The content of a Group label. |
+| `empty` | `query` | Replaces `emptyText`. `query` is the search, and `''` without one. |
 
-### ListboxOption
+## Keyboard
 
-`Listbox` renders one for each Option. A host does not use it directly. Its `#default` slot is
-the `#option` slot of `Listbox`.
+| Key | Where | Action |
+| --- | --- | --- |
+| `Tab` | Anywhere | The search field is one stop and the list is one stop. |
+| `ArrowDown`, `ArrowUp` | The list or the search field | Moves the Active Option one row. It does not select, and it stops at the ends. |
+| `PageDown`, `PageUp` | The list or the search field | Moves the Active Option 10 rows. |
+| `Home`, `End` | The list | Moves to the first or the last row. In the search field they move the caret. |
+| A printable character | The list | Moves to the next row whose Label starts with the typed text. |
+| `Enter` | The list or the search field | Selects the Active Option, or toggles it with `multiple`. |
+| `Space` | The list | The same as `Enter`. |
+| `Shift` + `Space` | The list, with `multiple` | Selects the rows from the last row you toggled to the Active Option. |
+| `Shift` + `ArrowDown`, `Shift` + `ArrowUp` | The list, with `multiple` | Moves the Active Option and selects the row it reaches. |
+| `Ctrl` + `A` (`⌘` + `A` on Apple) | The list, with `multiple` | Selects every enabled Visible Option, or unselects them when all are selected. |
+| `Escape` | The search field | Clears the search. With an empty search it does nothing, so a Popover around the list closes. |
 
-### provideListbox
+The list has no Active Option until it gets the focus. The focus then puts it on the Selected Option
+of a single Listbox, otherwise on the first Option. That is the row after the select-all Row, so
+`Enter` does not select everything by accident; `ArrowUp` reaches that Row. A press on an enabled row
+puts the Active Option on that row. It stays when the focus leaves, so a return continues from the
+same row.
 
-```ts
-function provideListbox(
-  list: Pick<ListboxContext, 'activeKey' | 'isSelected' | 'setActiveIndex' | 'setScrollToIndex'
-  | 'checkedState' | 'isUnselectable' | 'onOptionPress'>
-  & { reachEnd?: (byUser: boolean) => void, canLoadMore?: Readonly<Ref<boolean>> },
-  onOptionSelect: (option: ListOption<any>, event?: MouseEvent, part?: ListboxClickPart) => void,
-  virtual?: () => VirtualProp | undefined,
-): void
-```
-
-## Pointer
-
-| Input | Result |
-| --- | --- |
-| Pointer moves over an Option | The Option becomes the Active Option. The list does not scroll. A disabled Option does not become active. |
-| Press on an Option | Focus stays where it is; `mousedown` is cancelled. Calls `onOptionPress(index)` when the host gives it. A disabled Option does not call it. |
-| Press on the `data-reorder-handle` element of a Row, with `reorderable` | `mousedown` is not cancelled, so a drag can start. Calls `onOptionPress(index)`, also for a disabled Option. |
-| Click on an Option | Calls `onOptionSelect(option, event, part)`. `part` is `check` for a click on the check area with `checkArea`, otherwise `row`. A disabled Option does nothing. |
-| Drag from the `data-reorder-handle` element of a Row, with `reorderable` | The Rows change places under the pointer. The list scrolls near its top and bottom edges. |
-| Pointer over the area that checks a Row | An unchecked checkbox shows its `--background` colour, the primary colour by default, on its border. The area is the Row, or with `checkArea` only the check area. The Active Option of the keyboard shows no border. |
-
-There is no Keyboard section, because the host owns the keys.
+`Shift` + click selects a range, as `Shift` + `Space` does.
 
 ## Accessibility
 
-- The list is `role="listbox"` with `aria-labelledby` from `labelledBy`, and
-  `aria-multiselectable` when `multiselectable` is set.
-- Nothing in the list takes focus. Focus stays on the host's control, which names the Active
-  Option with `aria-activedescendant`. Each Option has the `id` that `useOptionList` gives it.
-- An Option is `role="option"` with `aria-selected`, and `aria-disabled` when it is disabled.
-  The tick is `aria-hidden`; `aria-selected` has the same meaning. With `indicator="none"`, an
-  Option has no `aria-selected`.
-- A Group with a label is `role="group"`, named by its label through `aria-labelledby`. A
-  Group with an empty label has no role.
-- In a Virtual List each Option has `aria-posinset` and `aria-setsize`, counted within its
-  Group, because a screen reader counts only the Options in the document.
-- The empty state is inside the listbox, with `role="presentation"`.
+- The list is `role="listbox"`, with `aria-multiselectable` when `multiple`. It keeps the focus and
+  names the Active Option with `aria-activedescendant`.
+- The search field is a `combobox` that is always expanded. It names the same Active Option.
+- An Option has `aria-selected`, and `aria-disabled` when it is disabled. The tick and the checkbox
+  are pictures of that state and take no focus. The select-all Row has `aria-checked`, which can be
+  `mixed`.
+- A Group with a label is `role="group"`, named by the label.
 - Screen readers are not tested.
 
 ## Styling
 
-The styles are in `app/assets/css/components/select.css`. The class names say `select` for
-both hosts; DESIGN.md has the reason.
+`class` and `style` go to the box, and every other attribute goes to the `role="listbox"` element.
 
 | Hook | Element |
 | --- | --- |
-| `data-slot="listbox"`, `.select-list` | The list: `max-height: 16rem`, scrolls vertically. Has `data-virtual` in a Virtual List. |
-| `data-slot="option-group"` | The wrapper of a Group that has a label. |
-| `data-slot="group-label"`, `.select-group-label` | The Group label: `position: sticky`. |
-| `data-slot="listbox-drag-list"`, `.drag-list` | With `reorderable`, the `DragList` that holds the Rows. Each Option is in a `.drag-container` with no role. |
-| `data-slot="option"`, `.select-option` | An Option. Has `data-active` while it is the Active Option, `data-disabled` while it is disabled, and `data-check-area` with `checkArea`. |
-| `.select-option-check` | The slot of the tick. It keeps its width when the Option is not selected, so a selection does not move the Label. The Option has no tick slot with `indicator="none"`. With `checkArea` it is as high as the Option and its hit area covers the padding and the gap before the Label. |
+| `data-slot="listbox-root"`, `.listbox` | The box. It is as wide as its parent and at most 20rem high. |
+| `data-slot="listbox-search"` | The area of the search field. |
+| `data-slot="listbox"` | The list, which scrolls. |
+| `data-slot="option"` | An Option. Has `data-active` and `data-disabled`. |
+| `data-slot="group-label"` | A Group label. It is sticky. |
 
-`--trigger-width` sets the minimum width of the list, and the width of a Virtual List.
-`Popover` sets it; without it the minimum is 180px. The maximum width is `25rem`.
-
-Attributes on `<Listbox>` land on the listbox element, or on the loading wrapper while
-`state` is `loading`.
+To make the box higher than 20rem, raise `max-h-*` too: `class="h-96 max-h-none"`.
 
 ## Gotchas
 
-- **The tint is Active and the tick is Selected.** They are independent, so an Option can
-  have both.
-- **The `option` slot is not typed by the Item.** `groups` is `ListGroup<any>[]`, so
-  `option.item` is `any`. A host that forwards the slot gives it the type.
-- **`multiselectable` is only an attribute.** The host's `onOptionSelect` and
-  `selectedValues` decide whether a click replaces or toggles.
-- **A press on an Option does not move focus.** That keeps focus on the host's control. It
-  also means that a focusable element in the `option` slot does not take focus from a mouse
-  press. The exception is a press on the `data-reorder-handle` element with `reorderable`: the
-  browser gives the focus to the nearest focusable ancestor, so a drag can start. Use
-  `reorderable` only in a host whose listbox has the focus, as `TransferList` does.
-- **Without `virtual`, every Option is in the document.** A list of thousands of Options is
-  slow to open; use the Virtual List.
+- **The tint is Active and the tick or checkbox is Selected.** An Option can have both.
+- **A focusable element in the `option` slot does not take the focus from a mouse press.** An Option
+  has no interactive children.
+- **There is no hidden input,** so a native form submit does not include the value.
+- **An inline arrow for `itemValue` or `itemChildren` needs a typed parameter,** such as
+  `(g: Game) => g.id`. A key needs nothing.
+- **The search text is internal.** You cannot read or set it, and a search on a server is not
+  supported.

@@ -92,6 +92,7 @@ function useOptionList<T>(options: UseOptionListOptions<T>): UseOptionListReturn
 | `selectedValues` | `MaybeRefOrGetter<unknown[]>` | The selected Values: zero or one for a single select, many for a multiple. |
 | `loop` | `MaybeRefOrGetter<boolean \| undefined>` | Arrow keys come round at the ends. Default `false`. |
 | `typeahead` | `MaybeRefOrGetter<boolean \| undefined>` | Printable characters jump the cursor. Default `false`: leave it off wherever a text field owns the keys. |
+| `skipDisabled` | `MaybeRefOrGetter<boolean \| undefined>` | Default `true`: the Active Option skips a disabled Option. `Listbox` sets it to `false`. |
 | `componentName` | `string` | Names the host in development warnings, for example `'Select'`. |
 
 `accessors` holds the six `item*` accessors. The composable reads the object on every use, so
@@ -123,7 +124,8 @@ An `OptionAccessor<T, R>` is either a key of `T` or a function `(item: T) => R`.
 | `setActiveIndex(index)` | Moves the Active Option without scrolling. Pointer hover uses this. |
 | `navigate(index)` | Moves the Active Option and scrolls it into view. Keyboard movement uses this. |
 | `scrollActiveIntoView()` | Reveals the Active Option. |
-| `setScrollToIndex(fn)` | Gives the list the function that scrolls an Option into view. `Listbox` calls it; without it nothing scrolls. |
+| `scrollToIndex(index, align?)` | Scrolls an Option into view and does not make it the Active Option. |
+| `setScrollToIndex(fn)` | Gives the list the function that scrolls an Option into view. `ListboxView` calls it; without it nothing scrolls. |
 | `nav` | The [useListNavigation](/docs/composables/use-list-navigation) instance over `visibleOptions`. |
 
 ## Behaviour
@@ -138,4 +140,4 @@ An `OptionAccessor<T, R>` is either a key of `T` or a function `(item: T) => R`.
 
 - In development, an object Key logs one warning: `itemKey` is required when `itemValue` is omitted.
 - Key accessors such as `item-value="gameId"` infer their types in every mode. The accessors that are type parameters, `itemChildren` and `itemValue`, need a typed function form such as `(g: Game) => g.gameId`. An implicit parameter reports TS7006. The playground pages `select-types` and `autocomplete-types` guard this.
-- The `nav` instance receives `visibleOptions` directly, because a `ListOption` already carries `disabled` and `label`.
+- The `nav` instance receives `visibleOptions` directly, because a `ListOption` already carries `disabled` and `label`. With `skipDisabled: false` it receives a copy in which no row is disabled.

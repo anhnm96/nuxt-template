@@ -2,7 +2,7 @@ import type { MaybeRefOrGetter, Ref } from 'vue'
 
 /**
  * The part of a Virtual List that does not know its Rows: the scroll position, the height of the
- * view, the range of the Rows near the view, and the scroll to a Row. `Listbox` and `Tree` build
+ * view, the range of the Rows near the view, and the scroll to a Row. `ListboxView` and `Tree` build
  * their Rendered Rows on it. Terms in Title Case are defined in CONTEXT.md.
  */
 

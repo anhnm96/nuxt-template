@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { ListboxState } from '~/components/base/listbox/Listbox.vue'
-import Listbox from '~/components/base/listbox/Listbox.vue'
+import type { ListboxState } from '~/components/base/listbox/ListboxView.vue'
+import ListboxView from '~/components/base/listbox/ListboxView.vue'
 import { injectSelectContext, SelectActionScope } from './context'
 
 const ctx = injectSelectContext()
@@ -98,7 +98,7 @@ onMounted(() => {
     </div>
 
     <!-- listbox -->
-    <Listbox
+    <ListboxView
       :id="ctx.listboxId.value"
       :state="listboxState"
       :groups="select.groups.value"
@@ -126,6 +126,6 @@ onMounted(() => {
           <slot name="action" :active="active" :query="select.query.value" />
         </SelectActionScope>
       </template>
-    </Listbox>
+    </ListboxView>
   </div>
 </template>

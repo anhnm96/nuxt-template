@@ -568,6 +568,15 @@ describe('transferList', () => {
         expect(count(available(w))).toBe('1 / 5')
       })
 
+      it('ignores the Enter that ends an IME composition', async () => {
+        const w = mountList({ searchable: true })
+        const input = field(available(w))
+        await input.trigger('focus')
+        await press(input, 'ArrowDown')
+        await input.trigger('keydown', { key: 'Enter', isComposing: true })
+        expect(count(available(w))).toBe('5')
+      })
+
       it('puts the Active Option on the first match, and clears the search with Escape', async () => {
         const w = mountList({ searchable: true })
         const input = field(available(w))

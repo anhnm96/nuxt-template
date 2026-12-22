@@ -6,17 +6,17 @@ status: accepted
 
 Command popovers and one-of-N property popovers are built as `role="menu"` with roving
 `tabindex` and real DOM focus. They are not built on `base/select`'s listbox. A standalone
-`role="listbox"` component is deferred until a consumer genuinely owns a value.
-`base/listbox/` is not that component: it is the internal view that `Select` and
-`Autocomplete` draw their popups with.
+`role="listbox"` component is for a consumer that genuinely owns a value. The first one is the
+column picker of the inquiry list, which holds the columns it shows, and `Listbox` in
+`base/listbox/` exists for it.
 
 We examined the eight popover lists in `Tiptap.vue` and `InsertTableToolbar.vue`, plus the
 `ContextMenu` in `pages/group.vue`. Three are pure commands. Five report a value the editor
 owns — font family, font size, alignment, ordered-list style, unordered-list style — and
 apply it on activation; the list never stores it. `role="listbox"` promises that the widget
 owns the value, so `aria-selected` on those rows is a false claim to a screen reader. The
-correct role is `menuitemradio` with `aria-checked`. No call site owns a value, so no call
-site is a listbox.
+correct role is `menuitemradio` with `aria-checked`. None of these call sites owns a value, so
+none of them is a listbox.
 
 ## Considered options
 
@@ -27,14 +27,17 @@ site is a listbox.
   `aria-activedescendant` parks DOM focus outside the list (ADR-0001); roving `tabindex` puts
   it on the item. A mode prop branches every keyboard handler. ADR-0003 accepted a
   mode prop on Select only because the modes differ by five conditionals.
-- **Build both widgets now** — rejected: a standalone listbox would have no consumer to keep
-  it honest.
-  `base/select/DESIGN.md` sets the rule that call sites fix the ceiling.
+- **Build both widgets at the same time** — rejected: a standalone listbox had no consumer then
+  to keep it honest. `base/select/DESIGN.md` sets the rule that call sites fix the ceiling.
+  `Listbox` was built when the column picker needed it. It has the `item*` props and the modes of
+  `Select`, so a screen can change from one to the other. It leaves out what no call site needs yet,
+  such as `reorderable`, `loadMore` and a custom filter.
 
 ## Consequences
 
 - The repo has three navigable widgets across two focus models, each with a record.
-  [ADR-0001](0001-select-uses-aria-activedescendant.md) governs the listbox;
+  [ADR-0001](0001-select-uses-aria-activedescendant.md) governs the listbox, in a popup and in
+  the page;
   [ADR-0005](0005-calendar-uses-roving-tabindex.md) governs the calendar grid; this ADR
   governs the menu. Neither model is the house default, and ADR-0005 already set the test:
   virtual focus exists to protect a competing text input, and a menu has none.

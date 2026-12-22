@@ -1,7 +1,6 @@
 <script lang="ts">
 import type { ButtonHTMLAttributes } from 'vue'
-import type { SelectModel } from './useSelect'
-import type { FilterFn, ListOption, OptionAccessor, OptionAccessors, OptionTypeOf } from '~/composables/useOptionList'
+import type { FilterFn, ListOption, OptionAccessor, OptionAccessors, OptionModel, OptionTypeOf } from '~/composables/useOptionList'
 </script>
 
 <script setup lang="ts" generic="I extends Record<string, any>, CK extends keyof I | ((item: I) => any[]) | undefined = undefined, VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined, M extends boolean = false">
@@ -142,7 +141,7 @@ onBeforeUpdate(() => {
  * carry one. Undefined is normalised where it is read instead, which also means an
  * uncontrolled Select starts genuinely empty rather than with a fabricated value.
  */
-const modelValue = defineModel<SelectModel<OptionTypeOf<I, CK>, VK, M>>()
+const modelValue = defineModel<OptionModel<OptionTypeOf<I, CK>, VK, M>>()
 
 const isOpen = ref(false)
 const fallbackId = useId()
@@ -223,7 +222,7 @@ function onSelect(option: ListOption<OptionTypeOf<I, CK>>) {
   }
   if (select.isSelectAll(option)) {
     const values = (modelValue.value as unknown[] | undefined) ?? []
-    modelValue.value = select.toggleAll(values) as SelectModel<OptionTypeOf<I, CK>, VK, M>
+    modelValue.value = select.withAllToggled(values) as OptionModel<OptionTypeOf<I, CK>, VK, M>
     return
   }
   if (!isMultiple.value) {
@@ -235,7 +234,7 @@ function onSelect(option: ListOption<OptionTypeOf<I, CK>>) {
   const index = next.findIndex(value => select.keyOfValue(value) === option.key)
   if (index >= 0) next.splice(index, 1)
   else next.push(option.value)
-  modelValue.value = next as SelectModel<OptionTypeOf<I, CK>, VK, M>
+  modelValue.value = next as OptionModel<OptionTypeOf<I, CK>, VK, M>
   // The popup deliberately stays open — selecting is not committing here.
 }
 
@@ -256,7 +255,7 @@ const controlRef = useTemplateRef('controlRef')
 const popoverRef = useTemplateRef('popoverRef')
 
 function onClear() {
-  modelValue.value = (isMultiple.value ? [] : null) as SelectModel<OptionTypeOf<I, CK>, VK, M>
+  modelValue.value = (isMultiple.value ? [] : null) as OptionModel<OptionTypeOf<I, CK>, VK, M>
   // The clear button unmounts the moment there is nothing to clear, so focus would land on
   // <body> and the keyboard user would lose their place in the form.
   nextTick(() => {

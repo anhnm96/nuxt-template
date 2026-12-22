@@ -17,7 +17,7 @@ the Chosen List (ADR-0024).
 
 - **A slot where the consumer renders `DragList`.** Rejected. The `#item` slot renders inside a
   `role="option"`, between the checkbox and the row button, and `DragList` must own the element
-  of the list and of each row. The slot would have to replace the whole Listbox. Each consumer
+  of the list and of each row. The slot would have to replace the whole `ListboxView`. Each consumer
   would then build the Active Option, the checks, the Shift range and the Virtual List again.
 - **A built-in prop.** Chosen. The order is the component's own model, so the component owns
   each change to it, and it can promise a way to Reorder without a drag.
@@ -35,8 +35,8 @@ the Chosen List (ADR-0024).
 - **A Locked Item can Reorder.** A Lock keeps an Item in its list. It does not fix its position.
 - **No Reorder while the search or a List Filter hides an Item.** A row could pass hidden rows,
   and the user could not see where it lands.
-- **The drag lives in `Listbox`.** The Listbox renders the rows and the Virtual List, so it
-  renders them through `DragList` when the host asks for it. Every host of the Listbox then
+- **The drag lives in `ListboxView`.** It renders the rows and the Virtual List, so it
+  renders them through `DragList` when the host asks for it. Every host of the view then
   imports `DragList`.
 
 ## Cost of reversal

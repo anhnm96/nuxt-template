@@ -7,7 +7,7 @@ export interface UseListEndOptions {
    * until it settles. Omit it for a list that has no more pages.
    */
   loadMore: MaybeRefOrGetter<(() => unknown) | undefined>
-  list: Pick<UseOptionListReturn<unknown>, 'visibleOptions' | 'activeIndex' | 'lastEnabledIndex'>
+  list: Pick<UseOptionListReturn<unknown>, 'visibleOptions' | 'activeIndex' | 'lastReachableIndex'>
   /** The text that narrows the Options. A new Query starts a new list, which can load again. */
   query: MaybeRefOrGetter<string>
   isOpen: Ref<boolean>
@@ -73,7 +73,7 @@ export function useListEnd(options: UseListEndOptions) {
    */
   const isOnLast = () => {
     const index = options.list.activeIndex.value
-    return index !== -1 && index === options.list.lastEnabledIndex()
+    return index !== -1 && index === options.list.lastReachableIndex()
   }
 
   // An open, a new Query or a lost Active Option can also move it there. Those moves are not the

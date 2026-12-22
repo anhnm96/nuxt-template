@@ -129,14 +129,14 @@ Options does not exist.
 _Avoid_: Category, section, optgroup
 
 **Row**:
-One line of the list that takes height: a Group label or an Option in a Listbox, or a Visible
+One line of the list that takes height: a Group label or an Option in a list of Options, or a Visible
 Node in a Tree. Only the view counts Rows. Keyboard navigation counts Visible Options or
 Visible Nodes and never sees a Row.
 _Avoid_: Item (that is the consumer's data), entry, line
 
 **Virtual List**:
 A list that draws only its Rendered Rows and keeps the scroll length of all its Rows. The
-Visible Options of a Listbox, or the Visible Nodes of a Tree, are the same as in a list that
+Visible Options of a list, or the Visible Nodes of a Tree, are the same as in a list that
 draws every Row; only what is in the document differs.
 _Avoid_: Virtual scroll, windowing, lazy list
 
@@ -649,6 +649,17 @@ A Node and a Drop Position. After the last child of a Parent Node, one place on 
 be several Drop Targets: after the child, or after one of its ancestors. The user chooses the
 level.
 _Avoid_: Drop zone, landing spot (that is the `DragList` term), cursor
+
+### Listbox
+
+A Listbox uses **Item**, **Option**, **Value**, **Key**, **Group** and **Active Option** as Select
+defines them.
+
+**Listbox**:
+A component that shows its Options with no trigger and holds which of them are selected. The list
+in the popup of a Select or an Autocomplete, and each list of a Transfer List, has the ARIA role
+`listbox` but is not a Listbox: there the component around the list holds the state.
+_Avoid_: Option list, select list, Menu (its rows are commands and it holds no value)
 
 ### Transfer List
 

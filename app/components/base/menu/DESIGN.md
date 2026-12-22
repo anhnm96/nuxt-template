@@ -20,7 +20,7 @@ Those nine set the ceiling. Five of the eight popovers report a value the editor
 font family, font size, alignment, ordered-list style, unordered-list style — and apply it
 on activation. Three are pure commands. The context menu is commands with a per-item
 disabled state. **None of them owns a value**, which is why none of them is a listbox and
-why no `Listbox` component was written: it would have had no consumer to keep it honest.
+why none of them is a `Listbox`: no call site here owns a value.
 
 ## A menu is not a listbox
 
@@ -309,4 +309,4 @@ first would walk past it to the next `A` row instead.
   Escape-propagation problem that ADR-0005 records, where one keypress closes both a panel
   and the Popover around it.
 - **`menuitemcheckbox`** — no call site needs a multi-toggle. Additive when one appears.
-- **A `Listbox` component** — deferred until something owns a value. ADR-0009.
+- **A list that owns a value** — that is [Listbox](../listbox/README.md). ADR-0009.

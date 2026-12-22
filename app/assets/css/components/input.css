@@ -6,6 +6,7 @@
 .textarea,
 .inputtext,
 .segment-input,
+.listbox,
 .select-control {
   --p-inputtext-color: var(--color-slate-700);
   --p-inputtext-background: var(--color-white);
@@ -29,6 +30,7 @@
   .textarea,
   .inputtext,
   .segment-input,
+  .listbox,
   .select-control {
     --p-inputtext-color: var(--color-slate-100);
     --p-inputtext-background: var(--color-slate-950);
@@ -43,6 +45,7 @@
   .inputtext.invalid,
   .segment-input.invalid,
   .segment-input[data-invalid],
+  .listbox.invalid,
   .select-control.invalid {
     --p-inputtext-focus-ring-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--color-red-500), transparent 70%);
   }
@@ -68,6 +71,7 @@
 .textarea:enabled:focus,
 .inputtext:enabled:focus,
 .segment-input:not([data-disabled]):focus-within,
+.listbox:has(> .select-list:focus-visible),
 .select-control:has(:focus-visible) {
   @apply outline-hidden;
   border-color: var(--p-inputtext-focus-border-color);
@@ -79,6 +83,7 @@
 .inputtext.invalid,
 .segment-input.invalid,
 .segment-input[data-invalid],
+.listbox.invalid,
 .select-control.invalid {
   --p-inputtext-border-color: var(--color-red-500);
   --p-inputtext-hover-border-color: var(--color-red-500);
@@ -90,6 +95,7 @@
 .textarea:disabled,
 .inputtext:disabled,
 .segment-input[data-disabled],
+.listbox.disabled,
 .select-control.disabled {
   opacity: var(--opacity-disabled);
 }

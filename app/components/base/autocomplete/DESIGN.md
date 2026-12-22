@@ -25,12 +25,12 @@ identity.
 base/autocomplete/
   Autocomplete.vue          root: props, both models, the open/clear/toggle gestures
   AutocompleteControl.vue   the control box: input, clear button, chevron, $attrs split
-  AutocompletePopup.vue     the frozen view, around the shared Listbox
+  AutocompletePopup.vue     the frozen view, around the shared ListboxView
   useAutocomplete.ts        the policy: two models, Last Commit, Abandon, keyboard
   context.ts                createContext, per the house pattern
 
 base/listbox/               shared with Select (ADR-0012)
-  Listbox.vue               role="listbox": Groups, the empty state, the first-load state
+  ListboxView.vue           role="listbox": Groups, the empty state, the first-load state
   ListboxOption.vue         role="option" (NOT a <Button>)
 
 composables/

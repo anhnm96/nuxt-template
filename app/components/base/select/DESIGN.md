@@ -24,12 +24,12 @@ out of scope below rather than deferred. A list of some thousand Options is opt-
 base/select/
   Select.vue          both modes; `multiple` narrows `v-model` (ADR-0003)
   SelectControl.vue   shared: wrapper, trigger, clear button, indicator, $attrs split
-  SelectPopup.vue     the search field, around the shared Listbox
+  SelectPopup.vue     the search field, around the shared ListboxView
   useSelect.ts        the policy: Search Query, when it may open, keyboard
   context.ts          createContext, per the accordion/carousel/dnd house pattern
 
 base/listbox/         shared with Autocomplete (ADR-0012)
-  Listbox.vue         role="listbox": Groups, the empty state, the first-load state
+  ListboxView.vue     role="listbox": Groups, the empty state, the first-load state
   ListboxOption.vue   role="option" (NOT a <Button>)
 
 composables/
@@ -195,7 +195,7 @@ the trigger says "3 selected" while none are visible.
   `aria-selected` is `true` only when all of them are selected. A minus shows the mixed state.
   Using it while checked unselects them; in every other state it selects the rest.
 - **An automatic move skips it.** An open, a new Search Query (see "Search and filtering") and a
-  lost Active Option go to `firstEnabledIndex`, the first enabled Option after the Row. Otherwise
+  lost Active Option go to `firstReachableIndex`, the first enabled Option after the Row. Otherwise
   `Enter` after a search would select every match, not the best one. `Home` and the arrows
   still reach it.
 - **No Row when the Search Query matches nothing.** The listbox then shows its empty state, as
@@ -234,17 +234,17 @@ such as "Create new". The slot holds a `SelectAction`.
   slot. A footer that takes DOM focus would make the popup a dialog, with a different
   `aria-haspopup` and a different keymap. `useOptionList` takes the
   Row as `trailing`. It is the last Visible Option, so the arrows reach it, but it is not in
-  `groups`, because `Listbox` draws it outside the scrolling Groups.
-- **`End` stops before it.** `End` goes to `lastEnabledIndex`, the last Option. If `End` went to
+  `groups`, because `ListboxView` draws it outside the scrolling Groups.
+- **`End` stops before it.** `End` goes to `lastReachableIndex`, the last Option. If `End` went to
   the Row, which never scrolls, the list would not scroll to its end, and `End` would not load
   the next page. `ArrowDown` goes on to the Row. With no Option, `End` goes to the Row.
-- **It is pinned.** `Listbox` draws it as the last child of the `role="listbox"` element with
+- **It is pinned.** `ListboxView` draws it as the last child of the `role="listbox"` element with
   `position: sticky`, so it stays in the listbox and in view. `scrollToIndex` does nothing for it.
   The Row hides the Options behind it, so `scrollToRow` gets its height as `stickyBottom` and
   keeps the Active Option above it.
-- **Automatic moves skip it.** `firstEnabledIndex` and `lastEnabledIndex` skip both Rows. An
+- **Automatic moves skip it.** `firstReachableIndex` and `lastReachableIndex` skip both Rows. An
   open from either end, a new Search Query and a lost Active Option therefore land on an Option.
-- **The end of the list is before it.** `useListEnd` uses `lastEnabledIndex`, so the last
+- **The end of the list is before it.** `useListEnd` uses `lastReachableIndex`, so the last
   Option loads the next page. Otherwise only the Row would load it.
 - **It shows when the Search Query matches nothing.** The select-all Row does not, because it
   acts on the matches. The action Row acts on the Search Query, which the `#action` slot reads. The

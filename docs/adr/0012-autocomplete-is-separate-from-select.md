@@ -116,7 +116,7 @@ form.
 - **The listbox view and the open protocol are shared too, on the same side of the seam.**
   `base/listbox/` draws the Groups, the Options and the empty and first-load states for both
   hosts. `composables/useListboxOpen.ts` holds where the Active Option starts when the popup
-  opens and how it stays valid while the list changes. Neither holds policy. `Listbox` takes
+  opens and how it stays valid while the list changes. Neither holds policy. `ListboxView` takes
   what it draws as props, so an Autocomplete can pass a frozen view while it closes.
   `useListboxOpen` takes each host's answers as options: whether the popup may open, where an
   open that no key drove lands, and what replaces an Active Option that the list no longer

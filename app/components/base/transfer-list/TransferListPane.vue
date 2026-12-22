@@ -1,12 +1,12 @@
 <script setup lang="ts" generic="I, K extends Key = Key">
-import type { ListboxClickPart } from '../listbox/context'
-import type { ListboxIndicator } from '../listbox/Listbox.vue'
+import type { ListboxIndicator } from '../listbox/ListboxView.vue'
 import type { TransferEmptySlotProps, TransferFieldProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListMode, TransferListSide, TransferOption, TransferPaneVirtual } from './types'
 import type { ListOption } from '~/composables/useOptionList'
 import Button from '~/components/base/button/Button.vue'
 import Checkbox from '~/components/Checkbox.vue'
 import { provideListbox } from '../listbox/context'
-import Listbox from '../listbox/Listbox.vue'
+import ListboxView from '../listbox/ListboxView.vue'
+import { useInlineListbox } from '../listbox/useInlineListbox'
 import TransferListReorderMenu from './TransferListReorderMenu.vue'
 import { TRANSFER_ALL_ICONS, TRANSFER_ICONS } from './types'
 
@@ -92,7 +92,7 @@ const optionList = useOptionList<TransferOption<I, K>>({
   typeahead: true,
   componentName: 'TransferList',
 })
-const { groups, visibleOptions, activeKey, activeIndex, activeDescendantId, nav, navigate, firstEnabledIndex } = optionList
+const { groups, visibleOptions, activeIndex, activeOption, activeDescendantId, navigate } = optionList
 
 // A search over a list with no Items can only hide Items that arrive later.
 watch(() => props.options.length === 0, (empty) => {
@@ -106,7 +106,7 @@ const checkable = computed(() => props.indicator !== 'none')
 const hasCheckArea = computed(() => props.mode === 'click' && checkable.value)
 
 // Over the Visible Items, so Select all checks only what the list shows.
-const { isAllSelected, isSomeSelected, canSelectAllItems, selectableItems, toggleSelectAll, isItemChecked, selectItem } = useCheckbox({
+const { isAllSelected, isSomeSelected, canSelectAllItems, selectableItems, toggleSelectAll, selectItem } = useCheckbox({
   items: visibleOptions,
   valueAdapter: (option: PaneOption) => option.key as K,
   canSelectItemFn: option => !isLocked(option),
@@ -156,111 +156,31 @@ const rowReorderLabel = rowLabels('transfer_list.reorder_item')
 
 const pane = useTemplateRef<HTMLElement>('pane')
 const listbox = useTemplateRef<{ $el: HTMLElement }>('listbox')
-const { focused: hasFocus } = useFocusWithin(pane)
 
-/**
- * The Active Option follows the first match of the search until the user moves it. A parent
- * that filters `items` late then cannot leave it on a stale Option. See DESIGN.md.
- */
-let followsFirst = false
-
-function moveToFirst() {
-  const index = firstEnabledIndex()
-  if (visibleOptions.value[index]?.key !== activeKey.value) navigate(index)
-}
-
-function onUserMove() {
-  followsFirst = false
-}
-
-// A new search gives new Visible Options, and the watcher below moves the Active Option.
-watch(query, (value) => {
-  followsFirst = !!value.trim()
+const { activate, hoverIndex, check, toggleAll, onFocus, onListMousedown, onListKeydown: onListboxKeydown, fieldProps: listFieldProps, onOptionClick } = useInlineListbox({
+  list: optionList,
+  query,
+  root: pane,
+  listEl: () => listbox.value?.$el,
+  multiple: () => checkable.value,
+  isCheckable: option => !isLocked(option),
+  // In `click` mode the main action on a row is a Transfer. The check area only checks the row, and
+  // so does `Space` in a list with checks.
+  act(option, part, range) {
+    if (props.mode === 'click' && part === 'row') transferOne(option)
+    else check(option, range)
+  },
+  // `selectItem` never checks a Locked Item.
+  toggle: option => selectItem(option),
+  add: (options) => {
+    checked.value = [...checked.value, ...options.map(o => o.key as K)]
+  },
+  toggleAll: toggleSelectAll,
 })
-
-// A Transfer, or a change of the List Filter, can take the Active Option away. The Option that is
-// now at its position takes its place, so a keyboard user can continue from there.
-watch(visibleOptions, (now, before) => {
-  if (followsFirst && query.value.trim()) {
-    // Without the focus there is no Active Option to follow, and a search must not make one.
-    if (activeKey.value !== null || hasFocus.value) moveToFirst()
-    return
-  }
-  if (activeKey.value === null || activeIndex.value !== -1) return
-  const position = before.findIndex(option => option.key === activeKey.value)
-  navigate(Math.min(position, now.length - 1))
-})
-
-/** The list starts with no Active Option. Focus gives it one, and a return keeps it. */
-function onFocus() {
-  if (activeIndex.value === -1) navigate(firstEnabledIndex())
-}
-
-/** Without a scroll: a scroll under the pointer would move another row under it. */
-function activate(index: number) {
-  optionList.setActiveIndex(index)
-  onUserMove()
-}
-
-// Only the focus gives the list an Active Option. Without it, the `:hover` style shows the row.
-function hoverIndex(index: number) {
-  if (hasFocus.value && index !== activeIndex.value) activate(index)
-}
-
-/** The Key of the Option that the user last toggled, or reached with `Shift` and an arrow. A range starts here. */
-let anchor: Key | null = null
-
-// `selectItem` never checks a Locked Item, so no caller needs to test for one.
-function toggle(option: PaneOption) {
-  selectItem(option)
-  if (!isLocked(option)) anchor = option.key
-}
-
-/** Checks every Option from the anchor to `option`, and unchecks none. The anchor stays. */
-function checkRange(option: PaneOption) {
-  const options = visibleOptions.value
-  const to = options.indexOf(option)
-  const at = anchor === null ? -1 : options.findIndex(o => o.key === anchor)
-  const from = at === -1 ? to : at
-  const range = options.slice(Math.min(from, to), Math.max(from, to) + 1)
-    .filter(o => !isLocked(o) && !isItemChecked(o))
-  if (range.length) checked.value = [...checked.value, ...range.map(o => o.key as K)]
-  if (at === -1 && !isLocked(option)) anchor = option.key
-}
-
-function toggleAll() {
-  toggleSelectAll()
-  anchor = null
-}
 
 /** Transfers one row. A Locked Item stays. */
 function transferOne(option: PaneOption) {
   if (!isLocked(option)) emit('transfer', props.side, [option.item])
-}
-
-/** Checks or unchecks the row. With `range`, checks the rows from the anchor to it and unchecks none. */
-function check(option: PaneOption, range = false) {
-  if (range) checkRange(option)
-  else toggle(option)
-}
-
-/**
- * What the main action on a row does: a Transfer in `click` mode, otherwise a check. The main
- * action is a click on a row, `Enter` in the list or the search field, or `Space` in a list with
- * no checks. A click on the check area of a row in `click` mode only checks the row.
- */
-function actOn(option: PaneOption, range = false) {
-  if (props.mode === 'click') transferOne(option)
-  else check(option, range)
-}
-
-function activeOption(): PaneOption | undefined {
-  return visibleOptions.value[activeIndex.value]
-}
-
-function actOnActive() {
-  const option = activeOption()
-  if (option) actOn(option)
 }
 
 /**
@@ -312,84 +232,19 @@ function onMenuReorder(to: number) {
 function onListKeydown(event: KeyboardEvent) {
   if (props.reorderable && event.altKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
     event.preventDefault()
-    const option = activeOption()
-    if (option) reorderTo(option.key, activeIndex.value + (event.key === 'ArrowDown' ? 1 : -1))
+    if (activeOption.value) reorderTo(activeOption.value.key, activeIndex.value + (event.key === 'ArrowDown' ? 1 : -1))
     return
   }
-  const mod = event.ctrlKey || event.metaKey
-  if (event.key === ' ' || event.key === 'Enter') {
-    // Typeahead keeps Space inside a buffer, for a Label of two words.
-    if (event.key === ' ' && nav.isTyping()) return nav.handleKeydown(event)
-    event.preventDefault()
-    // A list with checks checks on `Space`. In `click` mode, `Enter` still Transfers.
-    if (event.key !== ' ' || !checkable.value) return actOnActive()
-    const option = activeOption()
-    if (option) check(option, event.shiftKey)
-    return
-  }
-  if (mod && !event.altKey && event.key.toLowerCase() === 'a') {
-    event.preventDefault()
-    // Without checks, one key must not Transfer every Item. The key does nothing there.
-    if (checkable.value) toggleAll()
-    return
-  }
-  // Without checks, the list has no range. `Shift` and an arrow only move the Active Option.
-  if (checkable.value && event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-    event.preventDefault()
-    nav.move(event.key === 'ArrowDown' ? 1 : -1, false)
-    onUserMove()
-    const option = activeOption()
-    if (!option || isLocked(option)) return
-    if (!isItemChecked(option)) selectItem(option)
-    anchor = option.key
-    return
-  }
-  if (nav.handleKeydown(event)) onUserMove()
-}
-
-/** The keys that the field gives to the list. The field keeps the others for its text. */
-const FIELD_LIST_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'])
-
-function onFieldKeydown(event: KeyboardEvent) {
-  if (event.key === 'Enter') {
-    event.preventDefault()
-    return actOnActive()
-  }
-  if (event.key === 'Escape' && query.value) {
-    // The search has text, so `Escape` clears it and does not close a dialog around the list.
-    event.preventDefault()
-    event.stopPropagation()
-    return setQuery('')
-  }
-  if (FIELD_LIST_KEYS.has(event.key) && !event.shiftKey && nav.handleKeydown(event)) onUserMove()
+  onListboxKeydown(event)
 }
 
 // The built-in search field and a field in the `#filter` slot both use this object, so their keys
 // and ARIA are the same.
 const fieldProps = computed<TransferFieldProps>(() => ({
-  'role': 'combobox',
-  'aria-expanded': 'true',
-  'aria-autocomplete': 'list',
+  ...listFieldProps.value,
   'aria-controls': listId,
-  'aria-activedescendant': activeDescendantId.value,
   'aria-describedby': describedBy.value,
-  'onFocus': onFocus,
-  'onKeydown': onFieldKeydown,
 }))
-
-function onOptionClick(option: PaneOption, event?: MouseEvent, part?: ListboxClickPart) {
-  // The press moved the Active Option already. A click with no press, such as one from
-  // assistive technology, must move it too.
-  activate(visibleOptions.value.indexOf(option))
-  if (part === 'check') check(option, event?.shiftKey)
-  else actOn(option, event?.shiftKey)
-}
-
-// The row's own press comes first, so `onFocus` finds its Active Option. See DESIGN.md, "The focus
-// stays on the list" and "Where the Active Option goes".
-function onListMousedown() {
-  if (!hasFocus.value) listbox.value?.$el.focus({ preventScroll: true, focusVisible: false })
-}
 
 provideListbox({
   ...optionList,
@@ -402,7 +257,7 @@ provideListbox({
 <template>
   <section
     ref="pane"
-    class="flex min-h-0 flex-1 flex-col rounded-lg border border-elevated"
+    class="inline-listbox flex min-h-0 flex-1 flex-col rounded-lg border border-elevated"
     data-slot="transfer-list-pane"
   >
     <!-- header -->
@@ -442,7 +297,6 @@ provideListbox({
     <div v-if="customFilter || searchable" class="border-t border-elevated px-3 py-2" data-slot="transfer-list-filter">
       <!-- One object: Vue does not camelize slot props, so `:set-query` would arrive as `set-query`. -->
       <slot name="filter" v-bind="{ list: side, query, setQuery, fieldProps }">
-        <!-- A combobox that is always expanded, so the arrows and `Enter` reach the list. See DESIGN.md. -->
         <input
           v-model="query"
           v-bind="fieldProps"
@@ -454,7 +308,7 @@ provideListbox({
       </slot>
     </div>
     <!-- options -->
-    <Listbox
+    <ListboxView
       :id="listId"
       ref="listbox"
       class="h-64 max-h-none max-w-none min-w-0 flex-auto overscroll-auto rounded-b-lg border-t border-elevated outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -530,7 +384,7 @@ provideListbox({
           </slot>
         </span>
       </template>
-    </Listbox>
+    </ListboxView>
     <span v-if="mode === 'click'" :id="hintId" class="sr-only">{{ t(checkable ? 'transfer_list.click_check_hint' : 'transfer_list.click_hint', { list: targetLabel }) }}</span>
     <span v-if="reorderable" :id="reorderHintId" class="sr-only">{{ t('transfer_list.reorder_hint') }}</span>
     <TransferListReorderMenu
@@ -546,18 +400,6 @@ provideListbox({
 </template>
 
 <style scoped>
-/*
- * The Active Option shows only while the pane has the focus. It stays when the focus leaves, so a
- * return continues from it. Without the focus, hover does not move it, so `:hover` shows the row.
- */
-[data-slot='transfer-list-pane']:not(:focus-within) :deep(.select-option[data-active]) {
-  background-color: transparent;
-}
-
-[data-slot='transfer-list-pane']:not(:focus-within) :deep(.select-option:not([data-disabled]):hover) {
-  background-color: var(--color-list-item-bg);
-}
-
 /* Devices with no hover always show the row button. */
 @media (hover: hover) {
   :deep(.transfer-row-icon) {

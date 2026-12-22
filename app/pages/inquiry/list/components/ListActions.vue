@@ -26,11 +26,10 @@ const {
   refetch,
 } = injectProductsRootContext()!
 
-function toggleColumn(column: ValueOf<typeof REPORT_INQUIRY_LIST_COLUMN>, checked: boolean) {
-  visibleColumns.value = checked
-    ? [...visibleColumns.value, column]
-    : visibleColumns.value.filter(c => c !== column)
-}
+const columnItems = computed(() => Object.values(REPORT_INQUIRY_LIST_COLUMN).map(value => ({
+  value,
+  label: t(`report_inquiry_management_list.table_column.${value}`),
+})))
 
 const toast = useToast()
 async function handleRemoveItem() {
@@ -216,26 +215,21 @@ async function handleSelfAssign() {
         <Icon name="icon-park-outline:full-screen-one" />
       </button>
       <Dropdown>
-        <button class="btn btn-text gap-1">
+        <button class="btn btn-text gap-1" aria-haspopup="listbox">
           <Icon class="-translate-x-1/4" name="ph:eye" />
           <span>View</span>
         </button>
         <template #popover>
-          <ul class="popover-list">
-            <li
-              v-for="column in Object.values(REPORT_INQUIRY_LIST_COLUMN)"
-              :key="column"
-              class="list-select-item"
-            >
-              <Checkbox
-                label-props="px-4 h-8 w-full items-center!"
-                :label="t(`report_inquiry_management_list.table_column.${column}`)"
-                :label-text-props="{ class: 'truncate select-none', title: t(`report_inquiry_management_list.table_column.${column}`) }"
-                :model-value="visibleColumns.includes(column)"
-                @update:model-value="checked => toggleColumn(column, checked)"
-              />
-            </li>
-          </ul>
+          <Listbox
+            v-model="visibleColumns"
+            multiple
+            autofocus
+            :items="columnItems"
+            item-value="value"
+            item-label="label"
+            class="max-h-[min(36rem,70vh)] border-0"
+            aria-label="Visible columns"
+          />
         </template>
       </Dropdown>
     </div>

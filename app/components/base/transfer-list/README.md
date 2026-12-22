@@ -291,7 +291,7 @@ This table is for `check` mode. For the keys that change in click mode, see
 | `Home`, `End` | The list | Moves the Active Option to the first or the last row. In the search field they move the caret. |
 | A printable character | The list | Moves the Active Option to the next row whose Label starts with the typed text. |
 | `Space`, `Enter` | The list | Checks or unchecks the Active Option. |
-| `Enter` | The search field | Checks or unchecks the Active Option. `Space` types a space. |
+| `Enter` | The search field | Checks or unchecks the Active Option. `Space` types a space. The `Enter` that ends an IME composition does nothing to the list. |
 | `Shift` + `ArrowDown`, `Shift` + `ArrowUp` | The list | Moves the Active Option and checks the row it reaches. |
 | `Shift` + `Space` | The list | Checks the rows from the anchor to the Active Option, and unchecks none. The anchor is the last row you toggled, or reached with `Shift` and an arrow. |
 | `Ctrl` + `A` (`⌘` + `A` on Apple) | The list | Checks every Visible Item that is not locked, or unchecks them all when all are checked. |

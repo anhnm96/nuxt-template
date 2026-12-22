@@ -1,30 +1,78 @@
 # Listbox — design
 
-`Listbox.vue` and `ListboxOption.vue` are the listbox that `Select` and `Autocomplete` show in
-their Popover. An application does not compose with them; only a host does. For how a host
-uses them — the props, the slots, `provideListbox` — see [README.md](./README.md).
+The folder has two components.
 
-They exist because the two hosts drew the same thing twice: the Group loop, the option row, the
-flat index, the empty state and the first-load state.
-[ADR-0012](../../../../docs/adr/0012-autocomplete-is-separate-from-select.md) keeps the two
-hosts separate in policy. This folder shares the view, which holds no policy.
+- **`Listbox.vue`** is the public one. It holds the value and has the focus. See
+  [README.md](./README.md).
+- **`ListboxView.vue`**, with `ListboxOption.vue`, is the internal view. It draws Groups, Options, the
+  empty state and the first-load state. It has no value, no keys and no focus. Its hosts are `Listbox`,
+  `Select`, `Autocomplete` and each list of a `TransferList`.
 
-## What it draws arrives as props, and the live state arrives as context
+```
+listbox/
+  Listbox.vue           the value, the search field, the box
+  useInlineListbox.ts   focus, keys and ranges of a list in the page; shared with TransferList
+  useSelectAll.ts       the select-all Row; shared with Select
+  ListboxView.vue       role="listbox"
+  ListboxOption.vue     role="option"
+  context.ts            the live state a host provides to the view
+  useVirtualRows.ts     the Virtual List
+```
+
+## Why `Listbox` is a host and not a mode of the view
+
+The view cannot own its list. `AutocompletePopup` passes it a frozen snapshot while the popup closes
+([below](#the-view-what-it-draws-arrives-as-props-and-the-live-state-arrives-as-context)), so what it draws must come from outside. A `Listbox` that did both would take
+`groups` and `state` in one mode and `items` and `v-model` in the other, and would throw or not
+without a provider. `Listbox` is one more host instead. The view needed one addition for it: the
+checkbox of a Row shows the mixed state of select-all.
+
+PrimeVue does the opposite: its `Listbox` owns the value, and `PickList` wraps it. That does not fit
+`TransferListPane`, whose rows also Transfer, reorder and hold buttons. `Listbox` would need props that
+only that one host uses.
+
+## A listbox in the page
+
+A list in a popup has its focus elsewhere: on the trigger or on a field. `Listbox` and the lists of a
+`TransferList` have it themselves. `useInlineListbox` holds what follows from that: where the Active
+Option goes, the keys of the list and of its search field, and ranges. It holds no value. A host says
+what an action does to an Option (`act`), because a row of a `TransferList` can Transfer.
+
+`TransferList`'s [DESIGN.md](../transfer-list/DESIGN.md) has the reasons for the focus on the list, for
+the `combobox` role of the field and for a range that only checks. They hold here too. `Listbox`
+decides these for itself:
+
+- **The arrows never select.** In a single list of ui-sdk they do. Here a move and a change are never
+  the same key, as in `Select` and `TransferList`, so a watcher on `v-model` does not run on each arrow
+  key.
+- **The keyboard reaches a disabled Option.** `Select` skips it. A `Listbox` is always on screen, so a
+  value that must stay selected is content that a keyboard user must find. `skipDisabled: false` of
+  `useOptionList` does this, and the host refuses the action.
+- **The focus starts on the Selected Option of a single list, and on the first Option of a `multiple`
+  one.** The first of many Selected Options can be far down the list. A single list also scrolls to
+  its Selected Option on mount, because nothing else shows it.
+- **The default indicator depends on the mode.** In a list that is always in view, a checkbox tells
+  the user that several Options can be selected. `Select` shows a tick in both modes.
+- **`autofocus` is a prop.** `Menu` takes the focus whenever a Popover holds it. A `Listbox` can be in
+  a Popover beside other fields.
+- **The title and the count belong to the page.** They are layout, and a consumer can have its own.
+
+## The view: what it draws arrives as props, and the live state arrives as context
 
 The two halves are separate on purpose.
 
-- **Props on `Listbox`:** `state`, `groups`, `query`, the ids and the texts. These decide what
+- **Props on `ListboxView`:** `state`, `groups`, `query`, the ids and the texts. These decide what
   is on screen.
 - **`ListboxContext` for `ListboxOption`:** `activeKey`, `isSelected`, `setActiveIndex`,
   `onOptionPress` and `onOptionSelect`. These decide how a row that is already on screen looks
   and what a press or a click on it does.
-- **`ListboxContext` for `Listbox`:** `virtual` and `setScrollToIndex`. `virtual` is a mode and
+- **`ListboxContext` for `ListboxView`:** `virtual` and `setScrollToIndex`. `virtual` is a mode and
   not content, so no host freezes it, and the context saves a prop through each host's popup.
 
 `AutocompletePopup` is the reason. It freezes what it draws from the moment the popup starts to
 close, because Abandon writes both models during the leave transition, and a live list would
-change from "No results" to every Option while it fades. A `Listbox` that read `groups` from
-the list itself could not be frozen from outside. A `Listbox` that takes `groups` as a prop
+change from "No results" to every Option while it fades. A `ListboxView` that read `groups` from
+the list itself could not be frozen from outside. A `ListboxView` that takes `groups` as a prop
 draws whatever snapshot its host passes.
 
 The rows keep reading live state. Nothing is navigable while the popup closes, so a live
@@ -32,14 +80,15 @@ highlight on a frozen list is not visible.
 
 ## The three states are ordered by the host
 
-`state` is `loading`, `options` or `empty`. `Listbox` does not compute it. The two hosts mean
-different things by a first load: `Select` refuses to open at all while it loads with nothing
-to show, and `Autocomplete` opens and shows the spinner, because the keystroke that starts the
-request is the one that opens the popup.
+`state` is `loading`, `options` or `empty`. `ListboxView` does not compute it. The hosts mean
+different things by a first load. `Select` refuses to open at all while it loads with nothing
+to show. `Autocomplete` opens and shows the spinner, because the keystroke that starts the
+request is the one that opens the popup. `Listbox` is always in view, so it shows the spinner in its
+box. A `TransferList` has no first load.
 
 While `state` is `loading`, no element carries the listbox `id`. A host must then remove
 `aria-controls` from its control. Each host takes both answers from one condition:
-`isBlocked` in `useSelect`, and `isLoadingFirstPage` in `useAutocomplete`.
+`isBlocked` in `useSelect`, `isLoadingFirstPage` in `useAutocomplete`, and `state` in `Listbox`.
 
 ## The flat index is computed here
 
@@ -48,16 +97,16 @@ Options render per Group and navigate as one flat list of Visible Options. `layo
 its index within Visible Options. Pointer hover passes that index to `setActiveIndex`, and a
 press passes it to `onOptionPress`.
 
-## `Listbox` scrolls, and the model does not
+## `ListboxView` scrolls, and the model does not
 
 Nothing in the list has DOM focus
 ([ADR-0001](../../../../docs/adr/0001-select-uses-aria-activedescendant.md)), so the browser
-does not show the Active Option by itself. `Listbox` gives `useOptionList` a `scrollToIndex`
+does not show the Active Option by itself. `ListboxView` gives `useOptionList` a `scrollToIndex`
 function through `setScrollToIndex`. `navigate` calls it for a key, and `positionOnOpen` calls
 it for an open. The model does not read the document.
 
 The reason is the Virtual List: the Active Option can be a Row that is not in the document
-(`End`, `PageDown`, Typeahead, the Selected Option when the popup opens), and only `Listbox`
+(`End`, `PageDown`, Typeahead, the Selected Option when the popup opens), and only `ListboxView`
 knows where that Row is. One owner for both modes is simpler than a model that knows two.
 
 Only keyboard navigation scrolls. Pointer hover calls `setActiveIndex`, which does not; the
@@ -102,7 +151,7 @@ Rows are measured, a far jump that goes to an estimate and then corrects, and be
 the test DOM cannot cover, because it has no layout. `virtual` is opt-in, so a list with rows
 of different heights keeps the mode that renders every Row.
 
-`Listbox` writes the height on each Row as an inline style. The number that the layout counts
+`ListboxView` writes the height on each Row as an inline style. The number that the layout counts
 with and the height that the browser draws then cannot differ. The space above a Group label
 (`mt-1` without `virtual`) is removed in a Virtual List for the same reason: every label Row
 must have one height.
@@ -125,7 +174,7 @@ virtual `Tree` uses it too.
 ### One template, and the Groups keep their wrappers
 
 `rendered` in `useVirtualRows` gives Groups with their rendered Options. Without `virtual`
-that is every Group with every Option, so `Listbox` has one template for both modes.
+that is every Group with every Option, so `ListboxView` has one template for both modes.
 
 A Group that has a Rendered Row is rendered with its label and with its full height: a spacer
 before and after its rendered Options holds the height of the others. Two things follow.
@@ -141,7 +190,7 @@ and one between two rendered Groups that are not next to each other.
 
 `aria-activedescendant` must name an element that is in the document. A scroll with the wheel
 or the scrollbar does not move the Active Option, so it can take that Option far from the view.
-`Listbox` therefore passes the index of the Active Option to `useVirtualRows` as `keep`, and
+`ListboxView` therefore passes the index of the Active Option to `useVirtualRows` as `keep`, and
 `rowsBetween` renders that Option also when it is outside the range. It is the same fix as
 `keep` in the virtualizer of ui-sdk
 (`packages/core/src/foundation/lists/virtualizer.ts`). A `reorderable` list passes the index to
@@ -188,9 +237,9 @@ browser computes the same values.
 ## Loading more at the end
 
 A host with `loadMore` loads the next page when the user reaches the end of the list.
-`composables/useListEnd.ts` decides; `Listbox` and the Active Option only report.
+`composables/useListEnd.ts` decides; `ListboxView` and the Active Option only report.
 
-- **Three ways reach the end.** A scroll within `END_DISTANCE` of the end, which `Listbox`
+- **Three ways reach the end.** A scroll within `END_DISTANCE` of the end, which `ListboxView`
   checks on each scroll and after each render. The Active Option on the last enabled Option,
   by the keyboard or the pointer. A list too short to scroll is at its end after its first
   render. Disabled Options after the last enabled one cannot take the Active Option, so they
@@ -244,14 +293,14 @@ show.
 
 ## Reorder by drag
 
-With `reorderable`, the Listbox renders its Rows through `DragList`. The Listbox already owns
+With `reorderable`, the ListboxView renders its Rows through `DragList`. The ListboxView already owns
 the Rows and the Virtual List, so the drag goes beside them. A slot that let the host render
 `DragList` itself would have to copy the keys, `aria-posinset` and the window of the Virtual
 List. Why `TransferList` reorders at all is in ADR-0025.
 
 - **`DragList` orders a copy.** It moves the dragged Option inside its own array during the
   drag. The copy is `dragOptions`, and `groups` keep the old order. On `dragend`, `DragList`
-  sends `move` for a drop in the list, and the Listbox emits `reorder` with the Key and the new
+  sends `move` for a drop in the list, and the ListboxView emits `reorder` with the Key and the new
   index of that Option. `from` is also an index in `groups`, because the copy has their order
   until the drag starts. After each drag the copy goes back to `groups`, and a host that takes
   the move writes new `groups` in the same tick.
@@ -267,7 +316,7 @@ List. Why `TransferList` reorders at all is in ADR-0025.
 - **One Group with no label.** A drag in `DragList` is a move in one flat array. A move across
   Group labels would need a rule for the Group of the moved Option.
 - **In a Virtual List, `DragList` keeps the Active Option.** `useVirtualRows` gets no `keep`,
-  so the Rows are one run, and `visible` gives that run to `DragList`. The Listbox passes the
+  so the Rows are one run, and `visible` gives that run to `DragList`. The ListboxView passes the
   Active Option to the `keep` prop of `DragList` instead. A second run would mount `DragList`
   again when it comes or goes, also in the middle of a drag. The kept Row is out of the flow
   and not visible, and the spacers count it at its real position. During a drag, `DragList`
@@ -276,9 +325,173 @@ List. Why `TransferList` reorders at all is in ADR-0025.
 - **Every host imports `DragList`.** `Select` and `Autocomplete` carry it with no use for it. A
   lazy import is possible later, if the size matters.
 
+## `ListboxView`: the host contract
+
+This section is for a new host over [`useOptionList`](../../../composables/useOptionList.ts). An
+application uses `Listbox`, `Select`, `Autocomplete` or `TransferList` instead.
+
+```vue
+<script setup lang="ts">
+import { provideListbox } from '~/components/base/listbox/context'
+import ListboxView from '~/components/base/listbox/ListboxView.vue'
+
+interface Fruit {
+  id: string
+  name: string
+}
+
+const items: Fruit[] = [
+  { id: 'apple', name: 'Apple' },
+  { id: 'pear', name: 'Pear' },
+  { id: 'plum', name: 'Plum' },
+]
+const id = useId()
+const listboxId = `${id}-listbox`
+const query = ref('')
+const selected = ref<string[]>([])
+
+const list = useOptionList<Fruit>({
+  items,
+  accessors: { itemLabel: 'name', itemValue: 'id' },
+  id,
+  query,
+  selectedValues: selected,
+  componentName: 'FruitFilter',
+})
+const { groups, visibleOptions, activeOption, activeDescendantId, nav } = list
+
+// A click on an Option calls the second argument.
+provideListbox(list, (option) => {
+  selected.value = [option.value]
+})
+
+function onKeydown(event: KeyboardEvent) {
+  if (nav.handleKeydown(event)) return
+  if (event.key !== 'Enter' || !activeOption.value) return
+  event.preventDefault()
+  selected.value = [activeOption.value.value]
+}
+</script>
+
+<template>
+  <input
+    v-model="query"
+    role="combobox"
+    aria-label="Fruit"
+    aria-expanded="true"
+    aria-autocomplete="list"
+    :aria-controls="listboxId"
+    :aria-activedescendant="activeDescendantId"
+    @keydown="onKeydown"
+  >
+  <ListboxView
+    :id="listboxId"
+    :state="visibleOptions.length ? 'options' : 'empty'"
+    :groups="groups"
+    :query="query"
+    empty-text="No fruit"
+  />
+</template>
+```
+
+> **A host must call `provideListbox` first.** `ListboxView` and its Rows inject `ListboxContext`, and
+> they throw when no ancestor provides it. `provideListbox` is in `context.ts` of this folder and
+> is not auto-imported.
+
+`ListboxView` takes what it draws as props and reads the live state from the context. The host
+keeps the rest.
+
+| The host does | How |
+| --- | --- |
+| Builds the list | `useOptionList`. Pass its `groups` to the `groups` prop. |
+| Provides the live state | `provideListbox(list, onOptionSelect, virtual?)`. `list` is the return value of `useOptionList`. |
+| Decides what a click does | `onOptionSelect(option)`. Replace, toggle or commit, and close the popup if there is one. `ListboxView` does not call it for a disabled Option. |
+| Handles the keys | `nav.handleKeydown(event)` on the element that has focus. `ListboxView` has no key handler. |
+| Names the Active Option | `aria-activedescendant` on the element that has focus, from `activeDescendantId`. |
+| Chooses the state | The `state` prop. See the next section. |
+
+`ListboxView` gives `useOptionList` the function that scrolls an Option into view. Keyboard
+movement through `nav` or `navigate` then scrolls the list. Pointer hover moves the Active
+Option and does not scroll.
+
+One `provideListbox` call serves one `ListboxView`. The list keeps one scroll function, so a second
+`ListboxView` below the same provider replaces the function of the first.
+
+### State
+
+`state` is one of three values. `ListboxView` does not compute it, because hosts mean different
+things by a first load.
+
+| `state` | What renders |
+| --- | --- |
+| `'loading'` | The `#loading` slot, or a spinner. **No element has the listbox `id`.** |
+| `'options'` | `groups`. |
+| `'empty'` | The listbox with the `#empty` slot, or `emptyText`. |
+
+Give `loading` priority over `empty`: a first load has no result to report yet. While `state`
+is `loading`, remove `aria-controls` and `aria-activedescendant` from the control, because the
+id that they name is not in the document.
+
+### Props, events and slots
+
+| Prop | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `id` | `string` | — *(required)* | The id of the listbox element. The control names it in `aria-controls`. |
+| `state` | `'loading' \| 'options' \| 'empty'` | — *(required)* | What renders. See [State](#state). |
+| `groups` | `ListGroup<any>[]` | — *(required)* | The Groups to draw while `state` is `options`. A Group with an empty `label` renders its Options with no heading. |
+| `labelledBy` | `string` | — | The id of the element that labels the listbox. |
+| `multiselectable` | `boolean` | `false` | Sets `aria-multiselectable`. It does not change what a click does. |
+| `emptyText` | `string` | — | The text of the empty state. It has no default, so the empty state is blank without it or the `#empty` slot. |
+| `query` | `string` | — | Passed to the `#empty` slot. |
+| `indicator` | `ListboxIndicator` (`'tick' \| 'checkbox' \| 'none'`) | `'tick'` | How a Row shows that it is selected: a check mark, or a checkbox that is only a picture of `aria-selected`. A screen reader hears the same in both. `none` is for Rows that are actions, not choices: a Row has no `aria-selected` and no tick slot. |
+| `checkArea` | `boolean` | `false` | Only the check area of a Row checks it, and the host gives the rest of the Row another action. `onOptionSelect` gets `part: 'check'` for a click on the check area. Use it with `indicator="checkbox"`. |
+| `reorderable` | `boolean` | `false` | A drag from the element with `data-reorder-handle` in a Row moves the Row. The host puts that element in the `#option` slot. Use it only with one Group that has no label. Needs Pinia. |
+
+A click on an Option calls `onOptionSelect` from the context, not an event.
+
+| Event | Payload | When |
+| --- | --- | --- |
+| `reorder` | `key: Key`, `to: number` | On a drop in the list after a drag with `reorderable`. `key` is the dragged Option, and `to` is its new index. The Rows go back to the order of `groups`, so the host writes the move. A drop outside the list, or `Escape`, does not emit. |
+
+| Slot | Props | Content |
+| --- | --- | --- |
+| `loading` | — | Replaces the spinner while `state` is `loading`. |
+| `group` | `group: ListGroup` | The content of a Group label. Default: `group.label`. |
+| `option` | `option: ListOption`, `selected: boolean`, `active: boolean` | The content of an Option, beside the tick. Default: the Label in one line, cut with an ellipsis. |
+| `empty` | `query: string` | Replaces `emptyText`. `query` is an empty string when the prop is not set. |
+
+The third argument of `provideListbox` is a getter for the host's `virtual` value. A press on a Row
+calls `onOptionPress(index)` when the host gives it.
+
+### Pointer
+
+| Input | Result |
+| --- | --- |
+| Pointer moves over an Option | The Option becomes the Active Option. The list does not scroll. A disabled Option does not become active. |
+| Press on an Option | Focus stays where it is; `mousedown` is cancelled. Calls `onOptionPress(index)` when the host gives it. A disabled Option does not call it. |
+| Press on the `data-reorder-handle` element of a Row, with `reorderable` | `mousedown` is not cancelled, so a drag can start. Calls `onOptionPress(index)`, also for a disabled Option. |
+| Click on an Option | Calls `onOptionSelect(option, event, part)`. `part` is `check` for a click on the check area with `checkArea`, otherwise `row`. A disabled Option does nothing. |
+| Drag from the `data-reorder-handle` element of a Row, with `reorderable` | The Rows change places under the pointer. The list scrolls near its top and bottom edges. |
+| Pointer over the area that checks a Row | An unchecked checkbox shows its `--background` colour, the primary colour by default, on its border. The area is the Row, or with `checkArea` only the check area. The Active Option of the keyboard shows no border. |
+
+### Limits
+
+- **The `option` slot is not typed by the Item.** `groups` is `ListGroup<any>[]`, so
+  `option.item` is `any`. A host that forwards the slot gives it the type.
+- **`multiselectable` is only an attribute.** The host's `onOptionSelect` and
+  `selectedValues` decide whether a click replaces or toggles.
+- **A press on an Option does not move focus.** That keeps focus on the host's control. It
+  also means that a focusable element in the `option` slot does not take focus from a mouse
+  press. The exception is a press on the `data-reorder-handle` element with `reorderable`: the
+  browser gives the focus to the nearest focusable ancestor, so a drag can start. Use
+  `reorderable` only in a host whose listbox has the focus, as `TransferList` does.
+
 ## Out of scope
 
 - **`TimePicker`'s columns.** They are a pointer aid with no Active Option, one for each
   Segment of one field. See `base/time-picker/DESIGN.md`.
 - **`Menu`.** A menu is not a listbox
   ([ADR-0009](../../../../docs/adr/0009-menus-are-menus-not-listboxes.md)).
+- **`reorderable`, `loadMore` and `externalFilter` on `Listbox`.** The view and `useListEnd` can do the
+  first two. No consumer needs them yet.
+- **A hidden input for a native form submit.** `Select` has none either.

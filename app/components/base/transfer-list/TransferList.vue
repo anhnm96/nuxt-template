@@ -3,7 +3,7 @@ import type { OptionAccessor } from '~/composables/useOptionList'
 </script>
 
 <script setup lang="ts" generic="I, K extends Key = Key">
-import type { ListboxIndicator } from '../listbox/Listbox.vue'
+import type { ListboxIndicator } from '../listbox/ListboxView.vue'
 import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListMode, TransferListSide, TransferOption, TransferPaneVirtual, TransferVirtualProp } from './types'
 import Button from '~/components/base/button/Button.vue'
 import { readAccessor, readKey } from '~/composables/useOptionList'
@@ -110,7 +110,7 @@ function optionHeightOf({ optionHeight }: Exclude<TransferVirtualProp, boolean>,
 
 /**
  * The `virtual` of one list, with its own `optionHeight`. Equal values keep the object, so a
- * render of this component with an inline `virtual` does not render the pane again. Listbox
+ * render of this component with an inline `virtual` does not render the pane again. ListboxView
  * keeps its own heights by value, so this saves only the pane render.
  */
 function listVirtual(side: TransferListSide) {
