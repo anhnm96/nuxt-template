@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue'
 import type { Popover } from './usePopover'
-import { POPOVER_HOST } from './usePopover'
+import { PARENT_POPOVER, POPOVER_HOST } from './usePopover'
 
 /**
  * Renders what `usePopover` positions: the teleport, the leave transition and the surface.
@@ -10,7 +10,7 @@ import { POPOVER_HOST } from './usePopover'
  * composable cannot own them — they are markup — and copying them is how `ContextMenu`
  * ended up with a focus-restore race the `Dropdown` copy had already fixed. See ADR-0013.
  */
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   popover: Popover
   /** Vue transition name. */
   transition?: string
@@ -26,6 +26,13 @@ withDefaults(defineProps<{
   transition: 'popover',
   slotName: 'popover',
 })
+
+// The components stay nested when the teleport puts their elements side by side, so the inner Popover
+// registers with the outer one.
+const parent = inject(PARENT_POPOVER, null)
+provide(PARENT_POPOVER, props.popover)
+parent?.nested.add(props.popover)
+onBeforeUnmount(() => parent?.nested.delete(props.popover))
 </script>
 
 <template>

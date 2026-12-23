@@ -5,9 +5,11 @@ import type { ListOption } from '~/composables/useOptionList'
 import Button from '~/components/base/button/Button.vue'
 import Checkbox from '~/components/Checkbox.vue'
 import { provideListbox } from '../listbox/context'
+import ListboxReorder from '../listbox/ListboxReorder.vue'
+import ListboxReorderHandle from '../listbox/ListboxReorderHandle.vue'
 import ListboxView from '../listbox/ListboxView.vue'
 import { useInlineListbox } from '../listbox/useInlineListbox'
-import TransferListReorderMenu from './TransferListReorderMenu.vue'
+import { useListboxReorder } from '../listbox/useListboxReorder'
 import { TRANSFER_ALL_ICONS, TRANSFER_ICONS } from './types'
 
 const props = defineProps<{
@@ -38,12 +40,14 @@ const props = defineProps<{
   mode: TransferListMode
   /** Each row gets a handle that drags the row and opens the Reorder menu. `Alt` and an arrow move the Active Option. */
   reorderable?: boolean
+  /** Announces a Reorder in the live region that the two lists share. */
+  announce: (text: string) => void
 }>()
 
 const emit = defineEmits<{
   transfer: [list: TransferListSide, options: TransferOption<I, K>[]]
-  /** `keys` is the new order of every Key of `options`. `moved` is the Key of the row that moved. */
-  reorder: [keys: K[], moved: K]
+  /** `keys` is the new order of every Key of `options`. */
+  reorder: [keys: K[]]
 }>()
 
 defineSlots<{
@@ -92,7 +96,7 @@ const optionList = useOptionList<TransferOption<I, K>>({
   typeahead: true,
   componentName: 'TransferList',
 })
-const { groups, visibleOptions, activeIndex, activeOption, activeDescendantId, navigate } = optionList
+const { groups, visibleOptions, activeDescendantId } = optionList
 
 // A search over a list with no Items can only hide Items that arrive later.
 watch(() => props.options.length === 0, (empty) => {
@@ -131,28 +135,23 @@ const checkedCount = computed(() => {
 })
 
 /**
- * A cache of the label `key` for each row, with the Label of the row as `item`. A row formats
- * its label when it first renders, not on each check. A Transfer keeps the cache, and a Virtual
- * List formats only the rows it renders. A change of the locale or of `params` makes a new cache.
+ * A cache of the label of the Transfer button for each row. A row formats its label when it first
+ * renders, not on each check. A Transfer keeps the cache, and a Virtual List formats only the rows
+ * it renders. A change of the locale or of `targetLabel` makes a new cache.
  */
-function rowLabels(key: string, params: () => Record<string, string> = () => ({})) {
-  return computed(() => {
-    const lang = locale.value
-    const shared = params()
-    const cache = new WeakMap<TransferOption<I, K>, string>()
-    return (option: TransferOption<I, K>) => {
-      let label = cache.get(option)
-      if (label === undefined) {
-        label = t(key, { ...shared, item: option.label }, { locale: lang })
-        cache.set(option, label)
-      }
-      return label
+const rowTransferLabel = computed(() => {
+  const lang = locale.value
+  const list = props.targetLabel
+  const cache = new WeakMap<TransferOption<I, K>, string>()
+  return (option: TransferOption<I, K>) => {
+    let label = cache.get(option)
+    if (label === undefined) {
+      label = t('transfer_list.move_item_to', { list, item: option.label }, { locale: lang })
+      cache.set(option, label)
     }
-  })
-}
-
-const rowTransferLabel = rowLabels('transfer_list.move_item_to', () => ({ list: props.targetLabel }))
-const rowReorderLabel = rowLabels('transfer_list.reorder_item')
+    return label
+  }
+})
 
 const pane = useTemplateRef<HTMLElement>('pane')
 const listbox = useTemplateRef<{ $el: HTMLElement }>('listbox')
@@ -183,59 +182,22 @@ function transferOne(option: PaneOption) {
   if (!isLocked(option)) emit('transfer', props.side, [option.item])
 }
 
-/**
- * A move needs the whole list on screen. With a search or a List Filter, a row could pass
- * hidden rows, and the user could not see where it lands.
- */
-const canReorder = computed(() => !!props.reorderable && visibleOptions.value.length === props.options.length)
-
-/**
- * Reorders the row with `key` to the index `to` in `options`, for a drag, the menu and the keys.
- * After the parent writes the new order, the Active Option goes to the row and the list scrolls
- * to it.
- */
-function reorderTo(key: Key, to: number) {
-  const keys = props.options.map(o => o.key)
-  if (!canReorder.value || !moveItem(keys, keys.indexOf(key as K), clamp(to, 0, keys.length - 1))) return
-  emit('reorder', keys, key as K)
-  nextTick(() => {
-    const index = visibleOptions.value.findIndex(o => o.key === key)
-    if (index !== -1) navigate(index)
-  })
-}
-
-const reorderMenuOpen = ref(false)
-/**
- * The row that opened the Reorder menu, its index in `options`, and its handle. `null` until the
- * first open, and the menu mounts then. It stays after a close, so the closing menu keeps its label.
- */
-const reorderMenu = shallowRef<{ option: PaneOption, index: number, anchor: HTMLElement } | null>(null)
-
-/**
- * The menu acts on the row that opened it. The row is kept here, so a move of the Active Option
- * does not render the closed menu again. `canReorder` makes the Visible Items all the Items, so
- * the index in the Visible Items is also the index in `options`. A click with no press, such as
- * one from assistive technology, also makes the row the Active Option.
- */
-function openReorderMenu(option: PaneOption, event: MouseEvent) {
-  if (!canReorder.value) return
-  const index = visibleOptions.value.indexOf(option)
-  activate(index)
-  reorderMenu.value = { option, index, anchor: event.currentTarget as HTMLElement }
-  reorderMenuOpen.value = true
-}
-
-function onMenuReorder(to: number) {
-  if (reorderMenu.value) reorderTo(reorderMenu.value.option.key, to)
-}
+const reorder = useListboxReorder({
+  list: optionList,
+  enabled: () => !!props.reorderable,
+  // The List Filter runs before the list gets the Items.
+  suspended: () => filteredOptions.value.length !== props.options.length,
+  activate,
+  move(from, to) {
+    const keys = props.options.map(o => o.key)
+    moveItem(keys, from, to)
+    emit('reorder', keys)
+  },
+})
+const { canReorder, reorderTo, openMenu } = reorder
 
 function onListKeydown(event: KeyboardEvent) {
-  if (props.reorderable && event.altKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-    event.preventDefault()
-    if (activeOption.value) reorderTo(activeOption.value.key, activeIndex.value + (event.key === 'ArrowDown' ? 1 : -1))
-    return
-  }
-  onListboxKeydown(event)
+  if (!reorder.handleKeydown(event)) onListboxKeydown(event)
 }
 
 // The built-in search field and a field in the `#filter` slot both use this object, so their keys
@@ -358,24 +320,13 @@ provideListbox({
             <Icon v-bind="TRANSFER_ICONS[side]" />
           </button>
         </template>
-        <!--
-          A pointer control, as the row button is: the keyboard Reorders a row with `Alt` and an
-          arrow. A drag starts here, and a click opens the Reorder menu. See DESIGN.md, "Reordering".
-          The hit area also covers `py-1.5` and `pe-2` of `.select-option`. A Locked Item can
-          Reorder, so the handle takes pointer events in its row, which takes none.
-        -->
-        <span
+        <ListboxReorderHandle
           v-if="reorderable"
-          aria-hidden="true"
-          class="hit-area-e-2 hit-area-y-1.5 pointer-events-auto flex shrink-0 cursor-grab items-center self-stretch px-1 text-muted select-none hover:text-bold data-disabled:cursor-not-allowed data-disabled:opacity-40 data-disabled:hover:text-muted"
-          :title="rowReorderLabel(option.item)"
-          :data-disabled="canReorder ? undefined : ''"
-          data-reorder-handle
-          data-slot="transfer-list-reorder-handle"
-          @click.stop="openReorderMenu(option, $event)"
-        >
-          <Icon name="mdi:drag-vertical" />
-        </span>
+          :label="option.label"
+          :disabled="!canReorder"
+          slot-name="transfer-list-reorder-handle"
+          @click.stop="openMenu(option, $event)"
+        />
       </template>
       <template #empty>
         <span data-slot="transfer-list-empty">
@@ -386,15 +337,13 @@ provideListbox({
       </template>
     </ListboxView>
     <span v-if="mode === 'click'" :id="hintId" class="sr-only">{{ t(checkable ? 'transfer_list.click_check_hint' : 'transfer_list.click_hint', { list: targetLabel }) }}</span>
-    <span v-if="reorderable" :id="reorderHintId" class="sr-only">{{ t('transfer_list.reorder_hint') }}</span>
-    <TransferListReorderMenu
-      v-if="reorderable && reorderMenu"
-      v-model:open="reorderMenuOpen"
-      :anchor="reorderMenu.anchor"
-      :label="rowReorderLabel(reorderMenu.option.item)"
-      :index="reorderMenu.index"
+    <ListboxReorder
+      v-if="reorderable"
+      :hint-id="reorderHintId"
+      :reorder="reorder"
       :count="options.length"
-      @reorder="onMenuReorder"
+      :announce="announce"
+      menu-slot-name="transfer-list-reorder-menu"
     />
   </section>
 </template>

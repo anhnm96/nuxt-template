@@ -4,6 +4,7 @@
  * caret, and no host has to whitelist its own reference.
  */
 import { flushPromises, mount } from '@vue/test-utils'
+import { h } from 'vue'
 import { realClickOutside } from '../../../../tests/utils/clickOutside'
 import { addPopoverHost } from '../../../../tests/utils/popoverHost'
 import Popover from './Popover.vue'
@@ -56,6 +57,64 @@ describe('popover click-outside', () => {
     await flushPromises()
     expect(wrapper.props('open')).toBe(true)
     wrapper.unmount()
+  })
+
+  /** A Popover in the content of another one is teleported beside it, not inside it. */
+  describe('with a Popover in its content', () => {
+    async function mountNested() {
+      addPopoverHost()
+      const outside = document.createElement('button')
+      document.body.appendChild(outside)
+      const open = reactive({ outer: true, inner: true, innermost: true })
+      const popover = (name: keyof typeof open, content: () => any) => {
+        const setOpen = (value: boolean) => {
+          open[name] = value
+        }
+        return h(Popover, { 'open': open[name], 'onUpdate:open': setOpen }, {
+          default: () => h('button', { class: `${name}-reference` }),
+          popover: () => [h('p', { class: `${name}-body` }), content()],
+        })
+      }
+      const wrapper = mount({
+        render: () => popover('outer', () => popover('inner', () => popover('innermost', () => null))),
+      }, { attachTo: document.body, global: { directives: { clickOutside: realClickOutside() } } })
+      await flushPromises()
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      const click = async (el: HTMLElement) => {
+        el.click()
+        await flushPromises()
+        return { ...open }
+      }
+      return { wrapper, open, outside, click, body: (name: string) => document.querySelector<HTMLElement>(`.${name}-body`)! }
+    }
+
+    it('stays open on a click in a Popover below it, at any depth', async () => {
+      const { wrapper, click, body } = await mountNested()
+      expect(await click(body('innermost'))).toEqual({ outer: true, inner: true, innermost: true })
+      wrapper.unmount()
+    })
+
+    it('dismisses only the Popovers below the one that gets the click', async () => {
+      const { wrapper, click, body } = await mountNested()
+      expect(await click(body('inner'))).toEqual({ outer: true, inner: true, innermost: false })
+      expect(await click(body('outer'))).toEqual({ outer: true, inner: false, innermost: false })
+      wrapper.unmount()
+    })
+
+    it('dismisses all of them on a click outside', async () => {
+      const { wrapper, click, outside } = await mountNested()
+      expect(await click(outside)).toEqual({ outer: false, inner: false, innermost: false })
+      wrapper.unmount()
+    })
+
+    it('stays open on a click that closes the Popover below it', async () => {
+      const { wrapper, open, click, body } = await mountNested()
+      body('innermost').addEventListener('click', () => {
+        open.innermost = false
+      })
+      expect(await click(body('innermost'))).toEqual({ outer: true, inner: true, innermost: false })
+      wrapper.unmount()
+    })
   })
 })
 
@@ -124,6 +183,26 @@ describe('popover focus restore', () => {
     await flushPromises()
     await afterRestore()
     expect(document.activeElement).toBe(reference)
+    wrapper.unmount()
+  })
+
+  it('returns focus also when the Popover mounts open', async () => {
+    addPopoverHost()
+    const before = document.createElement('button')
+    document.body.appendChild(before)
+    before.focus()
+    const wrapper = mount(Popover, {
+      props: { open: true },
+      slots: { default: '<span />', popover: '<button class="inside" />' },
+      attachTo: document.body,
+      global: { directives: { clickOutside: {} } },
+    })
+    await flushPromises()
+    document.querySelector<HTMLButtonElement>(`${POPOVER_HOST} .inside`)!.focus()
+    await wrapper.setProps({ open: false })
+    await flushPromises()
+    await afterRestore()
+    expect(document.activeElement).toBe(before)
     wrapper.unmount()
   })
 

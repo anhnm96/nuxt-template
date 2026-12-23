@@ -133,7 +133,9 @@ It measures the consumer's own element rather than a wrapper that merely contain
 
 - **Focus trapping.** The Popover is not a modal; `Tab` leaves it, which is correct for a menu.
   A host that needs a trap applies one to its own content, as `DatePicker` does.
-- **Submenus.** No nested Popover support; no consumer has needed one.
+- **Submenus.** A Popover in the content can open and close on its own (see
+  [Popover](../popover/README.md#a-popover-in-a-popover)), but no key or hover opens a menu from an
+  item; no consumer has needed one.
 - **Arrow / caret pointing at the trigger.** Floating UI supports it; nothing has asked.
 - **Virtualized Popover content.** `.popover-list` caps height and scrolls, which is enough at
   current list sizes.

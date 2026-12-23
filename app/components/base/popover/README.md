@@ -121,13 +121,15 @@ Returns a `Popover`:
 | `isMounted` | `Readonly<Ref<boolean>>` | Whether the teleport is mounted. Stays true through the leave transition. |
 | `popoverEl` | `Readonly<Ref<HTMLElement \| null>>` | The positioned element, once bound. |
 | `setPopoverEl` | `(el: HTMLElement \| null) => void` | Binds it. `PopoverSurface` calls this; nothing else should. |
+| `nested` | `Set<Popover>` | The Popovers in the content of this one. `PopoverSurface` fills it; nothing else should. |
+| `contains` | `(target: EventTarget \| null) => boolean` | Whether a target is in this Popover, or in one nested in its content. |
 | `styles` | `ComputedRef<Record<string, string>>` | Floating styles plus `--trigger-origin`. |
 | `resolvedPlacement` | `Readonly<Ref<Placement>>` | The placement after `flip()` has had its say. |
 | `dismissOnClickOutside` | `ComputedRef<boolean>` | The resolved option. |
 | `restoreFocus` | `ComputedRef<boolean>` | The resolved option. |
 | `toggle` | `(value?: boolean) => void` | Opens, closes, or flips. Respects `disabled`. |
 | `dismiss` | `() => void` | `toggle(false)`. |
-| `handleClickOutside` | `(event: Event) => void` | Dismisses on a click outside the surface and the `anchor`, when `dismissOnClickOutside` allows it. `PopoverSurface` wires this. |
+| `handleClickOutside` | `(event: Event) => void` | Dismisses on a click outside the surface, the Popovers nested in it and the `anchor`, when `dismissOnClickOutside` allows it. `PopoverSurface` wires this. |
 | `handleEscape` | `(event: KeyboardEvent) => void` | Dismisses on `Escape` and stops the event. Ignores an `Escape` during an IME composition, which cancels the composition. |
 | `onAfterLeave` | `() => void` | Releases the teleport. `PopoverSurface` wires this. |
 | `update` | `() => void` | Re-measures. Needed only when the reference moves without changing identity — a cursor `VirtualElement` does. |
@@ -180,6 +182,14 @@ control by then.
 
 That keeps a keyboard user on the trigger after `Escape` instead of stranding them on
 `<body>`, and it leaves a focus move that the user made alone.
+
+## A Popover in a Popover
+
+A Popover in the content of another one is teleported beside it. A click in it still counts as inside
+the outer one, at any depth, so a `Select` or a `Menu` in a Popover does not close the Popover. A click
+in the outer one closes the inner one, a click outside both closes both, and `Escape` closes the one
+that has the focus. The components must be nested: for an element that only looks nested, use
+`whiteList`.
 
 ## Dismissal from inside
 

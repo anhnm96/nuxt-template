@@ -216,28 +216,17 @@ const transferable = computed(() => {
   return { available: pick('available'), chosen: pick('chosen') }
 })
 
-const announcement = ref('')
-
-function announce(text: string) {
-  // Empty the region first. A screen reader may not read the same text again.
-  announcement.value = ''
-  nextTick(() => {
-    announcement.value = text
-  })
-}
+const { announcement, announce } = useAnnouncement()
 
 /**
  * Writes the order of the Chosen List into the model. `keys` holds only Keys that have an Item.
  * A Key with no Item keeps its place in the model. A Key that the model holds twice is written
  * once: the Chosen List shows it once, so it has one place to keep. See ADR-0024.
  */
-function reorder(keys: K[], moved: K) {
+function reorder(keys: K[]) {
   const shown = new Set(keys)
   let shownIndex = 0
   model.value = [...new Set(model.value)].map(key => shown.has(key) ? keys[shownIndex++]! : key)
-  const option = optionByKey.value.get(moved)
-  if (!option) return
-  announce(t('transfer_list.reordered', { item: option.label, position: keys.indexOf(moved) + 1, count: keys.length }))
 }
 
 /** Transfers `options` out of the list `from`. The model is written one time. */
@@ -277,6 +266,7 @@ function transfer(from: TransferListSide, options: TransferOption<I, K>[] = tran
         :indicator="indicators[side]"
         :mode="mode"
         :reorderable="reorderable && side === 'chosen'"
+        :announce="announce"
         v-bind="paneTexts"
         @update:checked="setChecked(side, $event)"
         @transfer="transfer"

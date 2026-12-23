@@ -1,13 +1,16 @@
 <script lang="ts">
-import type { ListGroup, ListOption, OptionAccessor, OptionAccessors, OptionModel, OptionTypeOf } from '~/composables/useOptionList'
+import type { FilterFn, ListGroup, ListOption, OptionAccessor, OptionAccessors, OptionModel, OptionTypeOf } from '~/composables/useOptionList'
 </script>
 
 <script setup lang="ts" generic="I extends Record<string, any>, CK extends keyof I | ((item: I) => any[]) | undefined = undefined, VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined, M extends boolean = false">
 import type { ListboxState } from './ListboxView.vue'
 import type { VirtualProp } from './useVirtualRows'
 import { provideListbox } from './context'
+import ListboxReorder from './ListboxReorder.vue'
+import ListboxReorderHandle from './ListboxReorderHandle.vue'
 import ListboxView from './ListboxView.vue'
 import { useInlineListbox } from './useInlineListbox'
+import { useListboxReorder } from './useListboxReorder'
 import { selectAllRow, useSelectAll } from './useSelectAll'
 
 /**
@@ -49,6 +52,8 @@ export interface ListboxProps<
   /** Shows a search field above the list. */
   searchable?: boolean
   searchPlaceholder?: string
+  /** Replaces the match of the Label and `itemKeywords`. Return a score above 0 to rank the Options. */
+  filterFn?: FilterFn<OptionTypeOf<I, CK>>
   emptyText?: string
   /** `items` are not complete yet. A spinner shows while there are none. */
   loading?: boolean
@@ -60,6 +65,13 @@ export interface ListboxProps<
    * @defaultValue `checkbox` when `multiple`, otherwise `tick`
    */
   indicator?: 'tick' | 'checkbox'
+  /**
+   * Lets the user change the order of `items`. Bind `v-model:items`, which gets a new array. Each
+   * Option gets a handle: a drag on it moves the Option, and a click on it opens the Reorder menu.
+   * `Alt` and an arrow move the Active Option. It does not work with Groups, and not while the
+   * search hides an Option or shows the Options in another order. Needs Pinia and i18n. See ADR-0025.
+   */
+  reorderable?: boolean
   /** Renders only the Options in view, for a list of some thousand Options. */
   virtual?: VirtualProp
   disabled?: boolean
@@ -81,6 +93,11 @@ const props = withDefaults(defineProps<ListboxProps<I, CK, VK, M>>(), {
   selectAllLabel: 'Select all',
 })
 
+const emit = defineEmits<{
+  /** The new order, after a Reorder. The array you gave does not change. */
+  'update:items': [items: I[]]
+}>()
+
 defineSlots<{
   /** The content of an Option, beside the indicator. */
   option?: (props: { option: ListOption<OptionTypeOf<I, CK>>, selected: boolean, active: boolean }) => any
@@ -96,16 +113,31 @@ type Model = OptionModel<Item, VK, M>
 /** No `default`: the two modes need different ones, and a prop has one. */
 const modelValue = defineModel<Model>()
 
-const attrs = useAttrs()
-const listAttrs = computed(() => {
-  const { class: _class, style: _style, ...rest } = attrs
-  return rest
-})
-
 const fallbackId = useId()
 const listId = computed(() => props.id ?? fallbackId)
 const isMultiple = computed(() => !!props.multiple)
+const isGrouped = computed(() => props.itemChildren !== undefined || props.itemGroup !== undefined)
+const isReorderable = computed(() => !!props.reorderable && !isGrouped.value)
+
+if (isDev) {
+  watch(() => props.reorderable && isGrouped.value, (isRefused) => {
+    if (isRefused) console.warn('[Listbox] `reorderable` does not work with `itemChildren` or `itemGroup`, so the user cannot reorder this list.')
+  }, { immediate: true })
+}
+
+const reorderHintId = computed(() => `${listId.value}-reorder-hint`)
+const attrs = useAttrs()
+const listAttrs = computed(() => {
+  const { class: _class, style: _style, ...rest } = attrs
+  if (!isReorderable.value) return rest
+  return { ...rest, 'aria-describedby': [rest['aria-describedby'], reorderHintId.value].filter(Boolean).join(' ') }
+})
+
 const query = ref('')
+// Without its field, the user can neither see nor end a search.
+watch(() => props.searchable, (isSearchable) => {
+  if (!isSearchable) query.value = ''
+})
 
 const selectedValues = computed<unknown[]>(() => {
   if (isMultiple.value) return (modelValue.value as unknown[] | undefined) ?? []
@@ -118,6 +150,7 @@ const list = useOptionList<Item>({
   accessors: () => props as OptionAccessors<Item>,
   id: listId,
   query,
+  filterFn: () => props.filterFn,
   selectedValues,
   typeahead: true,
   skipDisabled: false,
@@ -169,6 +202,23 @@ const { activate, hoverIndex, check, toggleAll, onFocus, onListMousedown, onList
   add: options => setValues([...selectedValues.value, ...options.map(option => option.value)]),
   toggleAll: () => setValues(withAllToggled(selectedValues.value)),
 })
+
+const reorder = useListboxReorder<Item>({
+  list,
+  enabled: () => isReorderable.value,
+  suspended: () => !!props.disabled,
+  activate,
+  move(from, to) {
+    const items = [...props.items]
+    moveItem(items, from, to)
+    emit('update:items', items)
+  },
+})
+const { canReorder, reorderTo, openMenu } = reorder
+
+function onKeydown(event: KeyboardEvent) {
+  if (!reorder.handleKeydown(event)) onListKeydown(event)
+}
 
 provideListbox({
   ...list,
@@ -245,13 +295,23 @@ onMounted(() => {
       :empty-text="emptyText"
       :indicator="indicator ?? (isMultiple ? 'checkbox' : 'tick')"
       :multiselectable="isMultiple"
+      :reorderable="canReorder"
       @focus="onFocus"
-      @keydown="onListKeydown"
+      @keydown="onKeydown"
       @mousedown="onListMousedown"
+      @reorder="reorderTo"
     >
       <!-- No `v-if` on the slots: it renders every Row again on each move of the Active Option. -->
       <template #option="slotProps">
-        <slot name="option" v-bind="slotProps" />
+        <slot name="option" v-bind="slotProps">
+          <span class="truncate" :title="slotProps.option.label">{{ slotProps.option.label }}</span>
+        </slot>
+        <ListboxReorderHandle
+          v-if="isReorderable"
+          :label="slotProps.option.label"
+          :disabled="!canReorder"
+          @click.stop="openMenu(slotProps.option, $event)"
+        />
       </template>
       <template #group="slotProps">
         <slot name="group" v-bind="slotProps" />
@@ -260,5 +320,11 @@ onMounted(() => {
         <slot name="empty" v-bind="slotProps" />
       </template>
     </ListboxView>
+    <ListboxReorder
+      v-if="isReorderable"
+      :hint-id="reorderHintId"
+      :reorder="reorder"
+      :count="items.length"
+    />
   </div>
 </template>

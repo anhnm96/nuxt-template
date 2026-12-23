@@ -13,6 +13,9 @@ listbox/
   Listbox.vue           the value, the search field, the box
   useInlineListbox.ts   focus, keys and ranges of a list in the page; shared with TransferList
   useSelectAll.ts       the select-all Row; shared with Select
+  useListboxReorder.ts  the Reorder menu, the keys and the rule for when; shared with TransferList
+  ListboxReorder.vue    the hint, the live region and the menu of a reorderable list; shared
+  ListboxReorderHandle.vue, ListboxReorderMenu.vue   shared
   ListboxView.vue       role="listbox"
   ListboxOption.vue     role="option"
   context.ts            the live state a host provides to the view
@@ -24,8 +27,9 @@ listbox/
 The view cannot own its list. `AutocompletePopup` passes it a frozen snapshot while the popup closes
 ([below](#the-view-what-it-draws-arrives-as-props-and-the-live-state-arrives-as-context)), so what it draws must come from outside. A `Listbox` that did both would take
 `groups` and `state` in one mode and `items` and `v-model` in the other, and would throw or not
-without a provider. `Listbox` is one more host instead. The view needed one addition for it: the
-checkbox of a Row shows the mixed state of select-all.
+without a provider. `Listbox` is one more host instead. The view needed two additions for it: the
+checkbox of a Row shows the mixed state of select-all, and a reorderable list can have that Row above
+the Rows that move.
 
 PrimeVue does the opposite: its `Listbox` owns the value, and `PickList` wraps it. That does not fit
 `TransferListPane`, whose rows also Transfer, reorder and hold buttons. `Listbox` would need props that
@@ -56,6 +60,16 @@ decides these for itself:
 - **`autofocus` is a prop.** `Menu` takes the focus whenever a Popover holds it. A `Listbox` can be in
   a Popover beside other fields.
 - **The title and the count belong to the page.** They are layout, and a consumer can have its own.
+- **A Reorder writes `items`, and not the selection.** The order of a `TransferList` is its model. Here
+  the model is what is selected, so a watcher on `v-model` does not run for a move. `Tree` reports a
+  move instead, because its data is nested and it reads the children through an accessor
+  ([ADR-0021](../../../../docs/adr/0021-tree-reports-a-move-and-the-consumer-changes-the-items.md)). A
+  `Listbox` that reorders is one flat array, so it can build the new one.
+- **Groups cannot reorder.** A move to another Group would change the Item, and only the consumer knows
+  how.
+- **The texts of a Reorder are translations, and the others are props.** Seven more props would only
+  repeat the texts that `TransferList` has. `ListboxReorder` and the handle read them, and they mount
+  only with `reorderable`, so another `Listbox` needs no i18n.
 
 ## The view: what it draws arrives as props, and the live state arrives as context
 
@@ -296,14 +310,33 @@ show.
 With `reorderable`, the ListboxView renders its Rows through `DragList`. The ListboxView already owns
 the Rows and the Virtual List, so the drag goes beside them. A slot that let the host render
 `DragList` itself would have to copy the keys, `aria-posinset` and the window of the Virtual
-List. Why `TransferList` reorders at all is in ADR-0025.
+List. Why the handle is built in is in
+[ADR-0025](../../../../docs/adr/0025-transfer-list-reorders-through-a-built-in-handle.md).
+
+`useListboxReorder` has what `Listbox` and `TransferList` share: the menu, `Alt` with an arrow, what
+happens after a move, and the rule for when. A Reorder needs every Option on screen in the order of the
+Items, because the user must see where a row lands. A search can hide Options, and a `filterFn` that
+ranks can also change their order. The host writes the order, and says through `suspended` what only it
+knows: `Listbox` can be `disabled`, and `TransferList` has a List Filter that runs before the list gets
+the Items. The reasons for the handle are in the
+[DESIGN.md of `TransferList`](../transfer-list/DESIGN.md#reordering).
 
 - **`DragList` orders a copy.** It moves the dragged Option inside its own array during the
   drag. The copy is `dragOptions`, and `groups` keep the old order. On `dragend`, `DragList`
   sends `move` for a drop in the list, and the ListboxView emits `reorder` with the Key and the new
-  index of that Option. `from` is also an index in `groups`, because the copy has their order
-  until the drag starts. After each drag the copy goes back to `groups`, and a host that takes
-  the move writes new `groups` in the same tick.
+  index of that Option in the last Group, the one that reorders. After each drag the copy goes back
+  to `groups`, and a host that takes the move writes new `groups` in the same tick.
+- **The copy does not change during a drag.** `DragList` holds indexes in it, so new Items wait for
+  the end of the drag. The ListboxView finds the dragged Option by its Key from the start of the
+  drag. It reads the new index from the Option above it on the screen, or from the one below it when
+  the one above is not in the new Items.
+- **The parent can take the new order later, such as after a save.** `useListboxReorder` keeps the
+  move until the moved row has passed the first row in its way, and announces the position then. An
+  index does not show a move: the parent can choose another position, and new Items above the row
+  change its index too. A parent that refuses the order causes no announcement.
+- **The menu reads the position of its row live.** The Items can change while the menu is open. An
+  old position would make "Move down" do nothing, or "Move up" jump two rows. The menu closes when
+  the list no longer has the row.
 - **A press on the handle is not cancelled.** `ListboxOption` cancels `mousedown` to keep the
   focus on the host's control, and a cancelled `mousedown` starts no drag. In a Row of
   `DragList`, a press inside `[data-reorder-handle]` keeps its default and still calls
@@ -313,10 +346,13 @@ List. Why `TransferList` reorders at all is in ADR-0025.
   `indexOf` as before.
 - **The plain `div` elements of `DragList` have no role.** The Options stay owned by the
   listbox, and `aria-activedescendant` still names them.
-- **One Group with no label.** A drag in `DragList` is a move in one flat array. A move across
-  Group labels would need a rule for the Group of the moved Option.
-- **In a Virtual List, `DragList` keeps the Active Option.** `useVirtualRows` gets no `keep`,
-  so the Rows are one run, and `visible` gives that run to `DragList`. The ListboxView passes the
+- **Only the last Group reorders, and no Group has a label.** A drag in `DragList` is a move in one flat
+  array. A move across Group labels would need a rule for the Group of the moved Option. A Group before
+  the last one holds a Row that stays at the top: `useOptionList` puts the select-all Row in a Group of
+  its own. `dragOffset` is the number of those Rows, so an index in `DragList` and an index in the
+  Visible Options differ by it.
+- **In a Virtual List, `DragList` keeps the Active Option.** `useVirtualRows` gets no `keep` for a Row
+  of `DragList`, so those Rows are one run, and `visible` gives that run to `DragList`. The ListboxView passes the
   Active Option to the `keep` prop of `DragList` instead. A second run would mount `DragList`
   again when it comes or goes, also in the middle of a drag. The kept Row is out of the flow
   and not visible, and the spacers count it at its real position. During a drag, `DragList`
@@ -445,13 +481,13 @@ id that they name is not in the document.
 | `query` | `string` | — | Passed to the `#empty` slot. |
 | `indicator` | `ListboxIndicator` (`'tick' \| 'checkbox' \| 'none'`) | `'tick'` | How a Row shows that it is selected: a check mark, or a checkbox that is only a picture of `aria-selected`. A screen reader hears the same in both. `none` is for Rows that are actions, not choices: a Row has no `aria-selected` and no tick slot. |
 | `checkArea` | `boolean` | `false` | Only the check area of a Row checks it, and the host gives the rest of the Row another action. `onOptionSelect` gets `part: 'check'` for a click on the check area. Use it with `indicator="checkbox"`. |
-| `reorderable` | `boolean` | `false` | A drag from the element with `data-reorder-handle` in a Row moves the Row. The host puts that element in the `#option` slot. Use it only with one Group that has no label. Needs Pinia. |
+| `reorderable` | `boolean` | `false` | A drag from the element with `data-reorder-handle` in a Row moves the Row. The host puts that element in the `#option` slot. Only the last Group reorders, and no Group can have a label. Needs Pinia. |
 
 A click on an Option calls `onOptionSelect` from the context, not an event.
 
 | Event | Payload | When |
 | --- | --- | --- |
-| `reorder` | `key: Key`, `to: number` | On a drop in the list after a drag with `reorderable`. `key` is the dragged Option, and `to` is its new index. The Rows go back to the order of `groups`, so the host writes the move. A drop outside the list, or `Escape`, does not emit. |
+| `reorder` | `key: Key`, `to: number` | On a drop in the list after a drag with `reorderable`. `key` is the dragged Option, and `to` is its new index in the last Group. The Rows go back to the order of `groups`, so the host writes the move. A drop outside the list, or `Escape`, does not emit. |
 
 | Slot | Props | Content |
 | --- | --- | --- |
@@ -484,7 +520,7 @@ calls `onOptionPress(index)` when the host gives it.
   also means that a focusable element in the `option` slot does not take focus from a mouse
   press. The exception is a press on the `data-reorder-handle` element with `reorderable`: the
   browser gives the focus to the nearest focusable ancestor, so a drag can start. Use
-  `reorderable` only in a host whose listbox has the focus, as `TransferList` does.
+  `reorderable` only in a host whose listbox has the focus, as `Listbox` and `TransferList` do.
 
 ## Out of scope
 
@@ -492,6 +528,8 @@ calls `onOptionPress(index)` when the host gives it.
   Segment of one field. See `base/time-picker/DESIGN.md`.
 - **`Menu`.** A menu is not a listbox
   ([ADR-0009](../../../../docs/adr/0009-menus-are-menus-not-listboxes.md)).
-- **`reorderable`, `loadMore` and `externalFilter` on `Listbox`.** The view and `useListEnd` can do the
-  first two. No consumer needs them yet.
+- **`loadMore` and `externalFilter` on `Listbox`.** The view and `useListEnd` can do the first. The
+  second needs a search that the consumer can read. No consumer needs them yet.
+- **An event that names the moved Option.** `v-model:items` has the whole new order. An event would help
+  a server that saves one move at a time, and nothing needs that yet.
 - **A hidden input for a native form submit.** `Select` has none either.

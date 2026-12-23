@@ -81,6 +81,30 @@ const shown = ref(['name'])
 `searchable` shows a field above the list. It matches the Label and `itemKeywords`, and ignores case
 and accents. `v-model` keeps the Values that the search hides.
 
+`filterFn` replaces that match. It gets the Item and the trimmed search. Return `true` or `false`, or a
+score to rank: a score above 0 keeps the Option, and a higher score puts it nearer the top. It has no
+effect without `searchable`.
+
+```vue
+<script setup lang="ts">
+interface Country { code: string, name: string }
+const countries: Country[] = [{ code: 'BR', name: 'Brazil' }, { code: 'IT', name: 'Italy' }]
+const country = ref<string | null>(null)
+
+/** A name that starts with the search comes first. */
+function rank(item: Country, query: string) {
+  const name = item.name.toLowerCase()
+  const text = query.toLowerCase()
+  if (name.startsWith(text)) return 2
+  return name.includes(text) ? 1 : 0
+}
+</script>
+
+<template>
+  <Listbox v-model="country" searchable :filter-fn="rank" :items="countries" item-value="code" item-label="name" aria-label="Country" />
+</template>
+```
+
 ## Groups
 
 `itemChildren` reads the Options of a Group and `itemGroup` reads its label. For a flat `items`, give
@@ -107,6 +131,46 @@ const country = ref<string | null>(null)
   />
 </template>
 ```
+
+## Reorder
+
+`reorderable` lets the user change the order of `items`. Bind `v-model:items`.
+
+```vue
+<script setup lang="ts">
+const columns = ref([
+  { id: 'name', label: 'Name' },
+  { id: 'email', label: 'Email' },
+  { id: 'plan', label: 'Plan' },
+])
+const shown = ref(['email', 'name'])
+/** The shown columns in the order of the list. */
+const shownColumns = computed(() => columns.value.filter(column => shown.value.includes(column.id)))
+</script>
+
+<template>
+  <Listbox v-model="shown" v-model:items="columns" reorderable multiple item-value="id" item-label="label" aria-label="Shown columns" />
+  <p>{{ shownColumns.map(column => column.label).join(', ') }}</p>
+</template>
+```
+
+- Each Option has a handle at its end. A drag on the handle moves the Option. A click on the handle
+  opens a menu: Move to top, Move up, Move down and Move to bottom.
+- `Alt` + `ArrowUp` and `Alt` + `ArrowDown` move the Active Option one row.
+- The Active Option goes with the moved row, and a live region says the new position. It waits until
+  `items` has the new order, so you can save the order first.
+- `v-model:items` gets a new array, and the array you gave does not change. If you do not take the new
+  order, the Option goes back to its place.
+- **A Reorder does not change `v-model`.** The Values of a `multiple` model stay in the order in which
+  the user selected them. For the order of the list, filter `items`, as above.
+- A disabled Option can move, because `itemDisabled` fixes only its selection. In a `disabled` Listbox
+  nothing moves.
+- The select-all Row stays at the top.
+- While the search hides an Option, or `filterFn` shows the Options in another order, the handles show
+  as disabled and nothing moves.
+- It does not work with `itemChildren` or `itemGroup`. The list then has no handles, and logs a warning
+  in development.
+- It needs Pinia, as `DragList` does, and the `reorder` texts of `i18n/locales`.
 
 ## In a Popover
 
@@ -157,6 +221,8 @@ has one height, 32px by default, and content that is higher is cut. For other he
 | `indicator` | `'tick' \| 'checkbox'` | `'checkbox'` with `multiple`, else `'tick'` | How a Row shows that it is selected. A screen reader hears the same in both. |
 | `searchable` | `boolean` | `false` | Shows the search field. |
 | `searchPlaceholder` | `string` | `'Search…'` | The placeholder of the field, and its accessible name. |
+| `filterFn` | `(item, query) => boolean \| number` | — | Replaces the match. A score above 0 keeps the Option, best first. See [Search](#search). |
+| `reorderable` | `boolean` | `false` | The user can change the order of `items`. See [Reorder](#reorder). |
 | `emptyText` | `string` | `'No results'` | Shown when there is no Option to show. |
 | `loading` | `boolean` | `false` | Shows a spinner while `items` is empty. With Items, only sets `aria-busy`. |
 | `virtual` | `boolean \| { optionHeight?, groupHeight?, overscan? }` | `false` | See [Virtual list](#virtual-list). |
@@ -171,6 +237,7 @@ has one height, 32px by default, and content that is higher is cut. For other he
 | Event | Payload | When |
 | --- | --- | --- |
 | `update:modelValue` | `V \| null` or `V[]` | The user changed the selection. |
+| `update:items` | `I[]` | The user moved an Option, with `reorderable`. A new array with the same Items. |
 
 ### Slots
 
@@ -194,6 +261,7 @@ has one height, 32px by default, and content that is higher is cut. For other he
 | `Shift` + `Space` | The list, with `multiple` | Selects the rows from the last row you toggled to the Active Option. |
 | `Shift` + `ArrowDown`, `Shift` + `ArrowUp` | The list, with `multiple` | Moves the Active Option and selects the row it reaches. |
 | `Ctrl` + `A` (`⌘` + `A` on Apple) | The list, with `multiple` | Selects every enabled Visible Option, or unselects them when all are selected. |
+| `Alt` + `ArrowDown`, `Alt` + `ArrowUp` | The list, with `reorderable` | Moves the Active Option's row one place. See [Reorder](#reorder). |
 | `Escape` | The search field | Clears the search. With an empty search it does nothing, so a Popover around the list closes. |
 
 The list has no Active Option until it gets the focus. The focus then puts it on the Selected Option
@@ -213,6 +281,8 @@ same row.
   are pictures of that state and take no focus. The select-all Row has `aria-checked`, which can be
   `mixed`.
 - A Group with a label is `role="group"`, named by the label.
+- With `reorderable`, `aria-describedby` names the keys that move an Option, after the ids that you
+  give. The handle is `aria-hidden`, because an Option has no interactive children.
 - Screen readers are not tested.
 
 ## Styling
@@ -226,6 +296,9 @@ same row.
 | `data-slot="listbox"` | The list, which scrolls. |
 | `data-slot="option"` | An Option. Has `data-active` and `data-disabled`. |
 | `data-slot="group-label"` | A Group label. It is sticky. |
+| `data-slot="listbox-reorder-handle"` | The handle of an Option, with `reorderable`. Has `data-disabled` while nothing can move. |
+| `data-slot="listbox-reorder-menu"` | The Popover of the menu that the handle opens. |
+| `data-slot="listbox-announcement"` | The live region, with `reorderable`. |
 
 To make the box higher than 20rem, raise `max-h-*` too: `class="h-96 max-h-none"`.
 

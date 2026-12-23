@@ -239,6 +239,21 @@ the measurement is broken, check `requestAnimationFrame` actually fires in whate
 used to look at it. `tests/playwright/e2e/popover-trigger-width.spec.ts` is the check that
 belongs in CI; it uses a Select, whose control is the widest trigger in the library.
 
+## A nested Popover counts as inside
+
+The teleport puts a Popover in the content of another one beside it in `.popovers`, so `contains` says
+that a click in the inner one is outside the outer one. The components are still nested, and
+`provide` follows the components. So each `PopoverSurface` adds its Popover to the `nested` set of the
+one around it. `usePopover` owns the check: its `contains` asks the nested Popovers too. The surface
+does the `provide`, because a host can call `usePopover` at the root of a view, and a `provide` there
+would make every Popover in the view a nested one.
+
+It is not "any element in `.popovers` is inside", which the focus restore uses. Two Popovers that are
+not nested would then not close each other.
+
+The Reorder menu of a `Listbox` in a `Dropdown` needed it. `whiteList` could do it for one selector, but
+each page with a `Listbox` in a Popover would have to know the selector of a menu it did not make.
+
 ## Known limitations
 
 - **`whileElementsMounted: autoUpdate`** attaches scroll and resize listeners for as long as the

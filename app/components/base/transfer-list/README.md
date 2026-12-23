@@ -36,7 +36,8 @@ const shown = ref(['name'])
 ```
 
 > **The component needs vue-i18n.** It reads its default text from the `transfer_list` keys and
-> from `select_all_in` in the `common` locale files. Without an i18n instance, `useI18n` throws.
+> from `select_all_in` in the `common` locale files. With `reorderable` it also reads the `reorder`
+> keys. Without an i18n instance, `useI18n` throws.
 
 ## Model
 

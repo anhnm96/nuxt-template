@@ -224,6 +224,15 @@
   "timepicker": {
     "empty": "Empty"
   },
+  "reorder": {
+    "item": "Move {item}",
+    "hint": "Press Alt+Up or Alt+Down to move an item",
+    "done": "{item} moved to position {position} of {count}",
+    "to_top": "Move to top",
+    "up": "Move up",
+    "down": "Move down",
+    "to_bottom": "Move to bottom"
+  },
   "transfer_list": {
     "available": "Available",
     "chosen": "Chosen",
@@ -236,14 +245,7 @@
     "move_all_to": "Move all to {list}",
     "click_hint": "Press Enter to move an item to {list}",
     "click_check_hint": "Press Enter to move an item to {list}, or Space to check it",
-    "moved": "{count} item moved to {list} | {count} items moved to {list}",
-    "reorder_item": "Move {item}",
-    "reorder_hint": "Press Alt+Up or Alt+Down to move an item",
-    "reordered": "{item} moved to position {position} of {count}",
-    "move_to_top": "Move to top",
-    "move_up": "Move up",
-    "move_down": "Move down",
-    "move_to_bottom": "Move to bottom"
+    "moved": "{count} item moved to {list} | {count} items moved to {list}"
   },
   "file_download": {
     "title": "Download Excel",

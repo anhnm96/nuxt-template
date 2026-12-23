@@ -35,12 +35,26 @@ const columns: Column[] = [
 ]
 const shownColumns = ref(['name', 'email', 'plan'])
 
+const orderedColumns = ref([...columns])
+/** The page wants the columns in the order of the list, and the selection has the order of the clicks. */
+const visibleColumns = computed(() => orderedColumns.value.filter(column => shownColumns.value.includes(column.id)))
+
 const regions: { name: string, countries: Country[] }[] = [
   { name: 'Asia', countries: [{ code: 'JP', name: 'Japan' }, { code: 'KR', name: 'South Korea' }, { code: 'VN', name: 'Vietnam' }, { code: 'TH', name: 'Thailand' }] },
   { name: 'Europe', countries: [{ code: 'DE', name: 'Germany' }, { code: 'FR', name: 'France' }, { code: 'IT', name: 'Italy' }, { code: 'ES', name: 'Spain' }] },
   { name: 'Americas', countries: [{ code: 'BR', name: 'Brazil' }, { code: 'CA', name: 'Canada' }, { code: 'US', name: 'United States' }] },
 ]
 const country = ref<string | null>('US')
+
+/** Every word of the search must match. A country whose name starts with the search comes first. */
+function rankCountry(item: Country, query: string) {
+  const name = foldText(item.name)
+  const text = foldText(query)
+  if (name.startsWith(text) || foldText(item.code) === text) return 2
+  return text.split(/\s+/).every(word => name.includes(word)) ? 1 : 0
+}
+const countries = regions.flatMap(region => region.countries)
+const rankedCountry = ref<string | null>(null)
 
 const plans = [
   { id: 'free', name: 'Free' },
@@ -67,6 +81,8 @@ const products: Product[] = Array.from({ length: 10_000 }, (_, index) => ({
 }))
 const product = ref<number | null>(5_000)
 const chosenProducts = ref([2, 40])
+const orderedProducts = shallowRef(products)
+const orderedProduct = ref<number | null>(null)
 </script>
 
 <template>
@@ -145,6 +161,47 @@ const chosenProducts = ref([2, 40])
         Model: <code>{{ country }}</code>
       </p>
     </section>
+    <!-- custom filter -->
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-bold">
+        A filter that ranks
+      </h2>
+      <p class="text-sm text-muted">
+        Search "i": Italy comes first, because its name starts with it.
+      </p>
+      <Listbox
+        v-model="rankedCountry"
+        searchable
+        :items="countries"
+        item-value="code"
+        item-label="name"
+        :filter-fn="rankCountry"
+        class="h-64 max-w-72"
+        aria-label="Ranked country"
+      />
+    </section>
+    <!-- reorder -->
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-bold">
+        Reorder
+      </h2>
+      <Listbox
+        v-model="shownColumns"
+        v-model:items="orderedColumns"
+        reorderable
+        multiple
+        searchable
+        select-all
+        item-value="id"
+        item-label="label"
+        item-disabled="required"
+        class="max-h-none max-w-72"
+        aria-label="Ordered columns"
+      />
+      <p class="text-sm text-muted">
+        Shown, in order: {{ visibleColumns.map(column => column.label).join(', ') }}
+      </p>
+    </section>
     <!-- in a popover -->
     <section class="flex flex-col gap-3">
       <h2 class="text-xl font-bold">
@@ -157,10 +214,11 @@ const chosenProducts = ref([2, 40])
         <template #popover>
           <Listbox
             v-model="shownColumns"
+            v-model:items="orderedColumns"
+            reorderable
             multiple
             autofocus
             indicator="tick"
-            :items="columns"
             item-value="id"
             item-label="label"
             item-disabled="required"
@@ -219,6 +277,16 @@ const chosenProducts = ref([2, 40])
             </span>
           </template>
         </Listbox>
+        <Listbox
+          v-model="orderedProduct"
+          v-model:items="orderedProducts"
+          reorderable
+          virtual
+          item-value="id"
+          item-label="name"
+          class="w-64"
+          aria-label="Ordered products"
+        />
       </div>
       <p class="text-sm text-muted">
         Model: <code>{{ product }}</code>, {{ chosenProducts.length }} chosen

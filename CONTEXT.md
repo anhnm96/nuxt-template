@@ -700,11 +700,11 @@ thing that changes which Items are Chosen.
 _Avoid_: Move (that is a Tree term), shift, swap
 
 **Reorder**:
-Changing the position of one Chosen Item in the Chosen List, with `reorderable`: a drag on the
-handle of its row, a choice in the menu of that handle, or `Alt` and an arrow on the Active
-Option. It writes the new order into the model. It never changes which Items are Chosen, and
-the Available List never Reorders. Not possible while the Search Query or the List Filter hides
-an Item of the Chosen List.
+Changing the position of one row in the Chosen List or in a Listbox, with `reorderable`: a drag on
+the handle of the row, a choice in the menu of that handle, or `Alt` and an arrow on the Active
+Option. It never changes which Items are Chosen or selected. In a Transfer List it writes the model,
+and the Available List never Reorders. In a Listbox it writes the Items. Not possible while the list
+hides a row or shows the rows in another order.
 _Avoid_: Sort, move (that is a Tree term), rearrange
 
 **List Filter**:

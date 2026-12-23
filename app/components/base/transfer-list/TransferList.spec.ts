@@ -1020,6 +1020,17 @@ describe('transferList', () => {
       expect(lastModel(w)).toEqual(['role', 'plan', 'email'])
     })
 
+    it('announces nothing when the parent refuses the new order', async () => {
+      const w = mountList({ modelValue: ['email', 'role'], reorderable: true })
+      await w.setProps({ 'onUpdate:modelValue': () => {} })
+      await focusList(chosen(w))
+      await listbox(chosen(w)).trigger('keydown', { key: 'ArrowDown', altKey: true })
+      await settle()
+      expect(lastModel(w)).toEqual(['role', 'email'])
+      expect(labels(chosen(w))).toEqual(['Email', 'Role'])
+      expect(announcement(w)).toBe('')
+    })
+
     it('does nothing at the end of the list, and does not move the Active Option', async () => {
       const w = mountList({ modelValue: ['email', 'role'], reorderable: true })
       await focusList(chosen(w))

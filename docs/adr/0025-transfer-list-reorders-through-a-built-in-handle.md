@@ -2,15 +2,18 @@
 status: accepted
 ---
 
-# The Transfer List Reorders through a built-in handle, not a slot
+# The Transfer List and the Listbox Reorder through a built-in handle, not a slot
 
-`reorderable` lets the user Reorder the Chosen List. Each row gets a handle at its end. A drag
-on the handle moves the row through `DragList`, and a click on it opens the Reorder menu. `Alt`
-and an arrow move the Active Option. Every Reorder writes `v-model`, which keeps the order of
-the Chosen List (ADR-0024).
+`reorderable` lets the user Reorder the Chosen List of a `TransferList`, or a `Listbox`. Each row gets
+a handle at its end. A drag on the handle moves the row through `DragList`, and a click on it opens
+the Reorder menu. `Alt` and an arrow move the Active Option. A Reorder of a `TransferList` writes
+`v-model`, which keeps the order of the Chosen List (ADR-0024). A Reorder of a `Listbox` writes
+`v-model:items`, because its `v-model` is the selection.
 
 ```vue
 <TransferList v-model="visibleColumnIds" :items="columns" item-value="id" item-label="label" reorderable />
+
+<Listbox v-model="shownIds" v-model:items="columns" item-value="id" item-label="label" multiple reorderable />
 ```
 
 ## Considered options
@@ -19,12 +22,16 @@ the Chosen List (ADR-0024).
   `role="option"`, between the checkbox and the row button, and `DragList` must own the element
   of the list and of each row. The slot would have to replace the whole `ListboxView`. Each consumer
   would then build the Active Option, the checks, the Shift range and the Virtual List again.
-- **A built-in prop.** Chosen. The order is the component's own model, so the component owns
-  each change to it, and it can promise a way to Reorder without a drag.
+- **A built-in prop.** Chosen. The component writes each change of the order, so it can promise a way
+  to Reorder without a drag.
 
 ## Decisions
 
-- **Only the Chosen List Reorders.** The Available List keeps `items` order (ADR-0024).
+- **In a `TransferList`, only the Chosen List Reorders.** The Available List keeps `items` order
+  (ADR-0024).
+- **Both components share the code.** `useListboxReorder`, the handle and the menu are in
+  `base/listbox/`, so a user learns one way.
+- **A `Listbox` with Groups does not Reorder.** A move to another Group would change the Item.
 - **A drag starts only on the handle.** A click on the rest of the row checks it or Transfers
   it, as before.
 - **The handle opens the Reorder menu.** WCAG 2.5.7 asks for a way to do each drag with one
@@ -32,14 +39,15 @@ the Chosen List (ADR-0024).
   the row Transfers it.
 - **A drag moves one row.** `DragList` drags one item. A move of the Checked Items as a group
   would need a change to `DragList`.
-- **A Locked Item can Reorder.** A Lock keeps an Item in its list. It does not fix its position.
-- **No Reorder while the search or a List Filter hides an Item.** A row could pass hidden rows,
-  and the user could not see where it lands.
+- **A Locked Item can Reorder, and so can a disabled Option of a `Listbox`.** A Lock keeps an Item in
+  its list, and `itemDisabled` keeps its selection. Neither fixes its position.
+- **No Reorder while the list does not show every row in its order.** The search or a List Filter can
+  hide an Item, and a `filterFn` can rank the Options. The user could not see where a row lands.
 - **The drag lives in `ListboxView`.** It renders the rows and the Virtual List, so it
   renders them through `DragList` when the host asks for it. Every host of the view then
   imports `DragList`.
 
 ## Cost of reversal
 
-Low. The model does not change. A slot could replace the prop, and only the consumers that set
+Low. The models do not change. A slot could replace the prop, and only the consumers that set
 `reorderable` would change.

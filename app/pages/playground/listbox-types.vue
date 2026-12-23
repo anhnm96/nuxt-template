@@ -3,8 +3,9 @@
  * Type-level regression guard, checked by `pnpm typecheck` (vue-tsc). `multiple` must narrow
  * `v-model` at a real call site. See ADR-0003 and `select-types.vue`.
  *
- * There is no case for `@update:model-value`. vue-tsc accepts a handler of any type for the event
- * of this `defineModel`, so a case would always pass. `v-model` uses the same type.
+ * There is no case for `@update:model-value` or `@update:items`. vue-tsc accepts a handler of any
+ * type for the `update:` events of this component, so a case would always pass. `v-model` and
+ * `v-model:items` use the same types.
  */
 import Listbox from '~/components/base/listbox/Listbox.vue'
 
@@ -19,6 +20,7 @@ const multi = ref<string[]>([])
 const wholeItem = ref<Game | null>(null)
 const arrayBoundToSingle = ref<string[]>([])
 const scalarBoundToMultiple = ref<string | null>(null)
+const orderedGames = ref<Game[]>([...games])
 </script>
 
 <template>
@@ -41,6 +43,15 @@ const scalarBoundToMultiple = ref<string | null>(null)
 
     <!-- @vue-expect-error `string | null` bound to a multiple Listbox -->
     <Listbox v-model="scalarBoundToMultiple" multiple :items="games" item-label="gameName" item-value="gameId" />
+
+    <!-- the order: `v-model:items` has the type of `items` -->
+    <Listbox v-model:items="orderedGames" reorderable item-label="gameName" item-value="gameId" />
+
+    <!-- `filterFn` gets the child when nested -->
+    <Listbox :items="categories" item-children="games" item-value="gameId" :filter-fn="game => game.gameName.length" />
+
+    <!-- @vue-expect-error a Game has no `title` -->
+    <Listbox :items="games" item-value="gameId" :filter-fn="game => game.title" />
 
     <!-- @vue-expect-error `title` is a Category key, not a Game key -->
     <Listbox :items="categories" item-children="games" item-label="title" />

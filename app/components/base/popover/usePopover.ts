@@ -1,9 +1,12 @@
 import type { MaybeElement, Placement, ReferenceElement } from '@floating-ui/vue'
-import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
+import type { ComputedRef, InjectionKey, MaybeRefOrGetter, Ref } from 'vue'
 import { autoUpdate, flip, offset as floatingOffset, shift, useFloating } from '@floating-ui/vue'
 
 /** Where `PopoverSurface` teleports every Popover. */
 export const POPOVER_HOST = '.popovers'
+
+/** The Popover whose content a component is in. `PopoverSurface` provides it. */
+export const PARENT_POPOVER: InjectionKey<Popover | null> = Symbol('ParentPopover')
 
 export interface UsePopoverOptions {
   /**
@@ -45,6 +48,10 @@ export interface Popover {
   /** Whether the teleport is mounted. Stays true through the leave transition. */
   isMounted: Readonly<Ref<boolean>>
   isOpen: Ref<boolean>
+  /** The Popovers in the content of this one. Each `PopoverSurface` adds its own to the one around it. */
+  nested: Set<Popover>
+  /** Whether `target` is in this Popover, or in one nested in its content at any depth. */
+  contains: (target: EventTarget | null) => boolean
   /** Floating styles plus `--trigger-origin`, for the positioned element. */
   styles: ComputedRef<Record<string, string>>
   resolvedPlacement: Readonly<Ref<Placement>>
@@ -54,7 +61,7 @@ export interface Popover {
   toggle: (value?: boolean) => void
   dismiss: () => void
   /**
-   * Dismisses on a click outside the Popover and outside the `anchor`, when
+   * Dismisses on a click outside the Popover, the Popovers nested in it and the `anchor`, when
    * `dismissOnClickOutside` allows it. `PopoverSurface` calls it from click-outside.
    */
   handleClickOutside: (event: Event) => void
@@ -118,10 +125,20 @@ export function usePopover(options: UsePopoverOptions): Popover {
     toggle(false)
   }
 
+  /**
+   * A Popover in the content of this one is teleported beside it, so its elements are not inside
+   * `popoverEl`. See DESIGN.md, "A nested Popover counts as inside".
+   */
+  const nested = new Set<Popover>()
+
+  function contains(target: EventTarget | null) {
+    return isNodeInside(popoverEl.value, target) || [...nested].some(popover => popover.contains(target))
+  }
+
   // A Trigger that toggles closes itself on its own click, so it loses nothing here.
   function handleClickOutside(event: Event) {
     if (!dismissOnClickOutside.value) return
-    if (isNodeInside(toValue(options.anchor), event.target)) return
+    if (contains(event.target) || isNodeInside(toValue(options.anchor), event.target)) return
     dismiss()
   }
 
@@ -134,7 +151,8 @@ export function usePopover(options: UsePopoverOptions): Popover {
 
   // ------------------------------------------------------------- focus restore
 
-  let lastFocusedElement: HTMLElement | null = null
+  // A Popover can mount open, and the watch then does not run for that open.
+  let lastFocusedElement = isOpen.value && !import.meta.server ? document.activeElement as HTMLElement | null : null
 
   watch(isOpen, (value) => {
     if (value) {
@@ -184,6 +202,8 @@ export function usePopover(options: UsePopoverOptions): Popover {
     },
     isMounted,
     isOpen,
+    nested,
+    contains,
     styles,
     resolvedPlacement,
     dismissOnClickOutside,

@@ -208,6 +208,15 @@
   "timepicker": {
     "empty": "未入力"
   },
+  "reorder": {
+    "item": "{item}を移動",
+    "hint": "Alt+上下キーで項目を並べ替え",
+    "done": "{item}を{count}件中{position}番目に移動しました",
+    "to_top": "先頭へ移動",
+    "up": "上へ移動",
+    "down": "下へ移動",
+    "to_bottom": "末尾へ移動"
+  },
   "transfer_list": {
     "available": "選択可能",
     "chosen": "選択済み",
@@ -220,14 +229,7 @@
     "move_all_to": "すべて{list}へ移動",
     "click_hint": "Enterキーで項目を{list}へ移動",
     "click_check_hint": "Enterキーで{list}へ移動、Spaceキーでチェック",
-    "moved": "{count}件を{list}へ移動しました",
-    "reorder_item": "{item}を移動",
-    "reorder_hint": "Alt+上下キーで項目を並べ替え",
-    "reordered": "{item}を{count}件中{position}番目に移動しました",
-    "move_to_top": "先頭へ移動",
-    "move_up": "上へ移動",
-    "move_down": "下へ移動",
-    "move_to_bottom": "末尾へ移動"
+    "moved": "{count}件を{list}へ移動しました"
   },
   "file_download": {
     "title": "Excelダウンロード",

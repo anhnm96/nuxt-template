@@ -1,6 +1,10 @@
 import type { VueWrapper } from '@vue/test-utils'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createBlock, h, nextTick, openBlock, withCtx } from 'vue'
+import { createI18n } from 'vue-i18n'
+import en from '../../../../i18n/locales/en/common.json'
+import ja from '../../../../i18n/locales/ja/common.json'
 import Listbox from './Listbox.vue'
 
 const fruits = [
@@ -248,6 +252,27 @@ describe('listbox, search', () => {
     expect(model(w)).toEqual(['apple', 'date'])
   })
 
+  it('matches and ranks with `filterFn`, which gets the trimmed query', async () => {
+    const filterFn = vi.fn((fruit: typeof fruits[number], query: string) => {
+      const name = fruit.name.toLowerCase()
+      return name.startsWith(query) ? 2 : name.includes(query) ? 1 : 0
+    })
+    const w = mountListbox({ searchable: true, filterFn })
+    await nextTick()
+    field(w).element.focus()
+    // `red` is a keyword of Cherry, and `filterFn` replaces that match.
+    await field(w).setValue('red')
+    expect(rows(w)).toHaveLength(0)
+    await field(w).setValue(' a ')
+    expect(filterFn.mock.lastCall![1]).toBe('a')
+    expect(rows(w).map(r => r.text())).toEqual(['Apple', 'Banana', 'Date'])
+    await field(w).setValue('e')
+    expect(rows(w).map(r => r.text())).toEqual(['Apple', 'Cherry', 'Date'])
+    await field(w).setValue('d')
+    await field(w).trigger('keydown', { key: 'Enter' })
+    expect(model(w)).toBe('date')
+  })
+
   it('shows the empty state with the query', async () => {
     const w = mountListbox({ searchable: true }, { empty: ({ query }: { query: string }) => `None for ${query}` })
     await field(w).setValue('zzz ')
@@ -335,6 +360,393 @@ describe('listbox, slots', () => {
   it('shows the default content for a slot that the consumer does not give', () => {
     expect(rows(mountListbox()).map(r => r.text())).toEqual(['Apple', 'Banana', 'Cherry', 'Date'])
     expect(mountListbox({ items: [], emptyText: 'Nothing' }).text()).toBe('Nothing')
+  })
+})
+
+describe('listbox, reorderable', () => {
+  const handles = (w: VueWrapper) => w.findAll('[data-slot="listbox-reorder-handle"]')
+  const handle = (w: VueWrapper, label: string) => row(w, label).get('[data-slot="listbox-reorder-handle"]')
+  const labels = (w: VueWrapper) => rows(w).map(r => r.text())
+  const orders = (w: VueWrapper) => (w.emitted('update:items') ?? []).map(([items]) => (items as typeof fruits).map(fruit => fruit.id))
+  const announcement = (w: VueWrapper) => w.get('[data-slot="listbox-announcement"]').text()
+  const menuItems = () => [...document.querySelectorAll<HTMLElement>('[data-slot="listbox-reorder-menu"] [role="menuitem"]')]
+  async function settle() {
+    await flushPromises()
+    await nextTick()
+  }
+  async function drag(w: VueWrapper, from: number, to: number) {
+    const items = w.findAll('.drag-container')
+    await items[from]!.trigger('dragstart')
+    await items[to]!.trigger('dragenter')
+    await items[from]!.trigger('dragend')
+    await settle()
+  }
+
+  const elderberry = { id: 'elderberry', name: 'Elderberry' }
+
+  const makeI18n = () => createI18n({ legacy: false, locale: 'en', messages: { en, ja } })
+
+  function mountReorderable(props: Record<string, unknown> = {}, attrs: Record<string, unknown> = {}, i18n = makeI18n()) {
+    const wrapper: VueWrapper = mount(Listbox as any, {
+      props: {
+        'items': fruits,
+        'itemLabel': 'name',
+        'itemValue': 'id',
+        'itemDisabled': 'locked',
+        'reorderable': true,
+        'onUpdate:items': (items: unknown) => wrapper.setProps({ items }),
+        'onUpdate:modelValue': (value: unknown) => wrapper.setProps({ modelValue: value }),
+        ...props,
+      },
+      attrs: { 'aria-label': 'Fruit', ...attrs },
+      attachTo: document.body,
+      // A Nuxt plugin registers `clickOutside`, and unit mounts never run it.
+      global: { plugins: [i18n], directives: { clickOutside: {} } },
+    }) as VueWrapper
+    return wrapper
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    const host = document.createElement('div')
+    host.className = 'popovers'
+    document.body.appendChild(host)
+  })
+
+  it('moves the Active Option with Alt and an arrow, and announces the new position', async () => {
+    const w = mountReorderable({ modelValue: 'apple' })
+    await focusList(w)
+    await press(w, 'ArrowDown', { altKey: true })
+    await settle()
+    expect(labels(w)).toEqual(['Banana', 'Apple', 'Cherry', 'Date'])
+    expect(active(w)).toBe('Apple')
+    expect(announcement(w)).toBe('Apple moved to position 2 of 4')
+    await press(w, 'ArrowDown', { altKey: true })
+    await settle()
+    expect(orders(w).at(-1)).toEqual(['banana', 'cherry', 'apple', 'date'])
+  })
+
+  it('does not render the handles again when the Active Option moves', async () => {
+    const i18n = makeI18n()
+    // Each render of a handle reads its title.
+    const t = vi.spyOn(i18n.global, 't')
+    const w = mountReorderable({ modelValue: 'apple' }, {}, i18n)
+    await focusList(w)
+    const titles = () => t.mock.calls.filter(([key]) => (key as unknown) === 'reorder.item').length
+    const before = titles()
+    expect(before).toBeGreaterThanOrEqual(fruits.length)
+    await press(w, 'ArrowDown')
+    expect(active(w)).toBe('Banana')
+    expect(titles()).toBe(before)
+  })
+
+  it('emits a new array, and changes neither the given one nor the selection', async () => {
+    const items = [...fruits]
+    const w = mountReorderable({ items, multiple: true, modelValue: ['date', 'apple'] })
+    await drag(w, 0, 2)
+    expect(orders(w)).toEqual([['banana', 'cherry', 'apple', 'date']])
+    expect(items).toEqual(fruits)
+    expect(updates(w)).toHaveLength(0)
+    expect(row(w, 'Apple').attributes('aria-selected')).toBe('true')
+  })
+
+  it('puts the Rows back and announces nothing when the parent keeps its order', async () => {
+    const w = mountReorderable({ 'onUpdate:items': () => {} })
+    await drag(w, 0, 2)
+    expect(orders(w)).toHaveLength(1)
+    expect(labels(w)).toEqual(['Apple', 'Banana', 'Cherry', 'Date'])
+    expect(announcement(w)).toBe('')
+  })
+
+  it('announces a new order that the parent takes later', async () => {
+    let next: unknown
+    const w = mountReorderable({ 'modelValue': 'apple', 'onUpdate:items': (items: unknown) => next = items })
+    await focusList(w)
+    await press(w, 'ArrowDown', { altKey: true })
+    await settle()
+    expect(announcement(w)).toBe('')
+    await w.setProps({ items: next })
+    await settle()
+    expect(announcement(w)).toBe('Apple moved to position 2 of 4')
+    expect(active(w)).toBe('Apple')
+  })
+
+  it('announces the position that the parent chose', async () => {
+    // The parent keeps Apple at the top.
+    const w = mountReorderable({ 'onUpdate:items': (items: unknown) => w.setProps({
+      items: [fruits[0], ...(items as typeof fruits).filter(fruit => fruit.id !== 'apple')],
+    }) })
+    await handle(w, 'Date').trigger('click')
+    await settle()
+    menuItems()[0]!.click()
+    await settle()
+    expect(labels(w)).toEqual(['Apple', 'Date', 'Banana', 'Cherry'])
+    expect(announcement(w)).toBe('Date moved to position 2 of 4')
+  })
+
+  it('does not announce a refused order when the Items change later', async () => {
+    const w = mountReorderable({ 'modelValue': 'apple', 'onUpdate:items': () => {} })
+    await focusList(w)
+    await press(w, 'ArrowDown', { altKey: true })
+    await settle()
+    // Apple is now at the position that the parent refused, but nothing moved it past Banana.
+    await w.setProps({ items: [elderberry, ...fruits] })
+    await settle()
+    expect(announcement(w)).toBe('')
+  })
+
+  it('does nothing at the ends of the list', async () => {
+    const w = mountReorderable()
+    await focusList(w)
+    await press(w, 'ArrowUp', { altKey: true })
+    await settle()
+    expect(orders(w)).toHaveLength(0)
+    expect(active(w)).toBe('Apple')
+  })
+
+  it('opens the Reorder menu from the handle and does not select the Option', async () => {
+    const w = mountReorderable()
+    await handle(w, 'Cherry').trigger('mousedown')
+    await handle(w, 'Cherry').trigger('click')
+    await settle()
+    expect(updates(w)).toHaveLength(0)
+    expect(menuItems().map(item => item.textContent?.trim())).toEqual(['Move to top', 'Move up', 'Move down', 'Move to bottom'])
+    menuItems()[0]!.click()
+    await settle()
+    expect(orders(w)).toEqual([['cherry', 'apple', 'banana', 'date']])
+  })
+
+  describe('when the Items change while the menu is open', () => {
+    async function openAndPrepend(label: string) {
+      const w = mountReorderable()
+      await handle(w, label).trigger('click')
+      await settle()
+      await w.setProps({ items: [elderberry, ...fruits] })
+      await settle()
+      return w
+    }
+
+    it.each([
+      ['up', 1, ['elderberry', 'banana', 'apple', 'cherry', 'date']],
+      ['down', 2, ['elderberry', 'apple', 'cherry', 'banana', 'date']],
+    ])('moves the Option one row %s from its new position', async (_direction, item, order) => {
+      const w = await openAndPrepend('Banana')
+      menuItems()[item]!.click()
+      await settle()
+      expect(orders(w)).toEqual([order])
+    })
+
+    it('enables the moves that the new position allows', async () => {
+      await openAndPrepend('Apple')
+      expect(menuItems().map(item => item.getAttribute('aria-disabled'))).toEqual([null, null, null, null])
+    })
+
+    it('closes the menu when its Option goes', async () => {
+      const w = mountReorderable()
+      await handle(w, 'Banana').trigger('click')
+      await settle()
+      expect(menuItems()).toHaveLength(4)
+      await w.setProps({ items: fruits.filter(fruit => fruit.id !== 'banana') })
+      await settle()
+      expect(document.querySelector('[data-slot="listbox-reorder-menu"]')).toBeNull()
+    })
+  })
+
+  describe('when the Items change during a drag', () => {
+    /** Drags the Option at `from` over the one at `to`, and changes the Items before the drop. */
+    async function dragWithChange(from: number, to: number, items: { id: string, name: string }[]) {
+      const w = mountReorderable()
+      const containers = w.findAll('.drag-container')
+      await containers[from]!.trigger('dragstart')
+      await containers[to]!.trigger('dragenter')
+      await w.setProps({ items })
+      await containers[from]!.trigger('dragend')
+      await settle()
+      return w
+    }
+
+    it('moves the dragged Option, to its place beside the same Option', async () => {
+      const w = await dragWithChange(0, 2, [elderberry, ...fruits])
+      expect(orders(w)).toEqual([['elderberry', 'banana', 'cherry', 'apple', 'date']])
+    })
+
+    it('puts an Option from the top below the new Item when the Option above it is new', async () => {
+      const w = await dragWithChange(2, 0, [elderberry, ...fruits])
+      expect(orders(w)).toEqual([['elderberry', 'cherry', 'apple', 'banana', 'date']])
+    })
+
+    it('moves nothing when the dragged Option goes, and shows the new Items', async () => {
+      const w = await dragWithChange(0, 2, fruits.slice(1))
+      expect(orders(w)).toHaveLength(0)
+      expect(labels(w)).toEqual(['Banana', 'Cherry', 'Date'])
+    })
+
+    it('shows later Items when the list stopped the drag', async () => {
+      const w = mountReorderable()
+      const [first] = w.findAll('.drag-container')
+      await first!.trigger('dragstart')
+      // The rows unmount, so no `dragend` reaches the list.
+      await w.setProps({ disabled: true })
+      await w.setProps({ disabled: false, items: [elderberry, ...fruits] })
+      await settle()
+      expect(labels(w)).toEqual(['Elderberry', 'Apple', 'Banana', 'Cherry', 'Date'])
+    })
+  })
+
+  it('moves a disabled Option', async () => {
+    const w = mountReorderable()
+    await handle(w, 'Banana').trigger('click')
+    await settle()
+    menuItems()[3]!.click()
+    await settle()
+    expect(orders(w)).toEqual([['apple', 'cherry', 'date', 'banana']])
+  })
+
+  it('moves nothing while the Listbox is disabled', async () => {
+    const w = mountReorderable({ disabled: true })
+    expect(handles(w).every(el => el.attributes('data-disabled') === '')).toBe(true)
+    expect(w.find('.drag-container').exists()).toBe(false)
+    list(w).element.tabIndex = -1
+    await focusList(w)
+    await press(w, 'ArrowDown', { altKey: true })
+    await handle(w, 'Apple').trigger('click')
+    await settle()
+    expect(orders(w)).toHaveLength(0)
+    expect(menuItems()).toHaveLength(0)
+  })
+
+  it('names the keys in `aria-describedby`, beside the ids of the consumer', () => {
+    const w = mountReorderable({}, { 'aria-describedby': 'help' })
+    const ids = list(w).attributes('aria-describedby')!.split(' ')
+    expect(ids[0]).toBe('help')
+    expect(document.getElementById(ids[1]!)?.textContent).toBe('Press Alt+Up or Alt+Down to move an item')
+  })
+
+  describe('with the select-all Row', () => {
+    const all = { multiple: true, selectAll: true, modelValue: [] }
+
+    it('keeps the Row at the top, with no handle, and moves the Options below it', async () => {
+      const w = mountReorderable(all)
+      expect(handles(w)).toHaveLength(4)
+      expect(w.findAll('.drag-container')).toHaveLength(4)
+      await drag(w, 3, 0)
+      expect(orders(w)).toEqual([['date', 'apple', 'banana', 'cherry']])
+      expect(labels(w)).toEqual(['Select all', 'Date', 'Apple', 'Banana', 'Cherry'])
+      expect(active(w)).toBe('Date')
+      expect(announcement(w)).toBe('Date moved to position 1 of 4')
+    })
+
+    it('hovers and clicks the Option under the pointer', async () => {
+      const w = mountReorderable(all)
+      // `useFocusWithin` listens from the first render after the mount.
+      await nextTick()
+      await focusList(w)
+      await row(w, 'Cherry').trigger('mousemove')
+      expect(active(w)).toBe('Cherry')
+      await row(w, 'Cherry').trigger('mousedown')
+      await row(w, 'Cherry').trigger('click')
+      expect(model(w)).toEqual(['cherry'])
+    })
+
+    it('does not move the Row, and does not move an Option above it', async () => {
+      const w = mountReorderable(all)
+      await focusList(w)
+      await press(w, 'ArrowUp', { altKey: true })
+      await press(w, 'ArrowUp')
+      expect(active(w)).toBe('Select all')
+      await press(w, 'ArrowDown', { altKey: true })
+      await settle()
+      expect(orders(w)).toHaveLength(0)
+    })
+
+    it('reorders a Virtual List, and keeps the Active Option that a scroll hides', async () => {
+      const items = Array.from({ length: 1000 }, (_, index) => ({ id: `i${index}`, name: `Item ${index}` }))
+      const w = mountReorderable({ ...all, items, virtual: true })
+      const el = list(w).element
+      async function scroll(top: number) {
+        el.scrollTop = top
+        await list(w).trigger('scroll')
+        await nextTick()
+      }
+      await focusList(w)
+      await press(w, 'ArrowUp')
+      expect(active(w)).toBe('Select all')
+      await scroll(16_000)
+      expect(active(w)).toBe('Select all')
+      await press(w, 'End')
+      await press(w, 'ArrowUp', { altKey: true })
+      await settle()
+      expect(orders(w)[0]!.slice(-3)).toEqual(['i997', 'i999', 'i998'])
+      expect(active(w)).toBe('Item 999')
+      await scroll(0)
+      expect(active(w)).toBe('Item 999')
+      expect(labels(w).slice(0, 2)).toEqual(['Select all', 'Item 0'])
+      expect(w.findAll('[data-slot="listbox-drag-list"]')).toHaveLength(1)
+    })
+
+    it('drags an Option of a Virtual List to the place under the select-all Row', async () => {
+      const items = Array.from({ length: 1000 }, (_, index) => ({ id: `i${index}`, name: `Item ${index}` }))
+      const w = mountReorderable({ ...all, items, virtual: true })
+      await nextTick()
+      await drag(w, 2, 0)
+      expect(orders(w)[0]!.slice(0, 4)).toEqual(['i2', 'i0', 'i1', 'i3'])
+      expect(labels(w).slice(0, 3)).toEqual(['Select all', 'Item 2', 'Item 0'])
+    })
+  })
+
+  describe('during a search', () => {
+    async function tryToMove(w: VueWrapper, query: string) {
+      await field(w).setValue(query)
+      await focusList(w)
+      await press(w, 'ArrowDown', { altKey: true })
+      await settle()
+      return { orders: orders(w).length, disabled: handles(w)[0]!.attributes('data-disabled') === '' }
+    }
+
+    it('cannot Reorder while the search hides an Option', async () => {
+      expect(await tryToMove(mountReorderable({ searchable: true }), 'e')).toEqual({ orders: 0, disabled: true })
+    })
+
+    it('does not move an Option with Alt and an arrow in the search field', async () => {
+      const w = mountReorderable({ searchable: true })
+      field(w).element.focus()
+      await nextTick()
+      await field(w).trigger('keydown', { key: 'ArrowDown', altKey: true })
+      await settle()
+      expect(orders(w)).toHaveLength(0)
+    })
+
+    it('ends the search when the field goes', async () => {
+      const w = mountReorderable({ searchable: true })
+      await field(w).setValue('cherry')
+      expect(rows(w)).toHaveLength(1)
+      await w.setProps({ searchable: false })
+      expect(rows(w)).toHaveLength(4)
+      expect(handles(w)[0]!.attributes('data-disabled')).toBeUndefined()
+    })
+
+    it('can Reorder while the search matches every Option', async () => {
+      expect(await tryToMove(mountReorderable({ searchable: true, filterFn: () => true }), 'e')).toEqual({ orders: 1, disabled: false })
+    })
+
+    it('cannot Reorder while `filterFn` shows every Option in another order', async () => {
+      const filterFn = (fruit: { id: string }) => fruit.id === 'date' ? 2 : 1
+      const w = mountReorderable({ searchable: true, filterFn })
+      expect(await tryToMove(w, 'd')).toEqual({ orders: 0, disabled: true })
+      expect(rows(w)).toHaveLength(4)
+    })
+  })
+
+  it.each([
+    ['itemGroup', { itemGroup: 'group', items: fruits.map(fruit => ({ ...fruit, group: 'All' })) }],
+    ['itemChildren', { itemChildren: 'fruits', itemGroup: 'title', items: [{ title: 'All', fruits }] }],
+  ])('refuses Groups from `%s` and warns', (_name, props) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const w = mountReorderable(props)
+    expect(rows(w)).toHaveLength(4)
+    expect(handles(w)).toHaveLength(0)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('[Listbox] `reorderable` does not work with'))
+    warn.mockRestore()
   })
 })
 

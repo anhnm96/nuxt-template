@@ -30,8 +30,10 @@ none of them is a listbox.
 - **Build both widgets at the same time** — rejected: a standalone listbox had no consumer then
   to keep it honest. `base/select/DESIGN.md` sets the rule that call sites fix the ceiling.
   `Listbox` was built when the column picker needed it. It has the `item*` props and the modes of
-  `Select`, so a screen can change from one to the other. It leaves out what no call site needs yet,
-  such as `reorderable`, `loadMore` and a custom filter.
+  `Select`, so a screen can change from one to the other, and it can Reorder (ADR-0025). Two features
+  are ahead of their call sites, and only the playground uses them now. One is Reorder, because the
+  cells of the inquiry table have a fixed order. The other is `filterFn`, which is the same prop as in
+  `Select`. It leaves out what no call site needs yet, such as `loadMore`.
 
 ## Consequences
 

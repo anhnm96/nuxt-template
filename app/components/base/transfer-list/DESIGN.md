@@ -27,7 +27,8 @@ range, so a range from the keyboard and from the pointer starts at the same row.
 is `ListboxView.vue` over `useOptionList`, the same pair that `Select` uses.
 
 The focus, the keys and the ranges come from `useInlineListbox` in `base/listbox/`, which `Listbox`
-shares. The pane keeps what only it does: a Transfer, a reorder and the buttons of a row.
+shares. `useListboxReorder` and the handle and menu beside it are shared too. The pane keeps what only it
+does: a Transfer, the buttons of a row, and the write of a new order into the model.
 
 ## The focus stays on the list
 
@@ -223,10 +224,11 @@ a slot is in ADR-0025.
 - **A Locked Item has a handle.** Its row takes no pointer events, so the handle turns them on
   again. The row is dimmed, and the handle is dimmed with it.
 - **No Reorder while a search or a List Filter hides an Item.** The handles show as disabled.
-  The pane checks that the Visible Items are all the Items, so a search that matches every
-  Item does not stop a Reorder.
+  `useListboxReorder` checks that the search shows every Item, so a search that matches every
+  Item does not stop a Reorder. The pane adds the List Filter, which only it knows.
 - **The move is announced.** The live region says the Label and the new position, for example
-  "Chloe moved to position 3 of 8".
+  "Chloe moved to position 3 of 8". It waits for the new order in the model, so a parent that
+  refuses the order causes no announcement.
 - **A Key with no Item keeps its place in the model.** The list writes only the Keys that it
   shows, in the slots that they had.
 
