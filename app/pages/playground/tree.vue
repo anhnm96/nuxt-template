@@ -241,13 +241,24 @@ function highlight(label: string, matched: boolean) {
   const query = foldText(bigQuery.value.trim())
   if (!matched || !query) return [{ text: label, match: false }]
   const parts: { text: string, match: boolean }[] = []
-  // `foldText` keeps the length, so an index into `folded` is an index into `label`.
-  const folded = foldText(label)
+  // `foldText` can change the length, so `places` maps an index into `folded` to one into `label`.
+  let folded = ''
+  const places: number[] = []
+  let place = 0
+  for (const char of label) {
+    folded += foldText(char)
+    while (places.length < folded.length) places.push(place)
+    place += char.length
+  }
+  places.push(label.length)
+
   let start = 0
-  for (let at = folded.indexOf(query); at !== -1; at = folded.indexOf(query, start)) {
-    if (at > start) parts.push({ text: label.slice(start, at), match: false })
-    parts.push({ text: label.slice(at, at + query.length), match: true })
-    start = at + query.length
+  let end = 0
+  for (let at = folded.indexOf(query); at !== -1; at = folded.indexOf(query, end)) {
+    end = at + query.length
+    if (places[at]! > start) parts.push({ text: label.slice(start, places[at]), match: false })
+    parts.push({ text: label.slice(places[at], places[end]), match: true })
+    start = places[end]!
   }
   if (start < label.length) parts.push({ text: label.slice(start), match: false })
   return parts

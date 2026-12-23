@@ -136,6 +136,9 @@ moment, and not by what a consumer does with each event.
   `useListboxOpen` takes each host's answers as options: whether the popup may open, where an
   open that no key drove lands, and what replaces an Active Option that the list no longer
   holds. `useOptionList` still does not take `isOpen`.
+- **The props and slots that they have in common are declared once**, in `base/listbox/props.ts`, and
+  each component `extends` them. A shared description is not a shared mode: `multiple` is not in the
+  part that an Autocomplete takes.
 - **`playground/select-types.vue` and `playground/autocomplete-types.vue` guard the generics at
   real call sites.** The accessor types are declared once, in `composables/useOptionList.ts`,
   so both pages check the same inference through two different components. Their

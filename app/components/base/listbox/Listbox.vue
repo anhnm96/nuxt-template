@@ -1,11 +1,11 @@
 <script lang="ts">
-import type { FilterFn, ListGroup, ListOption, OptionAccessor, OptionAccessors, OptionModel, OptionTypeOf } from '~/composables/useOptionList'
+import type { OptionListProps, OptionListSlots, SearchFieldProps, SelectionProps } from './props'
+import type { OptionAccessors, OptionModel, OptionTypeOf } from '~/composables/useOptionList'
 </script>
 
 <script setup lang="ts" generic="I extends Record<string, any>, CK extends keyof I | ((item: I) => any[]) | undefined = undefined, VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined, M extends boolean = false">
 import type { ListboxState } from './ListboxView.vue'
 import type { ListStatusSource } from './ListStatus.vue'
-import type { VirtualProp } from './useVirtualRows'
 import { provideListbox } from './context'
 import ListboxReorder from './ListboxReorder.vue'
 import ListboxReorderHandle from './ListboxReorderHandle.vue'
@@ -24,44 +24,9 @@ export interface ListboxProps<
   CK extends keyof I | ((item: I) => any[]) | undefined = undefined,
   VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined,
   M extends boolean = false,
-> {
-  /** Options when flat; Groups when `itemChildren` is given. */
-  items: I[]
-  /** Reads a Group's Options. Every other `item*` accessor except `itemGroup` then reads the children. */
-  itemChildren?: CK
-  /** Rendered, and matched by the search and by Typeahead. */
-  itemLabel?: OptionAccessor<OptionTypeOf<I, CK>, string>
-  /** What `v-model` emits. Omit to emit the whole Item — then `itemKey` is required. */
-  itemValue?: VK
-  /** Identity. Defaults to `itemValue`. */
-  itemKey?: OptionAccessor<OptionTypeOf<I, CK>, Key>
-  /** The keyboard reaches a disabled Option, but the user cannot change its selection. */
-  itemDisabled?: OptionAccessor<OptionTypeOf<I, CK>, boolean>
-  /** Other words that the search matches, such as `['US', 'USA']` for "United States". Never rendered. */
-  itemKeywords?: OptionAccessor<OptionTypeOf<I, CK>, string[]>
-  /** The Group label, read from an element of `items`. */
-  itemGroup?: OptionAccessor<I, string>
-  /**
-   * Whether the user can select several Options. It narrows `v-model` to `V[]` or `V | null`.
-   *
-   * `M & boolean`, never a bare `M`: the bare form compiles to `type: null`, and `<Listbox multiple>`
-   * is then single-select. See ADR-0003. Guarded by `pages/playground/listbox-types.vue`
-   * (narrowing) and the bare `multiple` case in `Listbox.spec.ts` (casting).
-   */
-  multiple?: M & boolean
+> extends OptionListProps<I, CK, VK>, SelectionProps<M>, SearchFieldProps {
   /** The id of the `role="listbox"` element. */
   id?: string
-  /** Shows a search field above the list. */
-  searchable?: boolean
-  searchPlaceholder?: string
-  /** Replaces the match of the Label and `itemKeywords`. Return a score above 0 to rank the Options. */
-  filterFn?: FilterFn<OptionTypeOf<I, CK>>
-  emptyText?: string
-  /** `items` are not complete yet. A spinner shows while there are none. */
-  loading?: boolean
-  /** Adds a first Row that selects every enabled Option the search matches. Needs `multiple`. */
-  selectAll?: boolean
-  selectAllLabel?: string
   /**
    * How a Row shows that it is selected.
    * @defaultValue `checkbox` when `multiple`, otherwise `tick`
@@ -74,17 +39,15 @@ export interface ListboxProps<
    * search hides an Option or shows the Options in another order. Needs Pinia. See ADR-0025.
    */
   reorderable?: boolean
-  /** Renders only the Options in view, for a list of some thousand Options. */
-  virtual?: VirtualProp
-  disabled?: boolean
-  invalid?: boolean
-  required?: boolean
   /**
    * Takes the focus on mount: the search field if there is one, otherwise the list. Use it in a
    * Popover, which does not move the focus into its content.
    */
   autofocus?: boolean
 }
+
+type Item = OptionTypeOf<I, CK>
+type Model = OptionModel<Item, VK, M>
 
 defineOptions({ inheritAttrs: false })
 
@@ -99,17 +62,7 @@ const emit = defineEmits<{
   'search': [query: string]
 }>()
 
-defineSlots<{
-  /** The content of an Option, beside the indicator. */
-  option?: (props: { option: ListOption<OptionTypeOf<I, CK>>, selected: boolean, active: boolean }) => any
-  /** The content of a Group label. */
-  group?: (props: { group: ListGroup<OptionTypeOf<I, CK>> }) => any
-  /** Replaces `emptyText`. */
-  empty?: (props: { query: string }) => any
-}>()
-
-type Item = OptionTypeOf<I, CK>
-type Model = OptionModel<Item, VK, M>
+defineSlots<OptionListSlots<Item>>()
 
 /** No `default`: the two modes need different ones, and a prop has one. */
 const modelValue = defineModel<Model>()
@@ -153,10 +106,7 @@ watch(() => props.searchable, (isSearchable) => {
 })
 watch(() => query.value.trim(), text => emit('search', text))
 
-const selectedValues = computed<unknown[]>(() => {
-  if (isMultiple.value) return (modelValue.value as unknown[] | undefined) ?? []
-  return isNullish(modelValue.value) ? [] : [modelValue.value]
-})
+const { selectedValues, setValues, select } = useOptionSelection(modelValue, () => isMultiple.value)
 
 const list = useOptionList<Item>({
   items: () => props.items,
@@ -179,17 +129,6 @@ const state = computed<ListboxState>(() => {
   return groups.value.length ? 'options' : 'empty'
 })
 
-function setValues(values: unknown[]) {
-  modelValue.value = values as Model
-}
-
-function toggle(option: ListOption<Item>) {
-  if (option.disabled) return
-  setValues(isSelected(option)
-    ? selectedValues.value.filter(value => keyOfValue(value) !== option.key)
-    : [...selectedValues.value, option.value])
-}
-
 /** The index of the Selected Option of a single Listbox, or `-1`. */
 const selectedIndex = () => isMultiple.value ? -1 : visibleOptions.value.findIndex(isSelected)
 
@@ -210,10 +149,9 @@ const { hasFocus, activate, hoverIndex, check, toggleAll, onFocus, onListMousedo
   startIndex: selectedIndex,
   act(option, _part, range) {
     if (isSelectAll(option)) return option.disabled ? undefined : toggleAll()
-    if (isMultiple.value) return check(option, range)
-    if (!option.disabled) modelValue.value = option.value
+    check(option, range)
   },
-  toggle,
+  toggle: option => !option.disabled && select(option, keyOfValue),
   add: options => setValues([...selectedValues.value, ...options.map(option => option.value)]),
   toggleAll: () => setValues(withAllToggled(selectedValues.value)),
 })

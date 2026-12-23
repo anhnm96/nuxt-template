@@ -15,7 +15,8 @@ defineOptions({ inheritAttrs: false })
 const props = defineProps<{
   id: string
   listboxId: string
-  query: string
+  /** The text of the input: the Query, or the text of a composition that is not in the Query yet. */
+  text: string
   isOpen: boolean
   placeholder?: string
   disabled?: boolean
@@ -39,7 +40,9 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  input: [value: string]
+  input: [text: string]
+  /** A step of an IME composition that is not a search yet. An `input` follows at its end. */
+  compose: [text: string]
   clear: []
   /** The chevron: the only pointer gesture that may *close* the popup. */
   toggle: []
@@ -77,16 +80,11 @@ function selectAll() {
   inputRef.value?.select()
 }
 
-function emitQuery() {
-  emit('input', inputRef.value!.value)
-}
-
-/**
- * The Query follows only confirmed text, so a composition step does not filter or clear the
- * Value. See DESIGN.md — "The Query waits for an IME composition to end".
- */
+/** Also for `compositionend`. See DESIGN.md — "The Query waits for an IME composition to end". */
 function onInput(event: Event) {
-  if (!isComposing(event as InputEvent)) emitQuery()
+  const text = getInputValue(event)
+  if (isComposing(event as InputEvent) && !searchesInComposition()) emit('compose', text)
+  else emit('input', text)
 }
 
 defineExpose({ inputRef, focus: () => inputRef.value?.focus(), selectAll })
@@ -116,7 +114,7 @@ defineExpose({ inputRef, focus: () => inputRef.value?.focus(), selectAll })
       type="text"
       role="combobox"
       class="autocomplete-input"
-      :value="query"
+      :value="text"
       :placeholder="placeholder"
       :disabled="disabled"
       :required="required"
@@ -131,7 +129,7 @@ defineExpose({ inputRef, focus: () => inputRef.value?.focus(), selectAll })
       :aria-busy="loading || undefined"
       data-slot="autocomplete-input"
       @input="onInput"
-      @compositionend="emitQuery"
+      @compositionend="onInput"
       @click="emit('open')"
     >
 

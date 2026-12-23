@@ -144,7 +144,7 @@ const shownColumns = ref(['name', 'email'])
 ## Search and filter
 
 `searchable` shows a search field above each list. The search matches the Label and
-`itemKeywords`, as a substring, and ignores case and accents. It does not match
+`itemKeywords`, as a substring, and ignores case, accents and the kana script. It does not match
 `itemDescription`.
 
 `filter` is a List Filter: a function of an Item and its list (`'available'` or `'chosen'`)
@@ -166,6 +166,7 @@ built-in search field does:
 - The arrows, `PageUp` and `PageDown` move the Active Option, and `Enter` acts on it.
 - `Escape` clears the search. It does not close a dialog around the list.
 - A screen reader announces the Active Option.
+- On Android, text in an IME composition searches at once, because some keyboards there compose all text.
 
 `fieldProps` holds no value, label or placeholder. Give them yourself:
 

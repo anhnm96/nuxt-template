@@ -1,12 +1,12 @@
 <script lang="ts">
 import type { InputHTMLAttributes } from 'vue'
 import type { AutocompleteModel } from './useAutocomplete'
-import type { FilterFn, OptionAccessor, OptionAccessors, OptionTypeOf } from '~/composables/useOptionList'
+import type { OptionListProps, OptionListSlots, PopupListProps, PopupListSlots } from '~/components/base/listbox/props'
+import type { OptionAccessors, OptionTypeOf } from '~/composables/useOptionList'
 </script>
 
 <script setup lang="ts" generic="I extends Record<string, any>, CK extends keyof I | ((item: I) => any[]) | undefined = undefined, VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined">
 import type { ListStatusSource } from '~/components/base/listbox/ListStatus.vue'
-import type { VirtualProp } from '~/components/base/listbox/useVirtualRows'
 import { provideListbox } from '~/components/base/listbox/context'
 import AutocompleteControl from './AutocompleteControl.vue'
 import AutocompletePopup from './AutocompletePopup.vue'
@@ -17,30 +17,7 @@ export interface AutocompleteProps<
   I extends Record<string, any>,
   CK extends keyof I | ((item: I) => any[]) | undefined = undefined,
   VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined,
-> {
-  /** Options when flat; Groups when `itemChildren` is given. */
-  items: I[]
-  /**
-   * Reads a Group's Options. Passing it switches `items` from Options to Groups, and every
-   * other `item*` accessor then keys off the *children*.
-   */
-  itemChildren?: CK
-  /** Rendered, matched against by the Query, and echoed into the input when an Option wins. */
-  itemLabel?: OptionAccessor<OptionTypeOf<I, CK>, string>
-  /** What `v-model` emits. Omit to emit the whole Item — then `itemKey` is required. */
-  itemValue?: VK
-  /** Identity. Defaults to `itemValue`, which is why the common case needs no Key at all. */
-  itemKey?: OptionAccessor<OptionTypeOf<I, CK>, Key>
-  itemDisabled?: OptionAccessor<OptionTypeOf<I, CK>, boolean>
-  /** Other words that the default filter matches, such as `['US', 'USA']` for "United States". Never rendered. */
-  itemKeywords?: OptionAccessor<OptionTypeOf<I, CK>, string[]>
-  /**
-   * The Group label, read from an element of `items`: the Option itself when flat, the Group
-   * object when nested. Omit for an ungrouped Autocomplete.
-   */
-  itemGroup?: OptionAccessor<I, string>
-  id?: string
-  placeholder?: string
+> extends OptionListProps<I, CK, VK>, PopupListProps {
   /**
    * A Dirty Query survives Abandon and stands as the value, which the consumer reads as
    * `modelValue ?? query`. See CONTEXT.md — Freeform.
@@ -62,39 +39,7 @@ export interface AutocompleteProps<
    * Guarded by the `autoHighlight` cases in `AutocompleteState.spec.ts`.
    */
   autoHighlight?: boolean
-  /**
-   * How an Option is matched against the Query. Return `true` or `false`, or a score: a number
-   * above 0 keeps the Option and ranks it, best first. Defaults to a substring match on the
-   * Label and `itemKeywords` that ignores case and accents, in the order of `items`.
-   */
-  filterFn?: FilterFn<OptionTypeOf<I, CK>>
-  /**
-   * The parent narrows `items` itself (server-side search); render them untouched. Debouncing
-   * belongs to the parent too — see README, "Async".
-   */
-  externalFilter?: boolean
-  emptyText?: string
-  clearable?: boolean
-  clearLabel?: string
   toggleLabel?: string
-  /** The options list is not yet authoritative. Does not disable the control. */
-  loading?: boolean
-  /**
-   * Loads the next page into `items` when the user reaches the end of the list, by the
-   * keyboard, the pointer or a scroll. Return a promise: the list shows a spinner row until
-   * it settles. The component asks one time for each end of the list, so a page that adds
-   * nothing ends the requests until the Query or `items` change. See README, "Loading more".
-   */
-  loadMore?: () => unknown
-  disabled?: boolean
-  invalid?: boolean
-  required?: boolean
-  /**
-   * Renders only the Options in view, for a list of some thousand Options. Every Option then
-   * has one height and the list does not follow the width of its Labels. See README,
-   * "Virtual list".
-   */
-  virtual?: VirtualProp
   /**
    * Attributes for the input, for example `{ input: 'py-1 text-sm' }`. `class` on the
    * Autocomplete goes to the control box. Keep the right padding: it holds the chevron. See
@@ -102,6 +47,8 @@ export interface AutocompleteProps<
    */
   pt?: Pt<{ input: InputHTMLAttributes }>
 }
+
+type Item = OptionTypeOf<I, CK>
 
 defineOptions({ inheritAttrs: false })
 
@@ -125,12 +72,14 @@ const emit = defineEmits<{
   blur: []
 }>()
 
+defineSlots<OptionListSlots<Item> & PopupListSlots>()
+
 /**
  * No `default`: an uncontrolled Autocomplete starts genuinely empty rather than with a
  * fabricated value. Null means "no Option is chosen", which in Freeform is the normal state
  * for a value the consumer reads off `query` instead.
  */
-const modelValue = defineModel<AutocompleteModel<OptionTypeOf<I, CK>, VK>>()
+const modelValue = defineModel<AutocompleteModel<Item, VK>>()
 
 /**
  * The Query — see CONTEXT.md. Modelled rather than internal, because in Freeform it carries
@@ -143,11 +92,11 @@ const fallbackId = useId()
 const autocompleteId = computed(() => props.id ?? fallbackId)
 const listboxId = computed(() => `${autocompleteId.value}-listbox`)
 
-const autocomplete = useAutocomplete<OptionTypeOf<I, CK>>({
+const autocomplete = useAutocomplete<Item>({
   items: () => props.items,
   // `props` is reactive, so an accessor that changes at runtime stays reactive. The cast
   // covers `itemValue` and `itemChildren`, which are type parameters here.
-  accessors: () => props as OptionAccessors<OptionTypeOf<I, CK>>,
+  accessors: () => props as OptionAccessors<Item>,
   id: autocompleteId,
   isOpen,
   query,
@@ -159,7 +108,7 @@ const autocomplete = useAutocomplete<OptionTypeOf<I, CK>>({
   loadMore: () => props.loadMore,
   disabled: () => props.disabled,
   selectedValue: () => modelValue.value,
-  onValueChange: value => (modelValue.value = value as AutocompleteModel<OptionTypeOf<I, CK>, VK>),
+  onValueChange: value => (modelValue.value = value as AutocompleteModel<Item, VK>),
   onSearch: text => emit('search', text),
 })
 
@@ -268,7 +217,7 @@ defineExpose({
       :id="autocompleteId"
       ref="controlRef"
       :listbox-id="listboxId"
-      :query="query"
+      :text="autocomplete.fieldText.value"
       :is-open="isOpen"
       :placeholder="labels.placeholder"
       :disabled="disabled"
@@ -284,6 +233,7 @@ defineExpose({
       :pt="pt"
       v-bind="$attrs"
       @input="autocomplete.handleInput"
+      @compose="autocomplete.handleComposition"
       @open="onInputClick"
       @clear="onClear"
       @toggle="onToggle"

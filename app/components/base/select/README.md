@@ -297,7 +297,7 @@ async function loadMore() {
 | `placeholder` | `string` | `listbox.placeholder`: "Select an option"; with `multiple`, `listbox.placeholder_multiple`: "Select options" | Shown when nothing resolves. |
 | `searchable` | `boolean` | `false` | Renders the search field. Independent of who filters. |
 | `searchPlaceholder` | `string` | `listbox.search`: "Search…" | |
-| `filterFn` | `(item, query) => boolean \| number` | substring of the Label or a keyword, ignoring case and accents, in `items` order | How an Option is matched. Return `true`/`false`, or a score: above 0 keeps the Option and ranks it, best first. |
+| `filterFn` | `(item, query) => boolean \| number` | substring of the Label or a keyword, ignoring case, accents and the kana script, in `items` order | How an Option is matched. Return `true`/`false`, or a score: above 0 keeps the Option and ranks it, best first. |
 | `externalFilter` | `boolean` | `false` | The parent narrows `items` itself (server-side search); render them untouched. |
 | `emptyText` | `string` | `listbox.empty`: "No results" | Shown and announced when there is no Option to show. Give it also with an `#empty` slot: a screen reader hears this text. |
 | `clearable` | `boolean` | `false` | Shows the clear button; enables `Delete`/`Backspace`. |
@@ -384,7 +384,7 @@ listeners) lands on the focusable trigger. To put a class or a style on the trig
 | `Tab` | Close **without** committing |
 | `Escape` | Close |
 | `Alt`+`ArrowUp` | Select the active Option and close. With `multiple`, on the action Row or with no active Option, only close |
-| any printable char | Typeahead, ignoring case and accents — unless `searchable`, where it types. Buffer clears after 500ms and wraps |
+| any printable char | Typeahead, ignoring case, accents and the kana script — unless `searchable`, where it types. Buffer clears after 500ms and wraps |
 
 Disabled Options are skipped, never landed on.
 
@@ -456,5 +456,8 @@ with `aria-checked`. The action Row is the `option` in `listbox-trailing`.
 - **A Button size class does not size the trigger.** `.select-trigger` comes after `.btn-sm`
   in the same CSS layer, so its padding wins. Use utility classes such as `py-1`.
 - **`Tab` closes without committing.** Moving focus is not choosing.
+- **Text in an IME composition does not search until the user confirms it.** On Android the built-in
+  field searches at once, because some keyboards there compose all text. A field with `v-model` in the
+  `#search` slot waits on Android too.
 - **You cannot set the Search Query.** The `search` event reports it. Only the `#search` slot gets the
   ref.

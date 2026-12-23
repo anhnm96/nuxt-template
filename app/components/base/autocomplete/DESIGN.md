@@ -30,6 +30,7 @@ base/autocomplete/
   context.ts                createContext, per the house pattern
 
 base/listbox/               shared with Select (ADR-0012)
+  props.ts                  the props and slots that the three lists have in common
   ListboxView.vue           role="listbox": Groups, the empty state, the first-load state
   ListboxOption.vue         role="option" (NOT a <Button>)
 
@@ -335,13 +336,31 @@ request.
 
 Japanese, Chinese and Korean text goes through an IME in steps, and each step fires `input`.
 `AutocompleteControl` sends the Query only when no composition is in progress, and again on
-`compositionend`, because Chrome and Firefox fire the last `input` before it. A step therefore
-never filters the list, clears the Value or moves the auto-highlight. The keymap ignores keys
+`compositionend`, because Chrome and Firefox fire the last `input` before it. On a desktop, a step
+therefore never filters the list, clears the Value or moves the auto-highlight. The keymap ignores keys
 during a composition too: Enter confirms the IME candidate and must not commit an Option, and
 Escape cancels the composition and must not close the popup (`usePopover` checks it as well).
 
-Safari fires a last `input` after `compositionend`, so the confirmed text arrives twice. That
-is harmless: the second `handleInput` writes the same Query, and `search` fires only for a new text.
+Safari fires a last `input` after `compositionend`, so the confirmed text arrives twice. `handleInput`
+ignores a text that the Query has already.
+
+**On Android each step searches.** Some Android keyboards keep every word in composition, Latin text
+too. A Query that waits would show nothing until the user types a space. `base-ui` turns its check off
+there for the same reason. `searchesInComposition` decides it for this input and for the search fields of
+`Select`, `Listbox` and `TransferList`. Not tested on a device.
+
+**A render does not touch a composition, and a commit or a clear does.** Vue writes `value` to an input on
+each render of its component. The reply of a server search can arrive while the user composes the next
+word, and it would write the old Query over that word. So `useAutocomplete` keeps the text of the
+composition, and the input shows it in place of the Query. A choice of an Option, a clear or a new Query
+from the parent ends it.
+
+`v-model` is not enough here, although the search fields of the other lists have it. It also leaves the
+input alone during a composition, but then for every write. The user composes `ech` and taps "Echo Valley":
+the input kept `ech`, sent it again when the composition ended, and in Freeform the Value was lost. A tap
+on an Option does not end the composition, because the Option cancels `mousedown`. On Android that is the
+usual way to choose.
+
 `Tree` needs no such guard. Its search field belongs to the consumer, outside the Tree.
 
 ## Debouncing and the minimum Query belong to the consumer

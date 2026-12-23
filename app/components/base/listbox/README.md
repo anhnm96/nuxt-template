@@ -81,8 +81,12 @@ const shown = ref(['name'])
 
 ## Search
 
-`searchable` shows a field above the list. It matches the Label and `itemKeywords`, and ignores case
-and accents. `v-model` keeps the Values that the search hides.
+`searchable` shows a field above the list. It matches the Label and `itemKeywords`, and ignores case,
+accents and the kana script: `とう` and `ﾄｳ` both find `トウキョウ`. `v-model` keeps the Values that the
+search hides.
+
+Text in an IME composition does not search until the user confirms it. On Android it searches at once,
+because some keyboards there compose all text.
 
 `filterFn` replaces that match. It gets the Item and the trimmed search. Return `true` or `false`, or a
 score to rank: a score above 0 keeps the Option, and a higher score puts it nearer the top. It has no

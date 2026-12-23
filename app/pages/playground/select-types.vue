@@ -134,5 +134,38 @@ const nestedWholeItem = ref<Game | null>(null)
       item-label="gameName"
       item-group="gameName"
     />
+
+    <!-- slots: `option.item` is the child, and `modelValue` follows `multiple` -->
+    <Select v-model="nestedMulti" multiple :items="categories" item-children="games" item-label="gameName" item-value="gameId">
+      <template #value="{ modelValue, options, unresolvedCount }">
+        {{ modelValue?.map(id => id.toUpperCase()) }} {{ options.map(o => o.item.gameName) }} {{ unresolvedCount.toFixed() }}
+      </template>
+      <template #option="{ option, selected }">
+        {{ option.item.gameName.toUpperCase() }} {{ selected }}
+      </template>
+      <template #search="{ query }">
+        {{ query.value.trim() }}
+      </template>
+      <template #action="{ query }">
+        {{ query.trim() }}
+      </template>
+    </Select>
+
+    <Select v-model="single" :items="games" item-label="gameName" item-value="gameId">
+      <template #value="{ modelValue, option }">
+        <!-- @vue-expect-error a single `modelValue` is not an array -->
+        {{ modelValue?.map(String) }}
+        <!-- @vue-expect-error `option` is `null` with no Selected Option -->
+        {{ option.label }}
+      </template>
+      <template #option="{ option }">
+        <!-- @vue-expect-error a Game has no `title` -->
+        {{ option.item.title }}
+      </template>
+      <template #search="{ query }">
+        <!-- @vue-expect-error `query` is a ref -->
+        {{ query.trim() }}
+      </template>
+    </Select>
   </div>
 </template>

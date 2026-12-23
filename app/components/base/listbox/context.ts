@@ -19,7 +19,7 @@ export const REORDER_HANDLE = '[data-reorder-handle]'
 export interface ListboxContext {
   activeKey: Ref<Key | null>
   isSelected: (option: ListOption<any>) => boolean
-  /** Moves the Active Option without scrolling. Pointer hover calls it. */
+  /** Moves the Active Option without scrolling. A Row calls it when the pointer moves on it and it is not Active. */
   setActiveIndex: (index: number) => void
   /**
    * The host decides whether this replaces, toggles or commits, and whether to close. `event` is

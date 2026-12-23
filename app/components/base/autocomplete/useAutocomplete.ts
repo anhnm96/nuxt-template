@@ -1,5 +1,5 @@
 import type { MaybeRefOrGetter, Ref } from 'vue'
-import type { FilterFn, ListOption, OptionAccessors, OptionValueOf } from '~/composables/useOptionList'
+import type { ListOption, OptionValueOf, UseOptionListOptions } from '~/composables/useOptionList'
 
 /**
  * The option-list model — Items to Options, filtering, Groups, Visible Options and the Active
@@ -14,24 +14,13 @@ import type { FilterFn, ListOption, OptionAccessors, OptionValueOf } from '~/com
  */
 export type AutocompleteModel<T, VK> = MaybeNull<OptionValueOf<T, VK>>
 
-export interface UseAutocompleteOptions<T> {
-  /** Raw `items`: Options when flat, Groups when `itemChildren` is set. */
-  items: MaybeRefOrGetter<any[]>
-  /** The `item*` accessors, passed to `useOptionList` as they are. */
-  accessors: MaybeRefOrGetter<OptionAccessors<T>>
-  /** Base id for the control; Option ids derive from it. */
-  id: MaybeRefOrGetter<string>
+export interface UseAutocompleteOptions<T> extends Pick<UseOptionListOptions<T>, 'items' | 'accessors' | 'id' | 'filterFn'> {
   isOpen: Ref<boolean>
   /**
    * The Query — the input's visible text, owned by the component's `v-model:query`. Unlike a
    * Select's Search Query it survives the popup closing. See CONTEXT.md — Query.
    */
   query: Ref<string>
-  /**
-   * How an Option is matched, and optionally ranked. See `FilterFn`. Defaults to a substring
-   * match on the Label or a Keyword that ignores case and accents, in the order of `items`.
-   */
-  filterFn?: MaybeRefOrGetter<FilterFn<T> | undefined>
   /** The parent narrows `items` itself (server-side search); render them untouched. */
   externalFilter?: MaybeRefOrGetter<boolean | undefined>
   /** A Dirty Query survives Abandon and stands as the value. See CONTEXT.md — Freeform. */
@@ -59,6 +48,17 @@ export interface UseAutocompleteOptions<T> {
 
 export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
   const query = options.query
+
+  /**
+   * The text of an IME composition that is not in the Query yet. The field shows it, because a render
+   * during the composition, such as for the reply of a server search, would write the old Query over it.
+   */
+  const composition = ref<string>()
+  /** What the field shows. */
+  const fieldText = computed(() => composition.value ?? query.value)
+  // The parent changed the Query, so the field must show that text. `commit` and `clear` end the
+  // composition themselves: they can write a text that the Query has already.
+  watch(query, () => (composition.value = undefined))
 
   /** Whether the model currently holds anything. */
   const hasValue = computed(() => !isNullish(toValue(options.selectedValue)))
@@ -102,7 +102,7 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     componentName: 'Autocomplete',
   })
 
-  const { allOptions, groups, visibleOptions, activeKey, activeOption, activeDescendantId, keyOfValue, isSelected, setActiveIndex, setScrollToIndex, navigate, nav } = list
+  const { allOptions, groups, visibleOptions, activeKey, activeOption, activeDescendantId, keyOfValue, isSelected, setScrollToIndex, navigate, nav } = list
 
   /** The Option behind the current Value, once `items` can resolve it. */
   const selectedOption = computed(() => allOptions.value.find(isSelected) ?? null)
@@ -247,12 +247,19 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     },
   })
 
+  /** The pointer moved to another Row. */
+  function hoverIndex(index: number) {
+    list.setActiveIndex(index)
+    end.onUserMove()
+  }
+
   /** Commits an Option. Its Label becomes the text, and that is not a search. */
   function commit(option: ListOption<T>) {
     if (option.disabled) return
     const valueBefore = toValue(options.selectedValue)
     const lastCommitBefore = lastCommit.value
     writeValue(option.value)
+    composition.value = undefined
     query.value = option.label
     isEdited.value = false
     lastCommit.value = option
@@ -272,6 +279,7 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
   function clear() {
     const hadText = query.value.trim().length > 0
     writeValue(null)
+    composition.value = undefined
     query.value = ''
     isEdited.value = false
     lastCommit.value = null
@@ -300,7 +308,12 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
    * `commit` and `abandon` write.
    */
   function handleInput(text: string) {
-    // Safari sends the confirmed text of a composition two times, and spaces are not a search.
+    composition.value = undefined
+    // The end of a composition can send a text that is not an edit: Safari sends it two times, on Android
+    // each step was in the Query before, and a commit during the composition wrote its Label. An empty
+    // text still clears a Value that has no Label yet.
+    if (text === query.value && (text || !hasValue.value)) return
+    // Spaces are not a search.
     const isNewSearch = text.trim() !== query.value.trim()
     query.value = text
     isEdited.value = true
@@ -310,6 +323,11 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     if (!options.isOpen.value) open('none')
     followsQuery = true
     if (isNewSearch) options.onSearch?.(text.trim())
+  }
+
+  /** A step of a composition. It is not an edit until the composition ends, and `handleInput` gets the text. */
+  function handleComposition(text: string) {
+    composition.value = text
   }
 
   /** Returns whether anything was committed, so `Enter` knows whether to consume the key. */
@@ -382,13 +400,6 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     if (event.key !== 'Home' && event.key !== 'End' && nav.handleKeydown(event)) end.onUserMove()
   }
 
-  /** Pointer hover. A `mousemove` that stays on the same Row is not a move. */
-  function hoverIndex(index: number) {
-    if (index === list.activeIndex.value) return
-    setActiveIndex(index)
-    end.onUserMove()
-  }
-
   function handleKeydown(event: KeyboardEvent) {
     if (toValue(options.disabled) || isComposing(event)) return
     if (options.isOpen.value) return handleOpenKeydown(event)
@@ -397,6 +408,7 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
 
   return {
     query,
+    fieldText,
     allOptions,
     groups,
     visibleOptions,
@@ -419,6 +431,7 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     setActiveIndex: hoverIndex,
     setScrollToIndex,
     handleInput,
+    handleComposition,
     handleKeydown,
     isLoadingMore: end.isLoadingMore,
     canLoadMore: end.canLoadMore,

@@ -1,5 +1,5 @@
 import type { MaybeRefOrGetter, Ref } from 'vue'
-import type { FilterFn, ListOption, OptionAccessors } from '~/composables/useOptionList'
+import type { ListOption, UseOptionListOptions } from '~/composables/useOptionList'
 import { selectAllRow, syntheticRow, useSelectAll } from '~/components/base/listbox/useSelectAll'
 
 /**
@@ -9,20 +9,9 @@ import { selectAllRow, syntheticRow, useSelectAll } from '~/components/base/list
  * See ADR-0012.
  */
 
-export interface UseSelectOptions<T> {
-  /** Raw `items`: Options when flat, Groups when `itemChildren` is set. */
-  items: MaybeRefOrGetter<any[]>
-  /** The `item*` accessors, passed to `useOptionList` as they are. */
-  accessors: MaybeRefOrGetter<OptionAccessors<T>>
-  /** Base id for the control; Option ids derive from it. */
-  id: MaybeRefOrGetter<string>
+export interface UseSelectOptions<T> extends Pick<UseOptionListOptions<T>, 'items' | 'accessors' | 'id' | 'filterFn'> {
   isOpen: Ref<boolean>
   searchable?: MaybeRefOrGetter<boolean | undefined>
-  /**
-   * How an Option is matched, and optionally ranked. See `FilterFn`. Defaults to a substring
-   * match on the Label or a Keyword that ignores case and accents, in the order of `items`.
-   */
-  filterFn?: MaybeRefOrGetter<FilterFn<T> | undefined>
   /** The parent narrows `items` itself (server-side search); render them untouched. */
   externalFilter?: MaybeRefOrGetter<boolean | undefined>
   disabled?: MaybeRefOrGetter<boolean | undefined>
@@ -70,8 +59,18 @@ function isPrintableKey(event: KeyboardEvent) {
 }
 
 export function useSelect<T>(options: UseSelectOptions<T>) {
-  /** The Search Query. Internal, and reset on close — see `onClose` below. */
-  const query = ref('')
+  const searchText = ref('')
+  /**
+   * The Search Query. Internal, and reset on close — see `onClose` below. A closed Select has none: the
+   * browser ends a composition when the search field leaves the document, and the field then sends a text
+   * that would filter the next open.
+   */
+  const query = computed({
+    get: () => searchText.value,
+    set: (text) => {
+      searchText.value = options.isOpen.value ? text : ''
+    },
+  })
 
   const list = useOptionList<T>({
     items: options.items,
@@ -91,7 +90,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     trailing: () => actionRow(toValue(options.action), toValue(options.id)),
   })
 
-  const { allOptions, matchedOptions, groups, visibleOptions, activeKey, activeOption, activeDescendantId, keyOfValue, selectedKeys, isSelected, setActiveIndex, setScrollToIndex, navigate, nav } = list
+  const { allOptions, matchedOptions, groups, activeKey, activeOption, activeDescendantId, keyOfValue, selectedKeys, isSelected, setScrollToIndex, navigate, nav } = list
 
   // ---------------------------------------------------------------- select all
 
@@ -117,8 +116,13 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     busy: options.loading,
   })
 
-  /** Whether the Active Option follows the first match. See `moveToFirst`. */
-  let followsFirst = false
+  const search = useActiveFollowsSearch(list, { query, canFollow: () => options.isOpen.value })
+
+  /** A key or the pointer moved the Active Option. */
+  function onUserMove() {
+    search.onUserMove()
+    end.onUserMove()
+  }
 
   const { open, close } = useListboxOpen(list, {
     isOpen: options.isOpen,
@@ -132,49 +136,12 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
       // to come back to.
       query.value = ''
       nav.resetTypeahead()
-      followsFirst = false
     },
   })
 
-  /**
-   * A new Search Query puts the Active Option on the first enabled match. With a ranking
-   * `filterFn` that is the best match, and `Enter` then selects what the user searched for and
-   * not an Option that was Active before. An empty Search Query leaves the Active Option where
-   * it is.
-   *
-   * The Active Option stays on the first match until the user moves it. Under `externalFilter`
-   * the matches arrive after the Search Query, and an Option that was first before can still be
-   * in them. See DESIGN.md — "Search and filtering".
-   */
-  function moveToFirst() {
-    const index = list.firstReachableIndex()
-    // The same first Option, as after a page that `loadMore` adds, keeps the list where it is.
-    if (visibleOptions.value[index]?.key !== activeKey.value) navigate(index)
-  }
-
-  watch(query, (value) => {
-    followsFirst = options.isOpen.value && !!value.trim()
-    if (followsFirst) moveToFirst()
-  })
-
-  // It reads the Search Query too: this watcher can run before the one above clears the flag.
-  watch(visibleOptions, () => {
-    if (followsFirst && options.isOpen.value && query.value.trim()) moveToFirst()
-  })
-
-  /**
-   * A key or the pointer moved the Active Option. It no longer follows the first match, and on
-   * the last enabled Option it reaches the end of the list.
-   */
-  function onUserMove() {
-    followsFirst = false
-    end.onUserMove()
-  }
-
-  /** Pointer hover. A `mousemove` that stays on the same Row is not a move. */
+  /** The pointer moved to another Row. */
   function hoverIndex(index: number) {
-    if (index === list.activeIndex.value) return
-    setActiveIndex(index)
+    list.setActiveIndex(index)
     onUserMove()
   }
 
@@ -281,7 +248,6 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     matchedOptions,
     groups,
     actionRow: list.trailingRow,
-    visibleOptions,
     isBlocked,
     activeKey,
     activeDescendantId,

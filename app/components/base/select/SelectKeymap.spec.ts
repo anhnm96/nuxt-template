@@ -316,6 +316,38 @@ describe('select — IME composition in the search field', () => {
     expect(isOpen()).toBe(true)
   })
 
+  it.each([['Windows', 'waits'], ['Android', 'does not wait']])('on %s, the search %s for the end of the composition', async (platform) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(platform)
+    const wrapper = await open(rows, { searchable: true })
+    searchField().dispatchEvent(new Event('compositionstart'))
+    searchField().value = 'zzz'
+    searchField().dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
+    await nextTick()
+    expect(wrapper.emitted('search')).toEqual(platform === 'Android' ? [['zzz']] : undefined)
+    searchField().dispatchEvent(new Event('compositionend'))
+    await nextTick()
+    expect(wrapper.emitted('search')).toEqual([['zzz']])
+  })
+
+  it('drops a composition that ends after the popup closed', async () => {
+    // The browser ends it when the search field leaves the document.
+    const wrapper = await open(rows, { searchable: true })
+    const field = searchField()
+    field.dispatchEvent(new Event('compositionstart'))
+    field.value = 'ech'
+    field.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
+    await nextTick()
+    document.querySelector<HTMLElement>('[role="option"]')!.click()
+    await nextTick()
+    field.dispatchEvent(new Event('compositionend'))
+    await nextTick()
+    expect(wrapper.emitted('search') ?? []).toEqual([])
+    await vi.waitFor(() => expect(isOpen()).toBe(false))
+    await press(wrapper, 'ArrowDown')
+    expect(searchField().value).toBe('')
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(rows.length)
+  })
+
   it('leaves Enter to the IME when Safari marks it only with key code 229', async () => {
     const wrapper = await open(rows, { searchable: true })
     const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })

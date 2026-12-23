@@ -6,6 +6,7 @@ import { testI18n } from '../../../../tests/utils/i18n'
 import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost } from '../../../../tests/utils/popoverHost'
 import Listbox from './Listbox.vue'
+import { loadReorderRows } from './reorderRows'
 
 const fruits = [
   { id: 'apple', name: 'Apple' },
@@ -283,6 +284,25 @@ describe('listbox, search', () => {
     expect(w.emitted('search')).toEqual([['re'], ['']])
   })
 
+  it('matches kana across scripts', async () => {
+    const w = mountListbox({ searchable: true, items: [{ id: 'tokyo', name: 'トウキョウ' }, { id: 'osaka', name: 'おおさか' }] })
+    for (const [text, label] of [['とう', 'トウキョウ'], ['ﾄｳ', 'トウキョウ'], ['オオ', 'おおさか']]) {
+      await field(w).setValue(text)
+      expect(rows(w).map(r => r.text())).toEqual([label])
+    }
+  })
+
+  it.each([['Windows', 0], ['Android', 1]])('on %s, a composition step gives %s searches', async (platform, count) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(platform as string)
+    const w = mountListbox({ searchable: true })
+    await field(w).trigger('compositionstart')
+    field(w).element.value = 'che'
+    await field(w).trigger('input', { isComposing: true })
+    expect(w.emitted('search') ?? []).toHaveLength(count as number)
+    await field(w).trigger('compositionend')
+    expect(w.emitted('search')).toEqual([['che']])
+  })
+
   it('shows the empty state with the query', async () => {
     const w = mountListbox({ searchable: true }, { empty: ({ query }: { query: string }) => `None for ${query}` })
     await field(w).setValue('zzz ')
@@ -459,6 +479,9 @@ describe('listbox, reorderable', () => {
     }) as VueWrapper
     return wrapper
   }
+
+  // A list loads its draggable Rows on the first use. `ListboxReorderRows.spec.ts` covers the time before.
+  beforeAll(loadReorderRows)
 
   beforeEach(() => {
     setActivePinia(createPinia())

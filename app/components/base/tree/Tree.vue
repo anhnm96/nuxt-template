@@ -162,7 +162,7 @@ export interface TreeProps<
   searchQuery?: string
   /**
    * Matches an Item against the trimmed Search Query. By default, the Label contains the Search
-   * Query, ignoring case and accents.
+   * Query, ignoring case, accents and the kana script.
    */
   filterFn?: (item: I, query: string) => boolean
   /** Removes the Tree from the tab order and ignores every interaction. */
@@ -208,10 +208,8 @@ const hasModel = Object.keys(vnodeProps)
 
 const isMultiple = computed(() => !!props.multiple)
 
-const selectedValues = computed<unknown[]>(() => {
-  if (isMultiple.value) return (modelValue.value as unknown[] | undefined) ?? []
-  return isNullish(modelValue.value) ? [] : [modelValue.value]
-})
+/** Only the read side: `useTreeSelection` writes the model. */
+const { selectedValues } = useOptionSelection(modelValue, () => isMultiple.value)
 
 /**
  * The requirements of `checkboxes` and of `cascade`: a click must add or remove one Node. See

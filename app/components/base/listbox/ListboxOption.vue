@@ -53,7 +53,7 @@ function onClick(event: MouseEvent) {
   <!--
     The cancelled `mousedown` keeps DOM focus on the host's control. In an Autocomplete a press
     here would otherwise blur the input, and blur closes the popup before the click selects the
-    Option.
+    Option. A `mousemove` that stays on the Active Option is not a move of the user.
   -->
   <div
     :id="option.id"
@@ -66,7 +66,7 @@ function onClick(event: MouseEvent) {
     :data-disabled="isUnselectable || undefined"
     :data-check-area="checkArea || undefined"
     data-slot="option"
-    @mousemove="!isUnselectable && setActiveIndex(index)"
+    @mousemove="!isUnselectable && !isActive && setActiveIndex(index)"
     @mousedown="onMousedown"
     @click="onClick"
   >

@@ -60,34 +60,15 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
 
   // ------------------------------------------------------------- Active Option
 
-  /**
-   * The Active Option follows the first match of the search until the user moves it. A parent
-   * that filters `items` late then cannot leave it on a stale Option.
-   */
-  let followsFirst = false
-
-  function moveToFirst() {
-    const index = firstReachableIndex()
-    if (visibleOptions.value[index]?.key !== activeKey.value) navigate(index)
-  }
-
-  function onUserMove() {
-    followsFirst = false
-  }
-
-  // A new search gives new Visible Options, and the watcher below moves the Active Option.
-  watch(query, (value) => {
-    followsFirst = !!value.trim()
+  // Without the focus there is no Active Option to follow, and a search must not make one.
+  const { onUserMove } = useActiveFollowsSearch(list, {
+    query,
+    canFollow: () => activeKey.value !== null || hasFocus.value,
   })
 
   // The host can take the Active Option away, for example by a Transfer. The Option that is now at
   // its position takes its place, so a keyboard user can continue from there.
   watch(visibleOptions, (now, before) => {
-    if (followsFirst && query.value.trim()) {
-      // Without the focus there is no Active Option to follow, and a search must not make one.
-      if (activeKey.value !== null || hasFocus.value) moveToFirst()
-      return
-    }
     if (activeKey.value === null || activeIndex.value !== -1) return
     const position = before.findIndex(option => option.key === activeKey.value)
     navigate(Math.min(position, now.length - 1))
@@ -108,7 +89,7 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
 
   /** Only the focus gives the list an Active Option. Without it, the `:hover` style shows the Row. */
   function hoverIndex(index: number) {
-    if (hasFocus.value && index !== activeIndex.value) activate(index)
+    if (hasFocus.value) activate(index)
   }
 
   /**
@@ -146,9 +127,12 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
     if (at === -1 && isCheckable(option)) anchor = option.key
   }
 
-  /** Checks or unchecks the Option. With `range`, checks the Options from the anchor to it and unchecks none. */
+  /**
+   * Checks or unchecks the Option. With `range`, checks the Options from the anchor to it and unchecks
+   * none. A list without checks has no range.
+   */
   function check(option: ListOption<T>, range: boolean) {
-    if (range) return checkRange(option)
+    if (range && options.multiple()) return checkRange(option)
     options.toggle(option)
     if (isCheckable(option)) anchor = option.key
   }
@@ -225,6 +209,7 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
     'aria-autocomplete': 'list',
     onFocus,
     'onKeydown': onFieldKeydown,
+    'onInput': onAndroidCompositionStep(text => (query.value = text)),
   } as const
 
   function onOptionClick(option: ListOption<T>, event?: MouseEvent, part: ListboxClickPart = 'row') {

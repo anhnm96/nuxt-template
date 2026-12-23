@@ -30,12 +30,15 @@ base/select/
   context.ts          createContext, per the accordion/carousel/dnd house pattern
 
 base/listbox/         shared with Autocomplete (ADR-0012)
+  props.ts            the props and slots that the three lists have in common
   ListboxView.vue     role="listbox": Groups, the empty state, the first-load state
   ListboxOption.vue   role="option" (NOT a <Button>)
 
 composables/
   useOptionList.ts    the option-list model, shared with Autocomplete (ADR-0012)
   useListboxOpen.ts   the open protocol, shared with Autocomplete (ADR-0012)
+  useActiveFollowsSearch.ts   the first match becomes the Active Option, shared with Listbox
+  useOptionSelection.ts       one Value or an array of them, shared with Listbox
 ```
 
 Items becoming Options, the Query narrowing them, Groups clustering them and the Active Option
@@ -173,8 +176,9 @@ A non-empty Search Query puts the Active Option on the first enabled Visible Opt
 it changes. With a ranking `filterFn` that is the best match. Before this rule an Active Option
 that still matched kept its place, so `Enter` selected the Option that was Selected before the
 search, not the one the user searched for. An empty Search Query leaves the Active Option where
-it is, because clearing the field is not a new search. `Autocomplete` moves its Active Option on
-each input too, with its own prefix rule (`syncAutoHighlight`).
+it is, because clearing the field is not a new search. `useActiveFollowsSearch` holds this rule for
+`Listbox` too. `Autocomplete` moves its Active Option on each input too, with its own prefix rule
+(`syncAutoHighlight`).
 
 The Active Option stays on the first match until the user moves it, by a key or the pointer.
 Under `externalFilter` the parent sends the matches after the Search Query changes, and an
@@ -319,6 +323,12 @@ Deliberate choices, so they don't get "fixed":
 - **The keymap ignores keys during an IME composition.** In the search field, Enter confirms
   an IME candidate, the arrows walk the candidates and Escape cancels the composition. None of
   them selects, moves or closes. `isComposing` also counts Safari's key code 229.
+- **The search waits for the end of a composition, and not on Android.** `v-model` waits by itself.
+  `searchesInComposition` has the reason for Android.
+- **A closed Select has no Search Query.** The browser ends a composition when the search field leaves the
+  document, which is after the close, and `v-model` then sends its text. `useSelect` drops a text that
+  arrives while the popup is closed, or it would filter the next open. This holds for a field in the
+  `#search` slot too.
 - **Clamp, not wrap.** APG doesn't require wrapping and it's disorienting in long lists. Add
   a `loop` prop only if asked. This is a listbox rule rather than a repo rule: `base/menu`
   wraps, because the APG menu pattern does

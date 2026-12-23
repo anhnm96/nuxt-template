@@ -96,6 +96,8 @@ export interface TransferFieldProps {
   'aria-describedby': string | undefined
   'onFocus': () => void
   'onKeydown': (event: KeyboardEvent) => void
+  /** Searches during a composition on Android, where `v-model` and an IME check would wait. */
+  'onInput': (event: Event) => void
 }
 
 export interface TransferEmptySlotProps {

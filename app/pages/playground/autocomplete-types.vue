@@ -2,9 +2,8 @@
 /**
  * Type-level regression guard, checked by `pnpm typecheck` (vue-tsc).
  *
- * The accessor generics here are a *second copy* of Select's, kept until `useOptionList` is
- * extracted (ADR-0012). `select-types.vue` only guards the first copy, so without this page
- * the two can drift and only one of them would be caught.
+ * `Select` and `Listbox` share the accessor types and most props with this component, but each one has
+ * its own generic parameters and its own `v-model`. `select-types.vue` does not guard those here.
  *
  * Unlike Select there is no mode to narrow: `freeform` changes no model's type, which is the
  * point of carrying a Value and a Query separately. What is worth guarding is that `itemValue`
@@ -110,5 +109,25 @@ const nestedWholeItem = ref<Game | null>(null)
       item-label="gameName"
       item-key="gameId"
     />
+
+    <!-- slots: `option.item` is the child, never the Group -->
+    <Autocomplete v-model="nested" :items="categories" item-children="games" item-label="gameName" item-value="gameId">
+      <template #option="{ option, active }">
+        {{ option.item.gameName.toUpperCase() }} {{ active }}
+      </template>
+      <template #group="{ group }">
+        {{ group.options.map(o => o.item.gameId) }}
+      </template>
+      <template #empty="{ query: search }">
+        {{ search.trim() }}
+      </template>
+    </Autocomplete>
+
+    <Autocomplete v-model="byKey" :items="games" item-label="gameName" item-value="gameId">
+      <template #option="{ option }">
+        <!-- @vue-expect-error a Game has no `title` -->
+        {{ option.item.title }}
+      </template>
+    </Autocomplete>
   </div>
 </template>

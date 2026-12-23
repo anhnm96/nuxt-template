@@ -132,7 +132,7 @@ export interface UseOptionListOptions<T> {
   query?: MaybeRefOrGetter<string>
   /**
    * How an Option is matched, and optionally ranked. See `FilterFn`. Defaults to a substring
-   * match on the Label or a Keyword that ignores case and accents, in the order of `items`.
+   * match on the Label or a Keyword that ignores case, accents and the kana script, in the order of `items`.
    */
   filterFn?: MaybeRefOrGetter<FilterFn<T> | undefined>
   /**
@@ -252,8 +252,8 @@ export function objectKeyWarning(componentName: string, key: Key): string | null
 /**
  * The match rule of a query, which `Select`, `Autocomplete` and `Tree` share. It returns a score:
  * an Item matches when the score is above 0. `filterFn` gets the trimmed query, and `true` scores
- * 1. Without `filterFn`, a Label or a keyword that contains the query matches, ignoring case and
- * accents (see `foldText`), and every match scores 1. `null` for a blank query.
+ * 1. Without `filterFn`, a Label or a keyword that contains the query matches, ignoring case, accents
+ * and the kana script (see `foldText`), and every match scores 1. `null` for a blank query.
  */
 export function createQueryMatcher<T>(
   query: string,

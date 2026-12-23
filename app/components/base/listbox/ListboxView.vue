@@ -2,9 +2,9 @@
 import type { RowHeights } from './useVirtualRows'
 import type { ListGroup, ListOption } from '~/composables/useOptionList'
 import type { ScrollAlign } from '~/composables/useVirtualListScroll'
-import DragList from '../dnd/DragList.vue'
-import { injectListboxContext, REORDER_HANDLE } from './context'
+import { injectListboxContext } from './context'
 import ListboxOption from './ListboxOption.vue'
+import { loadReorderRows, reorderRowsComponent } from './reorderRows'
 import { toRowHeights, useVirtualRows } from './useVirtualRows'
 
 /**
@@ -67,23 +67,19 @@ const props = defineProps<{
    */
   checkArea?: boolean
   /**
-   * A drag from the element with `data-reorder-handle` in a Row moves the Row. On the drop, the
-   * list emits `reorder` with the Key of the Row and its new index in its Group. Only the last Group
+   * A drag from the element with `data-reorder-handle` in a Row moves the Row. Only the last Group
    * reorders. A Group before it is for a Row that stays at the top, such as the select-all Row. No
-   * Group can have a label. See DESIGN.md, "Reorder by drag".
+   * Group can have a label.
    */
   reorderable?: boolean
 }>()
 
-const emit = defineEmits<{ reorder: [key: Key, to: number] }>()
+const emit = defineEmits<{
+  /** A drop after a drag with `reorderable`. `to` is the new index of the Row in the last Group. */
+  reorder: [key: Key, to: number]
+}>()
 
 const { activeKey, virtual, setScrollToIndex, onEndReached, canLoadMore } = injectListboxContext()
-
-if (isDev) {
-  watch(() => props.reorderable && props.groups.some(group => group.label), (hasGroups) => {
-    if (hasGroups) console.warn('[ListboxView] `reorderable` needs Groups with no label. The list cannot reorder labelled Groups.')
-  }, { immediate: true })
-}
 
 const list = useTemplateRef('list')
 /**
@@ -116,99 +112,26 @@ const trailingIndex = computed(() => props.groups.reduce((count, group) => count
 
 const trailingEl = useTemplateRef('trailingEl')
 
-const dragGroup = computed(() => props.reorderable ? props.groups.at(-1) : undefined)
-/** The index in the Visible Options of the first Option that can reorder. */
-const dragOffset = computed(() => trailingIndex.value - (dragGroup.value?.options.length ?? 0))
+watch(() => props.reorderable, isReorderable => isReorderable && loadReorderRows(), { immediate: true })
 
 /**
- * The Options in the order that DragList shows them. DragList moves the dragged Option inside
- * this array during the drag, and the host's `groups` keep the old order until the drop.
- * Shallow, so each Option stays the object of `groups` and not a proxy of it. A new array for
- * each change of `groups`, so no call spreads every Option as an argument.
+ * The Group that `ListboxReorderRows` draws. There is none until the component is there, so the list has
+ * its ordinary Rows and only the drag waits. `defineAsyncComponent` would show no Rows in that time. See
+ * DESIGN.md, "Reorder by drag".
  */
-const dragOptions = shallowRef(shallowReactive<ListOption<any>[]>([]))
-const optionKey = (option: ListOption<any>) => option.key
-
-/**
- * Runs on each `dragend`, also after `move`. The Rows go back to the order of `groups`: a host
- * that takes the move writes new `groups` in the same tick.
- */
-function resetDragOptions() {
-  dragOptions.value = shallowReactive([...dragGroup.value?.options ?? []])
-}
-
-/** The Options in the order that they had when the drag started. `undefined` with no drag. */
-let dragStartOptions: ListOption<any>[] | undefined
-
-function onDragStart() {
-  dragStartOptions = [...dragOptions.value]
-}
-
-function onDragEnd() {
-  dragStartOptions = undefined
-  resetDragOptions()
-}
-
-// DragList holds indexes in its list during a drag, so a change of the Items waits for the end.
-watch(dragGroup, (group) => {
-  // Without a group, DragList unmounts and no `dragend` arrives.
-  if (!group) dragStartOptions = undefined
-  if (!dragStartOptions) resetDragOptions()
-}, { immediate: true })
-
-/** A native drag does not scroll its container. */
-useDragAutoScroll(() => props.reorderable ? list.value : null)
-
-/**
- * The Items can change during the drag, and `to` is an index in `dragOptions`, which do not. So the
- * Row goes beside the Option that is next to it on the screen.
- */
-function onDragMove(from: number, to: number) {
-  const key = dragStartOptions?.[from]?.key
-  const options = dragGroup.value?.options
-  if (key === undefined || !options?.some(option => option.key === key)) return
-  const others = options.filter(option => option.key !== key)
-  const indexOf = (neighbor?: ListOption<any>) => others.findIndex(option => option.key === neighbor?.key)
-  const above = indexOf(dragOptions.value[to - 1])
-  const below = indexOf(dragOptions.value[to + 1])
-  if (above !== -1) emit('reorder', key, above + 1)
-  else if (below !== -1) emit('reorder', key, below)
-}
+const reorderGroup = computed(() => props.reorderable && reorderRowsComponent.value ? props.groups.at(-1) : undefined)
+/** The index in the Visible Options of its first Option. */
+const reorderOffset = computed(() => trailingIndex.value - (reorderGroup.value?.options.length ?? 0))
 
 const { rendered, scrollToIndex: scrollToVirtualIndex, scrollToRow } = useVirtualRows({
   groups: () => props.groups,
   heights,
   overscan: () => overscanOf(virtual()),
   scroller: list,
-  // DragList keeps the Active Option of its own Rows, so those Rows stay one run.
-  keep: () => dragGroup.value && activeIndex.value >= dragOffset.value ? -1 : activeIndex.value,
+  // `ListboxReorderRows` keeps the Active Option of its own Rows, so those Rows stay one run.
+  keep: () => reorderGroup.value && activeIndex.value >= reorderOffset.value ? -1 : activeIndex.value,
   // The trailing Row is pinned at the bottom, so it hides the Options behind it.
   stickyBottom: () => trailingEl.value?.offsetHeight ?? 0,
-})
-
-/**
- * The window of `dragOptions` that a Virtual List renders. Without it, DragList renders all Rows.
- * An equal window keeps the object, so a scroll inside one Row does not render DragList again.
- */
-const dragWindow = computed<{ offset: number, count: number } | undefined>((previous) => {
-  if (!dragGroup.value || !heights.value) return undefined
-  const run = rendered.value.groups.find(({ group }) => group === dragGroup.value)?.runs[0]
-  if (!run) return undefined
-  const isEqual = previous && previous.offset === run.start && previous.count === run.options.length
-  return isEqual ? previous : { offset: run.start, count: run.options.length }
-})
-
-/**
- * The index in `dragOptions` of the Active Option for DragList to keep, or `-1` while it is in the
- * window or is not a Row of DragList. A number, so a move of the Active Option inside the window
- * does not render DragList again.
- */
-const dragKeep = computed(() => {
-  const window = dragWindow.value
-  const index = activeIndex.value - dragOffset.value
-  if (!window || index < 0) return -1
-  const isInWindow = index >= window.offset && index < window.offset + window.count
-  return isInWindow ? -1 : index
 })
 
 function heightStyle(height: number) {
@@ -218,7 +141,7 @@ function heightStyle(height: number) {
 const optionStyle = computed(() => heights.value && heightStyle(heights.value.optionHeight))
 const labelStyle = computed(() => heights.value && heightStyle(heights.value.groupHeight))
 
-/** The props that a Row has both inside and outside DragList. `index` is in the Visible Options. */
+/** The props of a Row, also in `ListboxReorderRows`. `index` is in the Visible Options. */
 function optionProps(index: number, position: number, setSize: number) {
   return {
     'index': index,
@@ -229,6 +152,10 @@ function optionProps(index: number, position: number, setSize: number) {
     'aria-setsize': heights.value ? setSize : undefined,
   }
 }
+
+// Made one time, so a render of the view does not give `ListboxReorderRows` new props.
+const readActiveIndex = () => activeIndex.value
+const readScroller = () => list.value
 
 /**
  * Nothing is focused in the list, so the browser does not show the Active Option by itself.
@@ -345,35 +272,23 @@ watch(() => canLoadMore?.(), ready => ready && checkEnd(false), { flush: 'post' 
             </slot>
           </div>
 
-          <!-- The Group has one run: DragList keeps the Active Option. -->
-          <template v-if="group === dragGroup && runs[0]">
-            <div v-if="runs[0].before" aria-hidden="true" :style="heightStyle(runs[0].before)" />
-
-            <!--
-              The plain `div` elements of DragList have no role, so the Options stay owned by the
-              listbox.
-            -->
-            <DragList
-              :list="dragOptions"
-              :visible="dragWindow"
-              :keep="dragKeep"
-              :item-key="optionKey"
-              :group="id"
-              :handle="REORDER_HANDLE"
-              data-slot="listbox-drag-list"
-              @move="onDragMove"
-              @dragstart="onDragStart"
-              @dragend="onDragEnd"
-            >
-              <template #default="{ item: option, index }">
-                <ListboxOption :option="option" reorderable v-bind="optionProps(dragOffset + index, index, dragOptions.length)">
-                  <template #default="optionSlot">
-                    <slot name="option" v-bind="optionSlot" />
-                  </template>
-                </ListboxOption>
-              </template>
-            </DragList>
-          </template>
+          <!-- The Group has one run: `ListboxReorderRows` keeps the Active Option. -->
+          <component
+            :is="reorderRowsComponent"
+            v-if="group === reorderGroup && runs[0]"
+            :list-id="id"
+            :group="group"
+            :run="heights && runs[0]"
+            :offset="reorderOffset"
+            :active-index="readActiveIndex"
+            :scroller="readScroller"
+            :option-props="optionProps"
+            @reorder="(key: Key, to: number) => emit('reorder', key, to)"
+          >
+            <template #option="optionSlot">
+              <slot name="option" v-bind="optionSlot" />
+            </template>
+          </component>
 
           <!-- A key by position: a key by `start` would mount the Rows again on each scroll. -->
           <template v-for="(run, runIndex) in runs" v-else :key="runIndex">

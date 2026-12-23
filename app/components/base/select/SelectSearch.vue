@@ -48,6 +48,8 @@ function focusField() {
     ?.focus()
 }
 
+const onInput = onAndroidCompositionStep(text => (select.query.value = text))
+
 // The popup only mounts while open, so this is "focus the search field on open".
 onMounted(focusField)
 </script>
@@ -78,6 +80,7 @@ onMounted(focusField)
         :aria-activedescendant="select.activeDescendantId.value"
         :placeholder="ctx.searchPlaceholder.value"
         class="inputtext initial:py-1.5 initial:text-sm"
+        @input="onInput"
       >
     </slot>
     <Spinner v-if="isRefreshing" class="absolute top-1/2 right-3 -translate-y-1/2 text-sm" />

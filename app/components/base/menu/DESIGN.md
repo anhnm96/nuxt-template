@@ -276,7 +276,7 @@ context and does not activate; the Space then bubbles to the Menu. `Select` and 
 same in their own keymaps. A buffer that matches nothing is dropped at once, so after a typo
 Space activates again. ui-sdk's `createListbox` uses the same rule.
 
-Typeahead also ignores case and accents: it matches through `foldText`, so `e` reaches
+Typeahead also ignores case, accents and the kana script: it matches through `foldText`, so `e` reaches
 "Édition".
 
 ## Typeahead follows APG's order

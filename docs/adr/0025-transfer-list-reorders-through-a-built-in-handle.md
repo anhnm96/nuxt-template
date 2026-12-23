@@ -43,9 +43,9 @@ the Reorder menu. `Alt` and an arrow move the Active Option. A Reorder of a `Tra
   its list, and `itemDisabled` keeps its selection. Neither fixes its position.
 - **No Reorder while the list does not show every row in its order.** The search or a List Filter can
   hide an Item, and a `filterFn` can rank the Options. The user could not see where a row lands.
-- **The drag lives in `ListboxView`.** It renders the rows and the Virtual List, so it
-  renders them through `DragList` when the host asks for it. Every host of the view then
-  imports `DragList`.
+- **The drag lives beside `ListboxView`, in `ListboxReorderRows`.** The view renders the Virtual List,
+  and draws the rows that can Reorder with this component. It loads the component, and with it
+  `DragList`, for the first list that needs it.
 
 ## Cost of reversal
 

@@ -87,7 +87,7 @@ function useOptionList<T>(options: UseOptionListOptions<T>): UseOptionListReturn
 | `accessors` | `MaybeRefOrGetter<OptionAccessors<T>>` | How an Item is read. See the next table. A component passes a getter over its own `props`. |
 | `id` | `MaybeRefOrGetter<string>` | Base id for the control. Option ids derive from it. |
 | `query` | `MaybeRefOrGetter<string>` | The text Options are matched against. Owned by the host. |
-| `filterFn` | `MaybeRefOrGetter<FilterFn<T> \| undefined>` | Tests the original item against the query. Returns `true`/`false`, or a score: above 0 keeps the Option and ranks it, best first, and equal scores keep `items` order. Defaults to a substring match on the Label or a keyword that ignores case and accents. |
+| `filterFn` | `MaybeRefOrGetter<FilterFn<T> \| undefined>` | Tests the original item against the query. Returns `true`/`false`, or a score: above 0 keeps the Option and ranks it, best first, and equal scores keep `items` order. Defaults to a substring match on the Label or a keyword that ignores case, accents and the kana script. |
 | `skipFilter` | `MaybeRefOrGetter<boolean \| undefined>` | Render every Option untouched, whatever the Query holds. |
 | `selectedValues` | `MaybeRefOrGetter<unknown[]>` | The selected Values: zero or one for a single select, many for a multiple. |
 | `loop` | `MaybeRefOrGetter<boolean \| undefined>` | Arrow keys come round at the ends. Default `false`. |

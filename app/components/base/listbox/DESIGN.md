@@ -13,9 +13,11 @@ listbox/
   Listbox.vue           the value, the search field, the box
   useInlineListbox.ts   focus, keys and ranges of a list in the page; shared with TransferList
   useSelectAll.ts       the select-all Row; shared with Select
+  props.ts              the props and slots that Listbox, Select and Autocomplete have in common
   ListStatus.vue        the live region of a search and a load; shared with Select and Autocomplete
   useListboxReorder.ts  the Reorder menu, the keys and the rule for when; shared with TransferList
   ListboxReorder.vue    the hint, the live region and the menu of a reorderable list; shared
+  ListboxReorderRows.vue   the Rows of a list that can Reorder, in a `DragList`; `reorderRows.ts` loads it
   ListboxReorderHandle.vue, ListboxReorderMenu.vue   shared
   ListboxView.vue       role="listbox"
   ListboxOption.vue     role="option"
@@ -100,6 +102,22 @@ the number of matches (WCAG 4.1.3). Four rules:
 
 The visible empty text stays inside the listbox. The `#trailing` Row and the attributes that a host puts
 on the list need that element also when nothing matches, and the region already gives the text.
+
+## What the three components have in common
+
+- **`props.ts` holds their props and slots.** A prop has one type and one description. The props of
+  `multiple` and of the search field are apart, because an `Autocomplete` has one Value and is a search
+  field itself, and so are those of a popup. Vue reads the interfaces when it compiles a component, and
+  `multiple?: M & boolean` keeps its Boolean type through `extends`, as
+  [ADR-0003](../../../../docs/adr/0003-select-handles-both-modes-in-one-component.md) needs.
+- **`useOptionSelection` turns a model into a list of Values and back.** `Listbox` and `Select` use it, and
+  `Tree` uses its read side. A second copy once removed only the first of two equal Values, and the other
+  one removed both.
+- **`useActiveFollowsSearch` puts the Active Option on the first match.** `Select` and
+  `useInlineListbox` use it. `Autocomplete` does not: its search can leave no Active Option, so `Enter`
+  can mean "use my text".
+- **The default texts stay in each component.** Each one has its own set, and one place for them would
+  only move four lines.
 
 ## The default texts follow the app
 
@@ -351,10 +369,10 @@ show.
 
 ## Reorder by drag
 
-With `reorderable`, the ListboxView renders its Rows through `DragList`. The ListboxView already owns
-the Rows and the Virtual List, so the drag goes beside them. A slot that let the host render
-`DragList` itself would have to copy the keys, `aria-posinset` and the window of the Virtual
-List. Why the handle is built in is in
+With `reorderable`, the ListboxView draws the last Group with `ListboxReorderRows`, which renders the Rows
+through `DragList`. The ListboxView keeps the Virtual List and gives it the window, the props of a Row and
+the Active Option. A slot that let the host render `DragList` itself would come and go with a `v-if`, and
+each render of the host would then render every Row. Why the handle is built in is in
 [ADR-0025](../../../../docs/adr/0025-transfer-list-reorders-through-a-built-in-handle.md).
 
 `useListboxReorder` has what `Listbox` and `TransferList` share: the menu, `Alt` with an arrow, what
@@ -366,12 +384,12 @@ the Items. The reasons for the handle are in the
 [DESIGN.md of `TransferList`](../transfer-list/DESIGN.md#reordering).
 
 - **`DragList` orders a copy.** It moves the dragged Option inside its own array during the
-  drag. The copy is `dragOptions`, and `groups` keep the old order. On `dragend`, `DragList`
-  sends `move` for a drop in the list, and the ListboxView emits `reorder` with the Key and the new
+  drag. The copy is `dragOptions`, and `group` keeps the old order. On `dragend`, `DragList`
+  sends `move` for a drop in the list, and `ListboxReorderRows` emits `reorder` with the Key and the new
   index of that Option in the last Group, the one that reorders. After each drag the copy goes back
-  to `groups`, and a host that takes the move writes new `groups` in the same tick.
+  to `group`, and a host that takes the move writes new Items in the same tick.
 - **The copy does not change during a drag.** `DragList` holds indexes in it, so new Items wait for
-  the end of the drag. The ListboxView finds the dragged Option by its Key from the start of the
+  the end of the drag. `ListboxReorderRows` finds the dragged Option by its Key from the start of the
   drag. It reads the new index from the Option above it on the screen, or from the one below it when
   the one above is not in the new Items.
 - **The parent can take the new order later, such as after a save.** `useListboxReorder` keeps the
@@ -381,29 +399,35 @@ the Items. The reasons for the handle are in the
 - **The menu reads the position of its row live.** The Items can change while the menu is open. An
   old position would make "Move down" do nothing, or "Move up" jump two rows. The menu closes when
   the list no longer has the row.
+- **An open menu gets the new handle when `ListboxReorderRows` arrives.** The user can open the menu before
+  that, and the new Rows are other elements. Beside a handle that left the document, the menu would jump to
+  the corner of the window.
 - **A press on the handle is not cancelled.** `ListboxOption` cancels `mousedown` to keep the
   focus on the host's control, and a cancelled `mousedown` starts no drag. In a Row of
   `DragList`, a press inside `[data-reorder-handle]` keeps its default and still calls
   `onOptionPress`, also in a Row that cannot be selected. The handle cannot take the focus, so
   the browser gives it to the nearest focusable ancestor.
-- **The copy is shallow.** Each Option stays the object of `groups`, so the host finds it with
+- **The copy is shallow.** Each Option stays the object of `group`, so the host finds it with
   `indexOf` as before.
 - **The plain `div` elements of `DragList` have no role.** The Options stay owned by the
   listbox, and `aria-activedescendant` still names them.
 - **Only the last Group reorders, and no Group has a label.** A drag in `DragList` is a move in one flat
   array. A move across Group labels would need a rule for the Group of the moved Option. A Group before
   the last one holds a Row that stays at the top: `useOptionList` puts the select-all Row in a Group of
-  its own. `dragOffset` is the number of those Rows, so an index in `DragList` and an index in the
+  its own. `offset` is the number of those Rows, so an index in `DragList` and an index in the
   Visible Options differ by it.
 - **In a Virtual List, `DragList` keeps the Active Option.** `useVirtualRows` gets no `keep` for a Row
-  of `DragList`, so those Rows are one run, and `visible` gives that run to `DragList`. The ListboxView passes the
-  Active Option to the `keep` prop of `DragList` instead. A second run would mount `DragList`
+  of `DragList`, so those Rows are one run, and `visible` gives that run to `DragList`. The Active Option
+  goes to the `keep` prop of `DragList` instead. A second run would mount `DragList`
   again when it comes or goes, also in the middle of a drag. The kept Row is out of the flow
   and not visible, and the spacers count it at its real position. During a drag, `DragList`
   keeps the dragged Row and not the Active Option.
 - **`useDragAutoScroll` scrolls the list.** A native drag does not scroll a container.
-- **Every host imports `DragList`.** `Select` and `Autocomplete` carry it with no use for it. A
-  lazy import is possible later, if the size matters.
+- **The draggable Rows load on the first use**, with `DragList`, so `Select` and `Autocomplete` never load
+  them. Until they arrive, the list has its ordinary Rows: the menu and `Alt` with an arrow work, and only
+  the drag waits. `defineAsyncComponent` was tried. It renders nothing until the component arrives, so the
+  list had no Rows, could not scroll to its Selected Option, and named an Active Option that was not in the
+  document. `loadReorderRows` holds the component for all lists, so only the first one waits.
 
 ## `ListboxView`: the host contract
 

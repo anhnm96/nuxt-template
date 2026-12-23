@@ -17,19 +17,33 @@ describe('createFolder', () => {
     expect(createFolder('sv')('Malmö')).toBe('malmö')
   })
 
-  it('keeps the length, so match ranges stay correct', () => {
-    // `'İ'.toLowerCase()` is two UTF-16 units. A fold that used it would move every range after it.
-    for (const text of ['İstanbul', 'Łódź', 'Crème', '日本語', '🍎 Apple', '𝐀𝐁𝐂']) {
-      expect(fold(text)).toHaveLength(text.length)
+  it('gives the same text for hiragana, katakana and half-width katakana', () => {
+    for (const locale of ['en', 'ja']) {
+      const fold = createFolder(locale)
+      expect(['とうきょう', 'トウキョウ', 'ﾄｳｷｮｳ'].map(fold)).toEqual(['とうきょう', 'とうきょう', 'とうきょう'])
+      // Two half-width characters are one voiced kana. A decomposed text has the mark apart too.
+      expect(fold('ｶﾞｲﾄﾞ')).toBe(fold('ガイド'))
+      expect(fold('ガイド'.normalize('NFD'))).toBe(fold('がいど'))
+      // The long mark is a letter in both scripts, so it stays.
+      expect(fold('ｺｰﾋｰ')).toBe('こーひー')
+      expect(fold('コーヒー')).toBe('こーひー')
     }
+  })
+
+  it('gives full-width letters and digits the width of ASCII', () => {
+    expect(fold('Ａｐｐ １２')).toBe('app 12')
+  })
+
+  it('leaves the other scripts as they are', () => {
+    for (const text of ['日本語', '東京都', '한국어', '🍎 apple']) expect(fold(text)).toBe(text)
+    // A tone mark or a vowel point makes another word, and a symbol is not the text that it looks like.
+    for (const text of ['น้ำใหม่', 'שָׁלוֹם', 'مُحَمَّد', '①', '㈱', '™']) expect(fold(text)).toBe(text)
   })
 })
 
 describe('foldText', () => {
-  it('keeps the length in the locale of the runtime', () => {
-    for (const text of ['İstanbul', 'Łódź', 'Crème', '🍎 Apple']) {
-      expect(foldText(text)).toHaveLength(text.length)
-    }
+  it('folds kana in the locale of the runtime', () => {
+    expect(foldText('ﾄｳｷｮｳ')).toBe(foldText('とうきょう'))
   })
 })
 

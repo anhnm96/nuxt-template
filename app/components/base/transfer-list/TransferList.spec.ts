@@ -5,6 +5,7 @@ import { h, nextTick, ref } from 'vue'
 import { testI18n } from '../../../../tests/utils/i18n'
 import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost } from '../../../../tests/utils/popoverHost'
+import { loadReorderRows } from '../listbox/reorderRows'
 import TransferList from './TransferList.vue'
 
 interface Column {
@@ -63,6 +64,9 @@ afterEach(() => {
 })
 
 describe('transferList', () => {
+  // A list loads its draggable rows on the first use. `ListboxReorderRows.spec.ts` covers the time before.
+  beforeAll(loadReorderRows)
+
   it('shows every Item that is not Chosen in the Available List, in items order', () => {
     const w = mountList({ modelValue: ['role'] })
     expect(labels(available(w))).toEqual(['Name', 'Email', 'Company', 'Plan'])

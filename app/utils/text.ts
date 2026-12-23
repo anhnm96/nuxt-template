@@ -2,6 +2,10 @@
 const LATIN_LETTERS = 'abcdefghijklmnopqrstuvwxyz'
 const DIACRITICS = /\p{Diacritic}/gu
 const LATIN = /\p{Script=Latin}/u
+/** The katakana from `ァ` to `ヶ`, and `ヽ` and `ヾ`. The hiragana of each is `0x60` before it in Unicode. */
+const KATAKANA = /[\u30A1-\u30F6\u30FD\u30FE]/
+/** Full-width Latin letters, digits and marks, and half-width kana. */
+const WIDTH_FORMS = /[\uFF01-\uFF9F]+/g
 /** Bounds the text cache, so that texts that come and go cannot grow it without limit. */
 const TEXT_CACHE_LIMIT = 50_000
 
@@ -17,6 +21,9 @@ function isPrintableAscii(text: string): boolean {
  * A fold for one locale. The base sensitivity of its collator decides which accents count:
  * in English `é` is `e`, and in Swedish `ä` stays apart from `a`.
  *
+ * Kana fold to full-width hiragana, because a user types `とうきょう` for `トウキョウ` and `ﾄｳｷｮｳ`. The
+ * collator treats them as equal, but it can only compare whole texts and a filter needs a substring.
+ *
  * Adapted from `createFolder` in ui-sdk (`packages/core/src/foundation/text/match.ts`),
  * without its switch to a new locale when the user's language changes.
  */
@@ -25,27 +32,22 @@ export function createFolder(locale?: string) {
   const foldedChars = new Map<string, string>()
   const foldedTexts = new Map<string, string>()
 
-  /**
-   * Every result has the length of `char`. `'İ'.toLowerCase()` is two UTF-16 units, and one
-   * extra unit moves every match range after it.
-   */
   function foldChar(char: string): string {
     const cached = foldedChars.get(char)
     if (cached !== undefined) return cached
     const lowered = char.toLowerCase()
-    let folded: string | undefined
-    if (char < '\u0080') {
-      folded = lowered
-    } else {
-      const stripped = char.normalize('NFD').replace(DIACRITICS, '').toLowerCase()
-      if (stripped.length === char.length && stripped !== lowered && collator.compare(char, stripped) === 0) {
+    let folded = lowered
+    if (char >= '\u0080') {
+      // NFC again, because NFD also takes a Hangul syllable apart.
+      const stripped = char.normalize('NFD').replace(DIACRITICS, '').normalize('NFC').toLowerCase()
+      // A mark alone stays: without its tone mark, a Thai word is another word.
+      if (stripped && stripped !== lowered && collator.compare(char, stripped) === 0) {
         folded = stripped
-      } else if (char.length === 1 && LATIN.test(char)) {
-        // A letter in `LATIN_LETTERS` is one unit, so a character of two units cannot take one.
-        folded = [...LATIN_LETTERS].find(letter => collator.compare(char, letter) === 0)
+      } else if (LATIN.test(char)) {
+        folded = [...LATIN_LETTERS].find(letter => collator.compare(char, letter) === 0) ?? lowered
       }
     }
-    folded ??= lowered.length === char.length ? lowered : char
+    if (KATAKANA.test(folded)) folded = String.fromCharCode(folded.charCodeAt(0) - 0x60)
     foldedChars.set(char, folded)
     return folded
   }
@@ -60,7 +62,10 @@ export function createFolder(locale?: string) {
       folded = text.toLowerCase()
     } else {
       folded = ''
-      for (const char of text) folded += foldChar(char)
+      // NFC joins a letter and the marks after it, so `ｶﾞ` is one character here, as `ガ` is. NFKC is
+      // only for the width: on the whole text it would make `①` equal to `1`.
+      const sameWidth = text.replace(WIDTH_FORMS, run => run.normalize('NFKC')).normalize('NFC')
+      for (const char of sameWidth) folded += foldChar(char)
     }
     if (foldedTexts.size > TEXT_CACHE_LIMIT) foldedTexts.clear()
     foldedTexts.set(text, folded)
@@ -70,10 +75,10 @@ export function createFolder(locale?: string) {
 
 /**
  * Text for matching what the user typed: case and accents are removed where the language of
- * the runtime ignores them. In English, `foldText('Łódź')` is `'lodz'`.
+ * the runtime ignores them, and kana have one script and one width. In English, `foldText('Łódź')` is
+ * `'lodz'`. `foldText('ﾄｳｷｮｳ')` is `'とうきょう'`.
  *
- * The result has the same length as `text`. An index into the folded text is therefore the
- * same index into `text`, which is what match highlighting needs.
+ * The result can have another length than `text`, so an index into it is not an index into `text`.
  */
 export const foldText = createFolder()
 

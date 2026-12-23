@@ -175,7 +175,7 @@ goes round the whole Menu.
 | ⌘+`ArrowUp` / ⌘+`ArrowDown` | First / last enabled item, on an Apple platform |
 | Ctrl+`P` / Ctrl+`N` | ±1, on an Apple platform, wrapping at the ends |
 | `Enter` / `Space` | Activate the Focused Item, then dismiss the Host. Inside a Typeahead buffer, Space is part of the typed text |
-| printable character | Typeahead to the next matching Label, ignoring case and accents. Repeating one character walks the rows starting with it |
+| printable character | Typeahead to the next matching Label, ignoring case, accents and the kana script. Repeating one character walks the rows starting with it |
 | `Tab` | Dismiss the Host, activate nothing |
 | `Shift`+`F10`, context-menu key | Swallowed. A Menu is already a context menu, and the browser's own would open on top of it |
 | `Escape` | The Host dismisses. The Menu does not handle it. |

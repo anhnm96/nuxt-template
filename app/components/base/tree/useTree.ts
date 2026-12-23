@@ -68,7 +68,7 @@ export interface UseTreeOptions<I> {
   cascade?: MaybeRefOrGetter<boolean>
   /** See CONTEXT.md — Search Query. Blank means no search. */
   searchQuery?: MaybeRefOrGetter<string | undefined>
-  /** Matches an Item against the trimmed Search Query. By default, the Label contains it, ignoring case and accents. */
+  /** Matches an Item against the trimmed Search Query. By default, the Label contains it, ignoring case, accents and the kana script. */
   filterFn?: MaybeRefOrGetter<((item: I, query: string) => boolean) | undefined>
 }
 

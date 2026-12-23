@@ -1,4 +1,6 @@
 import type { ListOption, UseOptionListReturn } from '~/composables/useOptionList'
+import { REORDER_HANDLE } from './context'
+import { reorderRowsComponent } from './reorderRows'
 
 /** The row that opened the Reorder menu. */
 export interface ReorderMenuTarget {
@@ -37,8 +39,8 @@ export interface UseListboxReorderOptions<T> {
  * The ways to Reorder a list in the page: a drag, the Reorder menu, and `Alt` with an arrow.
  * `Listbox` and the Chosen List of a `TransferList` use it. The order belongs to the host.
  *
- * `ListboxView` runs the drag, `ListboxReorderHandle` is the handle, and `ListboxReorder` has the
- * menu and the hint. See ADR-0025.
+ * `ListboxReorderRows` runs the drag, `ListboxReorderHandle` is the handle, and `ListboxReorder` has
+ * the menu and the hint. See ADR-0025.
  */
 export function useListboxReorder<T>(options: UseListboxReorderOptions<T>) {
   const { allOptions, matchedOptions, visibleOptions, activeOption, navigate } = options.list
@@ -115,6 +117,14 @@ export function useListboxReorder<T>(options: UseListboxReorderOptions<T>) {
   watch(() => menuTarget.value?.index === -1, (isGone) => {
     if (isGone) menuOpen.value = false
   })
+
+  // `ListboxView` replaces the Rows when the component arrives, so an open menu needs the new handle.
+  watch(reorderRowsComponent, () => {
+    const row = menuRow.value
+    const option = row && allOptions.value.find(option => option.key === row.key)
+    const anchor = option && document.getElementById(option.id)?.querySelector<HTMLElement>(REORDER_HANDLE)
+    if (anchor) menuRow.value = { ...row, anchor }
+  }, { flush: 'post' })
 
   /** A click with no press, such as one from assistive technology, also makes the row the Active Option. */
   function openMenu(option: ListOption<T>, event: MouseEvent) {

@@ -229,6 +229,12 @@ describe('autocomplete — stable styling hooks', () => {
     expect(el.attributes('data-probe')).toBe('attrs')
   })
 
+  it('ignores a `value` in `pt.input` and in the attributes, also after a render', async () => {
+    const w = mountAutocomplete({ query: 'Echo', pt: { input: { value: 'pt' } } }, { value: 'attr' })
+    await w.setProps({ loading: true })
+    expect((input(w).element as HTMLInputElement).value).toBe('Echo')
+  })
+
   it('accepts a class string as `pt.input`', () => {
     const el = input(mountAutocomplete({ pt: { input: 'py-1 text-sm' } }))
     expect(el.classes()).toEqual(expect.arrayContaining(['autocomplete-input', 'py-1', 'text-sm']))

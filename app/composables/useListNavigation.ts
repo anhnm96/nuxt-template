@@ -7,7 +7,7 @@ import type { MaybeRefOrGetter } from 'vue'
 export interface NavigableEntry {
   /** Skipped by movement and by Typeahead. */
   disabled: boolean
-  /** Matched by Typeahead, ignoring case and accents. */
+  /** Matched by Typeahead, ignoring case, accents and the kana script. */
   label: string
 }
 

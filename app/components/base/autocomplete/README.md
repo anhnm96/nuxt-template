@@ -122,8 +122,12 @@ is the Label of what you chose, not a search — so clicking into a filled field
 and the field stays browsable. Opening a filled field also selects its text, so typing replaces the Label instead of
 appending to it.
 
-- `filterFn` — how an Option is matched. Defaults to a substring match on the Label or a keyword that ignores case and accents, in `items` order. Return `true`/`false`, or a score: above 0 keeps the Option and ranks it, best first.
+- `filterFn` — how an Option is matched. Defaults to a substring match on the Label or a keyword that ignores case, accents and the kana script, in `items` order. Return `true`/`false`, or a score: above 0 keeps the Option and ranks it, best first.
 - `externalFilter` — you narrow `items` yourself; render them untouched.
+
+The match also ignores the width of kana: `とう` and `ﾄｳ` both find `トウキョウ`. Text in an IME
+composition does not search until the user confirms it. On Android it searches at once, because some
+keyboards there compose all text.
 
 There is no `minQueryLength`. A minimum Query is the consumer's, together with the debounce —
 see "Async" below.

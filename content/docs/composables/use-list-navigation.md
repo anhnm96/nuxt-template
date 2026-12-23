@@ -50,7 +50,7 @@ Press Enter to commit the active row. The host handles Enter and decides what to
 ```ts
 interface NavigableEntry {
   disabled: boolean // skipped by movement and by Typeahead
-  label: string // matched by Typeahead, ignoring case and accents
+  label: string // matched by Typeahead, ignoring case, accents and the kana script
 }
 
 function useListNavigation(options: UseListNavigationOptions): {
@@ -84,7 +84,7 @@ function useListNavigation(options: UseListNavigationOptions): {
 - **`Home`, `End`, `PageUp` and `PageDown`** always clamp, because they name an absolute place rather than a step. The page keys move by a flat 10 rows, not a measured viewport.
 - **From nowhere** (`index() === -1`) a downward step enters at the top and an upward step enters at the bottom.
 - **Disabled rows** are skipped. Without wrapping, a move that lands on a run of disabled rows at the end of the list settles on the last enabled row instead of giving up. `-1` comes back only when every row is disabled.
-- **Typeahead** matches the start of a Label, ignoring case and accents, scanning from the row after the cursor and wrapping once. The buffer clears after 500 ms without a keystroke, and at once when nothing matches.
+- **Typeahead** matches the start of a Label, ignoring case, accents and the kana script, scanning from the row after the cursor and wrapping once. The buffer clears after 500 ms without a keystroke, and at once when nothing matches.
 - **A repeated letter** walks the rows that start with it, but only after the buffer as typed has matched nothing. A list that holds `Aardvark` answers a second `a` with that row. This follows the order of the APG select-only combobox.
 
 ## Notes

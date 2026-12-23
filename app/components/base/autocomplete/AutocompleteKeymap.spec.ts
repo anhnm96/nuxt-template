@@ -359,6 +359,87 @@ describe('autocomplete keymap — IME composition', () => {
     expect(activeLabel(wrapper)).toBe('Echo Valley')
   })
 
+  it('keeps the text of a composition when the control renders during it', async () => {
+    // The reply of a server search can arrive while the user composes the next word.
+    const wrapper = mountAutocomplete()
+    await type(wrapper, 'Echo')
+    const field = input(wrapper)
+    await field.trigger('compositionstart')
+    ;(field.element as HTMLInputElement).value = 'Echo V'
+    field.element.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
+    await wrapper.setProps({ loading: true })
+    expect(text(wrapper)).toBe('Echo V')
+    expect(wrapper.emitted('search')).toEqual([['Echo']])
+    await field.trigger('compositionend')
+    expect(wrapper.emitted('search')).toEqual([['Echo'], ['Echo V']])
+  })
+
+  it('filters on a composition step on Android, where a keyboard can compose Latin text', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android')
+    const wrapper = mountAutocomplete()
+    const field = input(wrapper)
+    await field.trigger('compositionstart')
+    ;(field.element as HTMLInputElement).value = 'Echo'
+    field.element.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
+    await nextTick()
+    expect(activeLabel(wrapper)).toBe('Echo Valley')
+    expect(wrapper.emitted('search')).toEqual([['Echo']])
+    await field.trigger('compositionend')
+    expect(wrapper.emitted('search')).toEqual([['Echo']])
+  })
+
+  describe.each(['Windows', 'Android'])('on %s, a choice or a clear during a composition', (platform) => {
+    /** Types a step of a composition over the text of the field. The user then acts with the pointer. */
+    async function composeStep(wrapper: Wrapper, value: string) {
+      await input(wrapper).trigger('compositionstart')
+      ;(input(wrapper).element as HTMLInputElement).value = value
+      input(wrapper).element.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
+      await nextTick()
+    }
+
+    async function clickOption(label: string) {
+      const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(o => o.textContent?.trim() === label)
+      option!.click()
+      await nextTick()
+    }
+
+    beforeEach(() => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(platform)
+    })
+
+    it.each([{}, { freeform: true }])('keeps the chosen Option with %o', async (props) => {
+      const wrapper = mountAutocomplete(props)
+      await key(wrapper, 'ArrowDown')
+      await composeStep(wrapper, 'Ech')
+      await clickOption('Echo Valley')
+      expect(text(wrapper)).toBe('Echo Valley')
+      const searches = wrapper.emitted('search')
+      await input(wrapper).trigger('compositionend')
+      expect(text(wrapper)).toBe('Echo Valley')
+      expect(lastValue(wrapper)).toBe('g5')
+      expect(isOpen(wrapper)).toBe(false)
+      expect(wrapper.emitted('search')).toEqual(searches)
+    })
+
+    it('shows the Label again after a choice of the Option that was selected before', async () => {
+      const wrapper = mountAutocomplete({ modelValue: 'g5' })
+      await key(wrapper, 'ArrowDown')
+      await composeStep(wrapper, 'Ech')
+      await clickOption('Echo Valley')
+      expect(text(wrapper)).toBe('Echo Valley')
+    })
+
+    it('empties the field on a clear', async () => {
+      const wrapper = mountAutocomplete({ modelValue: 'g5', clearable: true })
+      await composeStep(wrapper, 'Ech')
+      await wrapper.get('[data-slot="clear"]').trigger('click')
+      expect(text(wrapper)).toBe('')
+      await input(wrapper).trigger('compositionend')
+      expect(text(wrapper)).toBe('')
+      expect(lastValue(wrapper)).toBeNull()
+    })
+  })
+
   it('leaves Enter to the IME when Safari marks it only with key code 229', async () => {
     const wrapper = mountAutocomplete()
     await key(wrapper, 'ArrowDown')

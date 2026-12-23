@@ -1,12 +1,12 @@
 <script lang="ts">
 import type { ButtonHTMLAttributes } from 'vue'
-import type { FilterFn, ListOption, OptionAccessor, OptionAccessors, OptionModel, OptionTypeOf } from '~/composables/useOptionList'
+import type { OptionListProps, OptionListSlots, PopupListProps, PopupListSlots, SearchFieldProps, SelectionProps } from '~/components/base/listbox/props'
+import type { ListOption, OptionAccessors, OptionModel, OptionTypeOf } from '~/composables/useOptionList'
 </script>
 
 <script setup lang="ts" generic="I extends Record<string, any>, CK extends keyof I | ((item: I) => any[]) | undefined = undefined, VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined, M extends boolean = false">
 import type { ActionHandle } from './context'
 import type { ListStatusSource } from '~/components/base/listbox/ListStatus.vue'
-import type { VirtualProp } from '~/components/base/listbox/useVirtualRows'
 import { provideListbox } from '~/components/base/listbox/context'
 import { provideSelectContext } from './context'
 import SelectControl from './SelectControl.vue'
@@ -18,68 +18,7 @@ export interface SelectProps<
   CK extends keyof I | ((item: I) => any[]) | undefined = undefined,
   VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined,
   M extends boolean = false,
-> {
-  /** Options when flat; Groups when `itemChildren` is given. */
-  items: I[]
-  /**
-   * Reads a Group's Options. Passing it switches `items` from Options to Groups, and every
-   * other `item*` accessor then keys off the *children*.
-   */
-  itemChildren?: CK
-  /** Rendered, and matched against by Search and Typeahead. */
-  itemLabel?: OptionAccessor<OptionTypeOf<I, CK>, string>
-  /** What `v-model` emits. Omit to emit the whole Item — then `itemKey` is required. */
-  itemValue?: VK
-  /** Identity. Defaults to `itemValue`, which is why the common case needs no Key at all. */
-  itemKey?: OptionAccessor<OptionTypeOf<I, CK>, Key>
-  itemDisabled?: OptionAccessor<OptionTypeOf<I, CK>, boolean>
-  /** Other words that the default filter matches, such as `['US', 'USA']` for "United States". Never rendered. */
-  itemKeywords?: OptionAccessor<OptionTypeOf<I, CK>, string[]>
-  /**
-   * The Group label, read from an element of `items`: the Option itself when flat, the Group
-   * object when nested. Omit for an ungrouped Select.
-   */
-  itemGroup?: OptionAccessor<I, string>
-  /**
-   * Whether several Options can be selected, and what narrows `modelValue` to `V[]` or
-   * `V | null`.
-   *
-   * `M & boolean`, never a bare `M`: a naked type parameter compiles to `type: null`, so Vue
-   * skips Boolean casting and `<Select multiple>` arrives as `''` — falsy — silently behaving
-   * as single-select. The intersection gives the compiler a concrete `boolean` to emit while
-   * TypeScript still infers the literal. Guarded by `pages/playground/select-types.vue` (narrowing)
-   * and the `multiple: ''` case in `SelectModes.spec.ts` (casting). See ADR-0003.
-   */
-  multiple?: M & boolean
-  id?: string
-  placeholder?: string
-  /** Renders the search field. Independent of who does the filtering. */
-  searchable?: boolean
-  searchPlaceholder?: string
-  /**
-   * How an Option is matched against the Search Query. Return `true` or `false`, or a score: a number
-   * above 0 keeps the Option and ranks it, best first. Defaults to a substring match on the
-   * Label and `itemKeywords` that ignores case and accents, in the order of `items`.
-   */
-  filterFn?: FilterFn<OptionTypeOf<I, CK>>
-  /** The parent narrows `items` itself (server-side search); render them untouched. */
-  externalFilter?: boolean
-  emptyText?: string
-  clearable?: boolean
-  clearLabel?: string
-  /** The options list is not yet authoritative. Does not disable the control. */
-  loading?: boolean
-  /**
-   * Loads the next page into `items` when the user reaches the end of the list, by the
-   * keyboard, the pointer or a scroll. Return a promise: the list shows a spinner row until
-   * it settles. The component asks one time for each end of the list, so a page that adds
-   * nothing ends the requests until the Search Query or `items` change. See README, "Loading
-   * more".
-   */
-  loadMore?: () => unknown
-  disabled?: boolean
-  invalid?: boolean
-  required?: boolean
+> extends OptionListProps<I, CK, VK>, SelectionProps<M>, SearchFieldProps, PopupListProps {
   /** Separator for the default joined display when `multiple`. */
   separator?: string
   /**
@@ -88,25 +27,15 @@ export interface SelectProps<
    */
   maxLabels?: number
   /**
-   * Adds a Row before the Options that selects every Option the Search Query matches and that
-   * is enabled, or unselects them when all are selected. Needs `multiple`. See README,
-   * "Several values".
-   */
-  selectAll?: boolean
-  selectAllLabel?: string
-  /**
-   * Renders only the Options in view, for a list of some thousand Options. Every Option then
-   * has one height and the list does not follow the width of its Labels. See README,
-   * "Virtual list".
-   */
-  virtual?: VirtualProp
-  /**
    * Attributes for the trigger button, for example `{ trigger: 'py-1 text-sm' }`. `class` on the
    * Select goes to the control box. Keep the right padding: it holds the chevron. See README,
    * "Gotchas".
    */
   pt?: Pt<{ trigger: ButtonHTMLAttributes }>
 }
+
+type Item = OptionTypeOf<I, CK>
+type Model = OptionModel<Item, VK, M>
 
 defineOptions({ inheritAttrs: false })
 
@@ -127,7 +56,14 @@ const emit = defineEmits<{
   blur: []
 }>()
 
-const slots = useSlots()
+const slots = defineSlots<OptionListSlots<Item> & PopupListSlots & {
+  /** Replaces the label of the trigger. `option` is `options[0] ?? null`. */
+  value?: (props: { modelValue: Model | undefined, option: ListOption<Item> | null, options: ListOption<Item>[], unresolvedCount: number }) => any
+  /** Replaces the search field. `query` is the ref, so bind `query.value`. */
+  search?: (props: { query: Ref<string>, listboxId: string, activeDescendantId: string | undefined }) => any
+  /** Adds a Row after the Options. Put a `SelectAction` in it. */
+  action?: (props: { active: boolean, query: string }) => any
+}>()
 
 /**
  * Set by the `SelectAction` in the `#action` slot. The `#action` slot adds the Row, and this
@@ -150,7 +86,7 @@ onBeforeUpdate(() => {
  * carry one. Undefined is normalised where it is read instead, which also means an
  * uncontrolled Select starts genuinely empty rather than with a fabricated value.
  */
-const modelValue = defineModel<OptionModel<OptionTypeOf<I, CK>, VK, M>>()
+const modelValue = defineModel<Model>()
 
 const isOpen = ref(false)
 const fallbackId = useId()
@@ -169,20 +105,17 @@ const labels = computed(() => ({
   selectAll: props.selectAllLabel ?? t('listbox.select_all'),
 }))
 
-/** Zero-or-one for single, many for multiple — the composable only ever wants a list. */
-const selectedValues = computed<unknown[]>(() => {
-  if (isMultiple.value) return (modelValue.value as unknown[] | undefined) ?? []
-  return isNullish(modelValue.value) ? [] : [modelValue.value]
-})
+const selection = useOptionSelection(modelValue, () => isMultiple.value)
+const { selectedValues } = selection
 
 const canClear = computed(() =>
   !!props.clearable && !props.disabled && selectedValues.value.length > 0)
 
-const select = useSelect<OptionTypeOf<I, CK>>({
+const select = useSelect<Item>({
   items: () => props.items,
   // `props` is reactive, so an accessor that changes at runtime stays reactive. The cast
   // covers `itemValue` and `itemChildren`, which are type parameters here.
-  accessors: () => props as OptionAccessors<OptionTypeOf<I, CK>>,
+  accessors: () => props as OptionAccessors<Item>,
   id: selectId,
   isOpen,
   searchable: () => props.searchable,
@@ -193,7 +126,7 @@ const select = useSelect<OptionTypeOf<I, CK>>({
   loadMore: () => props.loadMore,
   canClear: () => canClear.value,
   onClear,
-  selectedValues: () => selectedValues.value,
+  selectedValues,
   selectAll: () => isMultiple.value && props.selectAll ? labels.value.selectAll : undefined,
   action: () => hasActionSlot.value ? { disabled: action.value?.disabled ?? false } : null,
   onSelect,
@@ -242,29 +175,17 @@ const displayLabel = computed(() => shownOptions.value.map(o => o.label).join(pr
 const moreCount = computed(() =>
   selectedOptions.value.length - shownOptions.value.length + unresolvedCount.value)
 
-function onSelect(option: ListOption<OptionTypeOf<I, CK>>) {
+function onSelect(option: ListOption<Item>) {
   if (select.isAction(option)) {
     // Before the close: the handler may read what the slot rendered for the Search Query.
     action.value?.run()
     isOpen.value = false
     return
   }
-  if (select.isSelectAll(option)) {
-    const values = (modelValue.value as unknown[] | undefined) ?? []
-    modelValue.value = select.withAllToggled(values) as OptionModel<OptionTypeOf<I, CK>, VK, M>
-    return
-  }
-  if (!isMultiple.value) {
-    modelValue.value = option.value
-    isOpen.value = false
-    return
-  }
-  const next = [...((modelValue.value as unknown[] | undefined) ?? [])]
-  const index = next.findIndex(value => select.keyOfValue(value) === option.key)
-  if (index >= 0) next.splice(index, 1)
-  else next.push(option.value)
-  modelValue.value = next as OptionModel<OptionTypeOf<I, CK>, VK, M>
-  // The popup deliberately stays open — selecting is not committing here.
+  if (select.isSelectAll(option)) return selection.setValues(select.withAllToggled(selectedValues.value))
+  selection.select(option, select.keyOfValue)
+  // With `multiple` the popup stays open — selecting is not committing there.
+  if (!isMultiple.value) isOpen.value = false
 }
 
 /**
@@ -290,7 +211,7 @@ useControlFocus({
 })
 
 function onClear() {
-  modelValue.value = (isMultiple.value ? [] : null) as OptionModel<OptionTypeOf<I, CK>, VK, M>
+  selection.setValues([])
   // The clear button unmounts the moment there is nothing to clear, so focus would land on
   // <body> and the keyboard user would lose their place in the form.
   nextTick(() => {
