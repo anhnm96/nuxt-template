@@ -69,6 +69,7 @@ watch(detailStatusOptions, (newValue, oldValue) => {
       <Select
         :id="`status-${formId}`"
         v-model="formContext.values[activeTab].status"
+        :aria-label="t('report_inquiry_management_list.search_form.status')"
         class="w-60"
         item-label="name"
         item-value="code"
@@ -80,6 +81,7 @@ watch(detailStatusOptions, (newValue, oldValue) => {
       <Select
         :id="`detailStatus-${formId}`"
         v-model="formContext.values[activeTab].detailStatus"
+        :aria-label="t('report_inquiry_management_list.search_form.detail_status')"
         class="w-60"
         item-label="name"
         item-value="code"

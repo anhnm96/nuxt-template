@@ -21,6 +21,9 @@ const country = ref<string | null>(null)
 </template>
 ```
 
+> **The component needs vue-i18n.** It reads its default texts from the `listbox` keys of the `common`
+> locale files. Without an i18n instance, `useI18n` throws.
+
 Terms in Title Case are defined in [CONTEXT.md](../../../../CONTEXT.md). For why the component
 is built this way, see [DESIGN.md](./DESIGN.md).
 
@@ -325,15 +328,15 @@ async function loadMore() {
 | `itemKeywords` | `keyof T \| ((item: T) => string[])` | — | Other words that the Query matches. Never rendered |
 | `itemGroup` | `keyof I \| ((item: I) => string)` | — | The Group label |
 | `id` | `string` | generated | Set on the input |
-| `placeholder` | `string` | `'Search…'` | |
+| `placeholder` | `string` | `listbox.search`: "Search…" | |
 | `freeform` | `boolean` | `false` | A Query that matches nothing survives and stands as the value |
 | `autoHighlight` | `boolean` | `!freeform` | Typing highlights the first Option whose Label *starts with* the Query, so `Enter` commits it |
 | `filterFn` | `(item: T, query: string) => boolean \| number` | substring | How an Option is matched. A score above 0 ranks it, best first |
 | `externalFilter` | `boolean` | `false` | You narrow `items`; render them untouched |
-| `emptyText` | `string` | `'No results'` | Shown when there is nothing to list. Bind it when you gate your search — see "Async" |
+| `emptyText` | `string` | `listbox.empty`: "No results" | Shown and announced when there is nothing to list. Bind it when you gate your search — see "Async". Give it also with an `#empty` slot: a screen reader hears this text |
 | `clearable` | `boolean` | `false` | Renders the clear button |
-| `clearLabel` | `string` | `'Clear selection'` | Accessible name for the clear button |
-| `toggleLabel` | `string` | `'Show options'` | Accessible name for the chevron |
+| `clearLabel` | `string` | `listbox.clear`: "Clear selection" | Accessible name for the clear button |
+| `toggleLabel` | `string` | `listbox.show_options`: "Show options" | Accessible name for the chevron |
 | `loading` | `boolean` | `false` | The list is not yet authoritative. Does not disable the control |
 | `loadMore` | `() => unknown` | — | Loads the next page into `items` at the end of the list. See "Loading more" |
 | `disabled` | `boolean` | `false` | |
@@ -341,6 +344,9 @@ async function loadMore() {
 | `required` | `boolean` | `false` | |
 | `virtual` | `boolean \| { optionHeight?: number, groupHeight?: number, overscan?: number }` | `false` | Renders only the Options in view. See [Virtual list](#virtual-list) |
 | `pt` | `{ input?: InputHTMLAttributes \| ClassValue }` | — | Attributes for the input. A string or an array is a class. See [Styling](#styling) |
+
+A default in `code` that starts with `listbox.` is an i18n key in the `common` locale files, with its
+English text beside it.
 
 ### Models
 
@@ -395,11 +401,12 @@ The input is a text field first, so the text-editing keys keep their usual meani
 | `Alt`+`ArrowUp` | close |
 | `Home` `End` `Space` `Delete` `Backspace` | edit the text |
 
-Two differences from [`Select`](../select/README.md) are deliberate:
+Three differences from [`Select`](../select/README.md) are deliberate:
 
 - **`Home` and `End` move the caret.** An editable combobox cannot take them for the list.
 - **`Delete` and `Backspace` do not clear the selection.** They edit text. Emptying the field
   clears it instead.
+- **`Alt`+`ArrowUp` only closes.** The Active Option here can be a suggestion that the user ignores.
 
 ## Accessibility
 
@@ -412,7 +419,10 @@ Two differences from [`Select`](../select/README.md) are deliberate:
 - `aria-controls` and `aria-activedescendant` are set only while a listbox is actually
   rendered — not during the first load, when the popup holds a spinner instead.
 - **Name the input yourself.** A `<Label for="…">` paired with `id`, or `aria-label`; nothing
-  is inferred.
+  is inferred. In development, an input with no name logs a warning. The list takes the name of the
+  input when it opens.
+- A `role="status"` region says that the list loads, that it is empty, or how many Options the Query
+  matches. It waits until the user stops typing for half a second.
 - The clear button and the chevron are out of the Tab order, so a long form does not gain two
   stops per field. Both keep accessible names and stay reachable by a virtual cursor.
 
@@ -436,7 +446,8 @@ attributes on the Autocomplete, and both lose to the attributes the Autocomplete
 such as `id`, `role` and `aria-expanded`.
 
 `data-slot` hooks: `autocomplete-control`, `autocomplete-input`, `autocomplete-toggle`,
-`clear`, `autocomplete-popup`, `listbox`, `option`, `option-group`, `group-label`.
+`clear`, `autocomplete-popup`, `listbox`, `option`, `option-group`, `group-label`,
+`list-status`.
 Rows also carry `data-active` and `data-disabled`.
 
 ## Gotchas

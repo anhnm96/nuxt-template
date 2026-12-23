@@ -29,6 +29,9 @@ const plan = ref<string | null>(null)
 
 A worked example of each section below is in `pages/playground/listbox.vue`.
 
+> **The component needs vue-i18n.** It reads its default texts from the `listbox` keys of the `common`
+> locale files. Without an i18n instance, `useI18n` throws.
+
 ## v-model
 
 | Mode | Type | Empty |
@@ -170,11 +173,12 @@ const shownColumns = computed(() => columns.value.filter(column => shown.value.i
   as disabled and nothing moves.
 - It does not work with `itemChildren` or `itemGroup`. The list then has no handles, and logs a warning
   in development.
-- It needs Pinia, as `DragList` does, and the `reorder` texts of `i18n/locales`.
+- It needs Pinia, as `DragList` does, and also the `reorder` keys of the `common` locale files.
 
 ## In a Popover
 
-A Popover does not move the focus into its content, so set `autofocus`. `Dropdown` announces a menu;
+A Popover does not move the focus into its content, so set `autofocus`. A Listbox that is the direct
+content of a Popover gets lower on a short viewport, so it never goes past the edge of the screen. `Dropdown` announces a menu;
 `aria-haspopup="listbox"` on your button corrects it.
 
 ```vue
@@ -217,20 +221,23 @@ has one height, 32px by default, and content that is higher is cut. For other he
 | `itemGroup` | key or `(item) => string` | — | The Group label, read from an element of `items`. |
 | `multiple` | `boolean` | `false` | The user can select several Options. |
 | `selectAll` | `boolean` | `false` | Adds the select-all Row. Needs `multiple`. |
-| `selectAllLabel` | `string` | `'Select all'` | The text of that Row. |
+| `selectAllLabel` | `string` | `listbox.select_all`: "Select all" | The text of that Row. |
 | `indicator` | `'tick' \| 'checkbox'` | `'checkbox'` with `multiple`, else `'tick'` | How a Row shows that it is selected. A screen reader hears the same in both. |
 | `searchable` | `boolean` | `false` | Shows the search field. |
-| `searchPlaceholder` | `string` | `'Search…'` | The placeholder of the field, and its accessible name. |
+| `searchPlaceholder` | `string` | `listbox.search`: "Search…" | The placeholder of the field. |
 | `filterFn` | `(item, query) => boolean \| number` | — | Replaces the match. A score above 0 keeps the Option, best first. See [Search](#search). |
 | `reorderable` | `boolean` | `false` | The user can change the order of `items`. See [Reorder](#reorder). |
-| `emptyText` | `string` | `'No results'` | Shown when there is no Option to show. |
-| `loading` | `boolean` | `false` | Shows a spinner while `items` is empty. With Items, only sets `aria-busy`. |
+| `emptyText` | `string` | `listbox.empty`: "No results" | Shown and announced when there is no Option to show. Give it also with an `#empty` slot: a screen reader hears this text. |
+| `loading` | `boolean` | `false` | Shows a spinner while `items` is empty. With Items, sets `aria-busy`, and a screen reader hears that the list loads while the user is in it. |
 | `virtual` | `boolean \| { optionHeight?, groupHeight?, overscan? }` | `false` | See [Virtual list](#virtual-list). |
 | `disabled` | `boolean` | `false` | The user cannot change the selection, and the list is not a `Tab` stop. A browser can still let `Tab` reach a list that scrolls, so that the user can read it. |
 | `invalid` | `boolean` | `false` | Shows the error border and sets `aria-invalid`. |
 | `required` | `boolean` | `false` | Sets `aria-required`. It does not validate. |
 | `autofocus` | `boolean` | `false` | Takes the focus on mount: the search field if there is one, otherwise the list. During a first load, the list takes it when the Options arrive, unless the user moved the focus. |
 | `id` | `string` | generated | The id of the `role="listbox"` element. |
+
+A default in `code` that starts with `listbox.` is an i18n key in the `common` locale files, with its
+English text beside it.
 
 ### Events
 
@@ -276,7 +283,13 @@ same row.
 
 - The list is `role="listbox"`, with `aria-multiselectable` when `multiple`. It keeps the focus and
   names the Active Option with `aria-activedescendant`.
-- The search field is a `combobox` that is always expanded. It names the same Active Option.
+- **Name the list yourself**, with `aria-label` or `aria-labelledby`. In development, a Listbox with no
+  name logs a warning.
+- The search field is a `combobox` that is always expanded. It has the name of the list, and it names
+  the same Active Option.
+- A `role="status"` region says that the list loads, that it is empty, or how many Options the search
+  matches. It waits until the user stops typing for half a second, and it is silent while the focus is
+  outside the Listbox.
 - An Option has `aria-selected`, and `aria-disabled` when it is disabled. The tick and the checkbox
   are pictures of that state and take no focus. The select-all Row has `aria-checked`, which can be
   `mixed`.
@@ -298,7 +311,8 @@ same row.
 | `data-slot="group-label"` | A Group label. It is sticky. |
 | `data-slot="listbox-reorder-handle"` | The handle of an Option, with `reorderable`. Has `data-disabled` while nothing can move. |
 | `data-slot="listbox-reorder-menu"` | The Popover of the menu that the handle opens. |
-| `data-slot="listbox-announcement"` | The live region, with `reorderable`. |
+| `data-slot="listbox-announcement"` | The live region of a Reorder, with `reorderable`. |
+| `data-slot="list-status"` | The live region of the search and of a load. |
 
 To make the box higher than 20rem, raise `max-h-*` too: `class="h-96 max-h-none"`.
 

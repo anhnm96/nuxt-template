@@ -41,7 +41,7 @@ function mountPopup() {
         autocomplete,
         listboxId: computed(() => 'h-listbox'),
         isOpen,
-        labelledBy: computed(() => 'h'),
+        triggerId: computed(() => 'h'),
         emptyText: computed(() => 'No results'),
       })
       provideListbox(autocomplete, option => autocomplete.commit(option))

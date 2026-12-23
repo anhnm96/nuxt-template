@@ -251,7 +251,7 @@ async function loadMorePaged() {
     <div class="flex flex-col gap-1">
       <Label for="t-disabled">Disabled / invalid</Label>
       <Select id="t-disabled" :items="games" item-label="gameName" item-value="gameId" disabled />
-      <Select :items="games" item-label="gameName" item-value="gameId" invalid class="mt-2" />
+      <Select aria-label="Invalid" :items="games" item-label="gameName" item-value="gameId" invalid class="mt-2" />
     </div>
   </div>
 </template>

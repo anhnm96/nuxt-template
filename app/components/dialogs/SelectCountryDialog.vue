@@ -311,12 +311,12 @@ init()
               <!-- individual country select -->
               <Select
                 v-model="individualSelectedCountryLocale" searchable
+                :aria-label="$t('select_individual_country')"
                 item-label="label"
                 item-value="value"
                 placeholder=""
                 class="w-full"
                 :items="countryOptions"
-                :empty-text="$t('messages.no_search_data')"
               />
               <!-- add button -->
               <Button

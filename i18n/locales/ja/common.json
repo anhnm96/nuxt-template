@@ -82,6 +82,8 @@
     "live_status_off": "Live OFF"
   },
   "list": {
+    "sort_order": "並び順",
+    "page_size": "表示件数",
     "title": "{name}リスト",
     "result": "検索結果：{count}件",
     "item": "項目"
@@ -216,6 +218,17 @@
     "up": "上へ移動",
     "down": "下へ移動",
     "to_bottom": "末尾へ移動"
+  },
+  "listbox": {
+    "placeholder": "項目を選択",
+    "placeholder_multiple": "項目を選択",
+    "search": "検索…",
+    "empty": "検索結果がありません",
+    "loading": "読み込み中…",
+    "results": "検索結果：{count}件",
+    "clear": "選択をクリア",
+    "select_all": "すべて選択",
+    "show_options": "選択肢を表示"
   },
   "transfer_list": {
     "available": "選択可能",

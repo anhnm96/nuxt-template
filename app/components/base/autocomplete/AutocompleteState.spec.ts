@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { realClickOutside } from '../../../../tests/utils/clickOutside'
+import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import Autocomplete from './Autocomplete.vue'
 
@@ -17,8 +18,6 @@ const games: Game[] = [
   { gameId: 'g4', gameName: 'Dune Racer' },
 ]
 
-const clickOutside = {}
-
 /** Everything mounted in this file, so `afterEach` can take it back out of the document. */
 const mounted: { unmount: () => void }[] = []
 
@@ -27,7 +26,7 @@ function mountAutocomplete(props: Record<string, any> = {}) {
   const wrapper = mount(Autocomplete, {
     props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', ...props },
     attachTo: document.body,
-    global: { directives: { clickOutside } },
+    global: mountGlobal(),
   })
   mounted.push(wrapper)
   return wrapper
@@ -240,6 +239,40 @@ describe('autocomplete — auto-highlight', () => {
     expect(activeLabel(wrapper)).toBeUndefined()
   })
 
+  it('scrolls the list to the highlight, and to the top when a new Query highlights nothing', async () => {
+    const many = Array.from({ length: 50 }, (_, i) => ({ gameId: `m${i}`, gameName: `Game ${i}` }))
+    const wrapper = mountAutocomplete({ items: many })
+    await input(wrapper).trigger('click')
+    const list = document.querySelector<HTMLElement>('[role="listbox"]')!
+
+    list.scrollTop = 900
+    await type(wrapper, 'Game')
+    await nextTick()
+    expect(activeLabel(wrapper)).toBe('Game 0')
+    expect(list.scrollTop).toBe(0)
+
+    list.scrollTop = 900
+    await type(wrapper, 'ame')
+    await nextTick()
+    expect(activeLabel(wrapper)).toBeUndefined()
+    expect(list.scrollTop).toBe(0)
+  })
+
+  it('stays where the user scrolled when a page arrives in a list that they only browse', async () => {
+    const games = (count: number) => Array.from({ length: count }, (_, i) => ({ gameId: `m${i}`, gameName: `Game ${i}` }))
+    const wrapper = mountAutocomplete({ items: games(50) })
+    await type(wrapper, 'Ga')
+    await input(wrapper).trigger('keydown', { key: 'Escape' })
+    await input(wrapper).trigger('click')
+    const list = document.querySelector<HTMLElement>('[role="listbox"]')!
+    list.scrollTop = 900
+    await wrapper.setProps({ items: games(100) })
+    await nextTick()
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(100)
+    expect(activeLabel(wrapper)).toBeUndefined()
+    expect(list.scrollTop).toBe(900)
+  })
+
   it('tells an absent prop apart from an explicit false', () => {
     /**
      * Load-bearing, like ADR-0003's `multiple: ''` case. A `boolean` prop compiles to
@@ -271,7 +304,7 @@ describe('autocomplete — closing', () => {
     const wrapper = mount(Autocomplete, {
       props: { items: games, itemLabel: 'gameName', itemValue: 'gameId' },
       attachTo: document.body,
-      global: { directives: { clickOutside: realClickOutside() } },
+      global: mountGlobal({ clickOutside: realClickOutside() }),
     })
     mounted.push(wrapper)
     const field = input(wrapper).element as HTMLInputElement
@@ -302,7 +335,7 @@ describe('autocomplete — closing', () => {
     const wrapper = mount(Autocomplete, {
       props: { items: games, itemLabel: 'gameName', itemValue: 'gameId' },
       attachTo: document.body,
-      global: { directives: { clickOutside: realClickOutside() } },
+      global: mountGlobal({ clickOutside: realClickOutside() }),
     })
     mounted.push(wrapper)
     await type(wrapper, 'a')

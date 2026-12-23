@@ -85,7 +85,7 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     componentName: 'Autocomplete',
   })
 
-  const { allOptions, groups, visibleOptions, activeKey, activeOption, activeDescendantId, keyOfValue, isSelected, setActiveIndex, setScrollToIndex, nav } = list
+  const { allOptions, groups, visibleOptions, activeKey, activeOption, activeDescendantId, keyOfValue, isSelected, setActiveIndex, setScrollToIndex, navigate, nav } = list
 
   /** The Option behind the current Value, once `items` can resolve it. */
   const selectedOption = computed(() => allOptions.value.find(isSelected) ?? null)
@@ -205,30 +205,41 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
       return
     }
     const q = foldText(query.value.trim())
-    const first = visibleOptions.value.find(o => !o.disabled)
-    if (!q || !first || !foldText(first.label).startsWith(q)) {
+    const index = list.firstReachableIndex()
+    if (!q || index === -1 || !foldText(visibleOptions.value[index]!.label).startsWith(q)) {
       activeKey.value = null
       return
     }
-    activeKey.value = first.key
+    navigate(index)
   }
 
   // -------------------------------------------------------------- open / close
+
+  /**
+   * The user edited the Query since the popup opened, so new Options can be its matches. Under
+   * `externalFilter` they arrive after the edit. In a list that the user only browses, they are a page
+   * from `loadMore`, and a highlight there would scroll the list back to its top.
+   */
+  let followsQuery = false
 
   /**
    * `selected-or-none` is what a mouse open uses: browsing is not navigating, so with nothing
    * selected it leaves `Enter` meaning "use my text" rather than committing whichever Option
    * happens to be first.
    *
-   * There is no `onClose`. The Query deliberately survives a close: it is the input's visible
-   * text, not a filter.
+   * A close does not reset the Query: it is the input's visible text, not a filter.
    */
   const { open, close } = useListboxOpen(list, {
     isOpen: options.isOpen,
     canOpen: () => !toValue(options.disabled),
     defaultPosition: 'selected-or-none',
-    // `syncAutoHighlight` also clears a stale Key when it declines to highlight.
-    onActiveLost: syncAutoHighlight,
+    onActiveLost() {
+      // `syncAutoHighlight` also clears a stale Key when it declines to highlight.
+      if (activeKey.value !== null || followsQuery) syncAutoHighlight()
+    },
+    onClose() {
+      followsQuery = false
+    },
   })
 
   /** Commits an Option: the one path that makes the Query an echo rather than a search. */
@@ -291,7 +302,10 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     // (A): the text no longer describes the Value, so there is no Value. See ADR-0012.
     if (hasValue.value) writeValue(null)
     if (!options.isOpen.value) open('none')
+    followsQuery = true
     syncAutoHighlight()
+    // The matches of a new Query start at the top. An Active Option already scrolls into view.
+    if (activeKey.value === null) nextTick(() => list.scrollToIndex(0))
   }
 
   /** Returns whether anything was committed, so `Enter` knows whether to consume the key. */

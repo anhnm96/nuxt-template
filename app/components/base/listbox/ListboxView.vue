@@ -38,7 +38,12 @@ const props = defineProps<{
   state: ListboxState
   /** Drawn while `state` is `options`. Rendering only — navigation stays flat. */
   groups: ListGroup<any>[]
-  /** Labels the listbox, so the control's own label is announced with it. */
+  /** Names the listbox. Give this or `labelledBy`. */
+  label?: string
+  /**
+   * The id of the element that names the listbox. The id of the control is a last resort, for a control
+   * with no name: a browser then reads its content, which is its value. See `popupNameAttrs`.
+   */
   labelledBy?: string
   multiselectable?: boolean
   /** Shown while `state` is `empty`. */
@@ -232,9 +237,7 @@ function optionProps(index: number, position: number, setSize: number) {
  * popup. Both modes scroll only the list, through `scrollToRow`.
  * @param index index within Visible Options
  */
-function scrollToIndex(index: number, align?: ScrollAlign) {
-  // The trailing Row is pinned, so it is always in view.
-  if (props.trailing && index >= trailingIndex.value) return
+function showOption(index: number, align?: ScrollAlign) {
   if (heights.value) return scrollToVirtualIndex(index, align)
   // every Option is in the document, in the order of Visible Options
   const option = list.value?.querySelectorAll<HTMLElement>('[role="option"]')[index]
@@ -243,7 +246,26 @@ function scrollToIndex(index: number, align?: ScrollAlign) {
   const label = option.parentElement!.querySelector<HTMLElement>(':scope > [data-slot="group-label"]')
   scrollToRow(rowTopIn(list.value!, option), option.offsetHeight, label?.offsetHeight ?? 0, align)
 }
+
+/** The last scroll to an Option, and the size and the place of the list after it. */
+let lastScroll: { index: number, align?: ScrollAlign, top: number, height: number } | undefined
+
+function scrollToIndex(index: number, align?: ScrollAlign) {
+  const el = list.value
+  // The trailing Row is pinned, so it is always in view.
+  if (!el || (props.trailing && index >= trailingIndex.value)) return
+  showOption(index, align)
+  lastScroll = { index, align, top: el.scrollTop, height: el.clientHeight }
+}
 setScrollToIndex(scrollToIndex)
+
+// The height can change after the scroll: a Popover limits its list only when it places it, and a phone
+// keyboard or a rotation does so later. A user who scrolled since then stays where they are.
+useResizeObserver(list, () => {
+  const el = list.value
+  if (!el || !lastScroll || el.clientHeight === lastScroll.height || el.scrollTop !== lastScroll.top) return
+  scrollToIndex(lastScroll.index, lastScroll.align)
+})
 
 /** How near the end a scroll must come, in pixels, to load the next page: about 5 Rows. */
 const END_DISTANCE = 160
@@ -290,6 +312,7 @@ watch(() => canLoadMore?.(), ready => ready && checkEnd(false), { flush: 'post' 
     ref="list"
     role="listbox"
     class="select-list"
+    :aria-label="label"
     :aria-labelledby="labelledBy"
     :aria-multiselectable="multiselectable || undefined"
     :aria-busy="loadingMore || undefined"

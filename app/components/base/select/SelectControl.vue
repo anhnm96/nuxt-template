@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { ButtonHTMLAttributes } from 'vue'
+import type { ListStatusSource } from '~/components/base/listbox/ListStatus.vue'
 import { mergeProps } from 'vue'
+import ListStatus from '~/components/base/listbox/ListStatus.vue'
 
 /**
  * The control box: wrapper, trigger, clear button, chevron.
@@ -31,6 +33,7 @@ const props = defineProps<{
   resolving?: boolean
   activeDescendantId?: string
   clearLabel?: string
+  statusSource: ListStatusSource
   /** Attributes for the trigger. `pt.trigger` loses to `$attrs`, and both lose to the attributes this component sets. */
   pt?: Pt<{ trigger: ButtonHTMLAttributes }>
 }>()
@@ -79,10 +82,11 @@ const triggerAttrs = computed(() => {
 const listboxIsRendered = computed(() => props.isOpen && !props.blocked)
 
 /**
- * When searchable, the search input inside the popup is the combobox and owns
- * `aria-activedescendant`; the trigger is then only a disclosure button.
+ * When searchable, the search field in the popup has the focus while it is open, so the field and
+ * not the trigger names the Active Option. The trigger stays a combobox: a button would take its
+ * name from the `<Label>` and hide the value. See DESIGN.md — "Typeahead vs Search".
  */
-const ownsListbox = computed(() => !props.searchable && listboxIsRendered.value)
+const namesActiveOption = computed(() => !props.searchable && listboxIsRendered.value)
 </script>
 
 <template>
@@ -109,10 +113,10 @@ const ownsListbox = computed(() => !props.searchable && listboxIsRendered.value)
       :aria-busy="loading || undefined"
       :aria-disabled="blocked || undefined"
       :aria-keyshortcuts="canClear ? 'Delete' : undefined"
-      :role="searchable ? undefined : 'combobox'"
+      role="combobox"
       aria-haspopup="listbox"
-      :aria-controls="ownsListbox ? listboxId : undefined"
-      :aria-activedescendant="ownsListbox ? activeDescendantId : undefined"
+      :aria-controls="listboxIsRendered ? listboxId : undefined"
+      :aria-activedescendant="namesActiveOption ? activeDescendantId : undefined"
       data-slot="select-trigger"
     >
       <span
@@ -141,5 +145,8 @@ const ownsListbox = computed(() => !props.searchable && listboxIsRendered.value)
       <Spinner v-if="loading" class="text-sm" />
       <Icon v-else size="16" name="mdi:chevron-down" class="select-chevron" :class="[isOpen && 'rotate-180']" />
     </span>
+
+    <!-- status -->
+    <ListStatus :source="statusSource" />
   </div>
 </template>

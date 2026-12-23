@@ -13,6 +13,7 @@ listbox/
   Listbox.vue           the value, the search field, the box
   useInlineListbox.ts   focus, keys and ranges of a list in the page; shared with TransferList
   useSelectAll.ts       the select-all Row; shared with Select
+  ListStatus.vue        the live region of a search and a load; shared with Select and Autocomplete
   useListboxReorder.ts  the Reorder menu, the keys and the rule for when; shared with TransferList
   ListboxReorder.vue    the hint, the live region and the menu of a reorderable list; shared
   ListboxReorderHandle.vue, ListboxReorderMenu.vue   shared
@@ -67,9 +68,48 @@ decides these for itself:
   `Listbox` that reorders is one flat array, so it can build the new one.
 - **Groups cannot reorder.** A move to another Group would change the Item, and only the consumer knows
   how.
-- **The texts of a Reorder are translations, and the others are props.** Seven more props would only
-  repeat the texts that `TransferList` has. `ListboxReorder` and the handle read them, and they mount
-  only with `reorderable`, so another `Listbox` needs no i18n.
+- **The texts of a Reorder are translations with no props.** Seven more props would only repeat the
+  texts that `TransferList` has.
+
+## The attribute of the Active Option does not render the host
+
+`useInlineListbox` writes `aria-activedescendant` on the list and on the search field from a watcher.
+A binding in the template of `Listbox` looks simpler and costs a render of every Row for each arrow
+key. `Listbox` forwards its slots to `ListboxView`, and Vue treats forwarded slots as dynamic when the
+consumer gives no slot, or a slot with a `v-if`. A render of `Listbox` then renders `ListboxView` and
+each `ListboxOption`. With 200 Options, one key updated 200 Rows. It now updates 2.
+
+`Select` and `Autocomplete` bind the attribute in the template of their control, which has no Rows. The
+search field of a `Select` is in the popup beside the Rows, so it is a component of its own,
+`SelectSearch`. `TransferListPane` binds it on its search field, because the field can be in the `#filter` slot and the
+slot props must hold it. So a key in a searchable `TransferList` still renders its pane.
+
+## The status region
+
+The focus stays in the field during a search, so a screen reader user types and hears nothing about the
+matches. `ListStatus` is a `role="status"` element that says that the list loads, that it is empty, or
+the number of matches (WCAG 4.1.3). Four rules:
+
+- **The host mounts it with its control, and not in `ListboxView`.** The view of a popup mounts on each
+  open, and a region that arrives together with its text may stay silent.
+- **It takes one object of getters, and draws its own text.** A host that read the text in its template
+  would render every Row for each announcement, as with the Active Option above.
+- **It waits 500 ms after the last change.** A count for each keystroke would talk over the user.
+- **It says nothing when there is no news**: not on an open with Options, not for a filled Autocomplete,
+  whose text is a Label and not a search, and not for a `Listbox` that the user is not in.
+
+The visible empty text stays inside the listbox. The `#trailing` Row and the attributes that a host puts
+on the list need that element also when nothing matches, and the region already gives the text.
+
+## The default texts follow the app
+
+`Listbox`, `Select` and `Autocomplete` read their default texts from the `listbox` keys with `useI18n()`.
+The props stay, and win. With plain English defaults, a page that forgets `emptyText` shows English to a
+Japanese user, and an English-reading developer does not see the mistake.
+
+i18n is a dependency of the app, so there is no fallback for a missing plugin, as in `DatePicker` and
+`TransferList`. The keys are apart from similar ones such as `select_all`, because a page can then change
+its text without a change in every list.
 
 ## The view: what it draws arrives as props, and the live state arrives as context
 
@@ -135,6 +175,10 @@ because it also scrolls the page and every other scrolling ancestor of the popup
 `rowTopIn` reads `offsetTop`, not a client rect. The popup scales while it opens, which is when
 the Selected Option scrolls into view, and a transform changes the rect but not `offsetTop`. So
 the list is `position: relative` in `select.css`: it must be the `offsetParent` of its Options.
+
+The height of the list can change after a scroll. A Popover limits its list only when it places it, and a
+phone keyboard or a rotation changes it later. The Option can then be outside the view, so `ListboxView`
+repeats its last scroll when the height changes. It does not when the user scrolled since then.
 
 The label of a Group is `position: sticky`, so an Option can be in view and under the label.
 `scrollToRow` takes the height of the label and keeps the Option below it, in both modes.
@@ -426,6 +470,7 @@ function onKeydown(event: KeyboardEvent) {
     :groups="groups"
     :query="query"
     empty-text="No fruit"
+    label="Fruit"
   />
 </template>
 ```
@@ -444,6 +489,8 @@ keeps the rest.
 | Decides what a click does | `onOptionSelect(option)`. Replace, toggle or commit, and close the popup if there is one. `ListboxView` does not call it for a disabled Option. |
 | Handles the keys | `nav.handleKeydown(event)` on the element that has focus. `ListboxView` has no key handler. |
 | Names the Active Option | `aria-activedescendant` on the element that has focus, from `activeDescendantId`. |
+| Names the list | The `label` or `labelledBy` prop. |
+| Announces the matches | `<ListStatus :source>`, mounted with the control. |
 | Chooses the state | The `state` prop. See the next section. |
 
 `ListboxView` gives `useOptionList` the function that scrolls an Option into view. Keyboard
@@ -475,7 +522,8 @@ id that they name is not in the document.
 | `id` | `string` | — *(required)* | The id of the listbox element. The control names it in `aria-controls`. |
 | `state` | `'loading' \| 'options' \| 'empty'` | — *(required)* | What renders. See [State](#state). |
 | `groups` | `ListGroup<any>[]` | — *(required)* | The Groups to draw while `state` is `options`. A Group with an empty `label` renders its Options with no heading. |
-| `labelledBy` | `string` | — | The id of the element that labels the listbox. |
+| `label` | `string` | — | The name of the listbox. Give this or `labelledBy`. |
+| `labelledBy` | `string` | — | The id of the element that names the listbox. Not the id of the control: a browser reads its content, which is its value. |
 | `multiselectable` | `boolean` | `false` | Sets `aria-multiselectable`. It does not change what a click does. |
 | `emptyText` | `string` | — | The text of the empty state. It has no default, so the empty state is blank without it or the `#empty` slot. |
 | `query` | `string` | — | Passed to the `#empty` slot. |

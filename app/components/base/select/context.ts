@@ -13,8 +13,8 @@ export interface SelectContext {
   /** The `SelectAction` that is in the `#action` slot now. `null` when there is none. */
   action: ShallowRef<ActionHandle | null>
   select: UseSelectReturn<any>
-  /** Labels the popup's listbox, so the control's own label is announced with it. */
-  labelledBy: ComputedRef<string | undefined>
+  /** The popup takes the name of the Trigger with this id for its list and its search field. */
+  triggerId: ComputedRef<string>
   listboxId: ComputedRef<string>
   multiple: boolean
   loading: ComputedRef<boolean>

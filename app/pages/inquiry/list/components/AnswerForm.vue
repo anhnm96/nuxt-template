@@ -114,7 +114,6 @@ if (data) {
           :placeholder="t('game_dialog.placeholder_select')"
           :items="templateListOptions"
           :searchable="templateListOptions.length > 6"
-          :empty-text="t('messages.no_search_result')"
           :title="selectedTemplateLabel"
           :loading="isLoadingTemplateAnswer"
           @update:model-value="handleSelectTemplate"
@@ -129,6 +128,7 @@ if (data) {
         <Select
           :id="`language__${formId}`"
           v-model="selectedLanguageCode"
+          :aria-label="t('report_inquiry_management_list.search_form.language')"
           class="w-50"
           item-label="languageName"
           item-value="languageCode"

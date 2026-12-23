@@ -93,6 +93,8 @@
     "live_status_off": "Live OFF"
   },
   "list": {
+    "sort_order": "Sort order",
+    "page_size": "Items per page",
     "title": "{name} list",
     "result": "Search Result: {count} item | Search Result: {count} item | Search Results: {count} items",
     "item": "item | items"
@@ -232,6 +234,17 @@
     "up": "Move up",
     "down": "Move down",
     "to_bottom": "Move to bottom"
+  },
+  "listbox": {
+    "placeholder": "Select an option",
+    "placeholder_multiple": "Select options",
+    "search": "Search…",
+    "empty": "No results",
+    "loading": "Loading…",
+    "results": "{count} result | {count} results",
+    "clear": "Clear selection",
+    "select_all": "Select all",
+    "show_options": "Show options"
   },
   "transfer_list": {
     "available": "Available",

@@ -4,10 +4,8 @@
  * covers the quarter period, which carries history of its own.
  */
 import { enableAutoUnmount, mount } from '@vue/test-utils'
-import { createI18n } from 'vue-i18n'
-import en from '../../../../i18n/locales/en/common.json'
-import ja from '../../../../i18n/locales/ja/common.json'
 import { realClickOutside } from '../../../../tests/utils/clickOutside'
+import { testI18n } from '../../../../tests/utils/i18n'
 import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import { trapFocus } from '../../../plugins/trapFocus'
 import DatePicker from './DatePicker.vue'
@@ -30,12 +28,11 @@ afterEach(() => {
 function mountPicker(props: Record<string, any> = {}) {
   addPopoverHost()
 
-  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en, ja } })
   // Nuxt plugins do not run here, so the directive is registered by hand — without it
   // `v-trap-focus` resolves to nothing and the trap test would pass against no trap.
   return mount(DatePicker as any, {
     props,
-    global: { plugins: [i18n], directives: { trapFocus } },
+    global: { plugins: [testI18n()], directives: { trapFocus } },
     attachTo: document.body,
   })
 }
@@ -404,10 +401,9 @@ describe('focus hand-off', () => {
    */
   it('leaves focus on the page after a click on empty space', async () => {
     addPopoverHost()
-    const i18n = createI18n({ legacy: false, locale: 'en', messages: { en, ja } })
     const wrapper = mount(DatePicker as any, {
       props: { period: 'date', modelValue: new Date(2026, 8, 14) },
-      global: { plugins: [i18n], directives: { trapFocus, clickOutside: realClickOutside() } },
+      global: { plugins: [testI18n()], directives: { trapFocus, clickOutside: realClickOutside() } },
       attachTo: document.body,
     })
     input(wrapper).element.focus()

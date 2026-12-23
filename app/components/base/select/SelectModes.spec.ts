@@ -1,10 +1,9 @@
 import { mount } from '@vue/test-utils'
 import { h } from 'vue'
+import { mountGlobal } from '../../../../tests/utils/mountGlobal'
+import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import Select from './Select.vue'
 import SelectAction from './SelectAction.vue'
-
-/** Registered by a Nuxt plugin that unit mounts never run. */
-const clickOutside = {}
 
 interface Game { gameId: string, gameName: string }
 
@@ -15,13 +14,11 @@ const games: Game[] = [
 ]
 
 function mountSelect(props: Record<string, any> = {}) {
-  const host = document.createElement('div')
-  host.className = 'popovers'
-  document.body.appendChild(host)
+  addPopoverHost()
   return mount(Select, {
     props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', ...props },
     attachTo: document.body,
-    global: { directives: { clickOutside } },
+    global: mountGlobal(),
   })
 }
 
@@ -30,7 +27,7 @@ function trigger(wrapper: ReturnType<typeof mountSelect>) {
 }
 
 afterEach(() => {
-  document.querySelectorAll('.popovers').forEach(n => n.remove())
+  removePopoverHosts()
 })
 
 describe('select — the Boolean casting that ADR-0003 records', () => {
@@ -58,7 +55,7 @@ describe('select — the Boolean casting that ADR-0003 records', () => {
     await nextTick()
     expect(document.querySelector('[role="listbox"]')?.getAttribute('aria-multiselectable')).toBeNull()
 
-    document.querySelectorAll('.popovers').forEach(n => n.remove())
+    removePopoverHosts()
 
     const multi = mountSelect({ multiple: true })
     await trigger(multi).trigger('keydown', { key: 'ArrowDown' })
@@ -295,9 +292,7 @@ describe('select — action Row', () => {
 
   /** The `#action` slot, with a `SelectAction` that records what it receives. */
   function mountWithAction(props: Record<string, any> = {}, onSelect = vi.fn(), optionProps: { disabled?: boolean } = {}) {
-    const host = document.createElement('div')
-    host.className = 'popovers'
-    document.body.appendChild(host)
+    addPopoverHost()
     const wrapper = mount(Select, {
       props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', ...props },
       slots: {
@@ -308,7 +303,7 @@ describe('select — action Row', () => {
         ),
       },
       attachTo: document.body,
-      global: { directives: { clickOutside } },
+      global: mountGlobal(),
     })
     return { wrapper, onSelect }
   }
@@ -406,14 +401,12 @@ describe('select — action Row', () => {
 
   it('warns in development when `#action` has no `SelectAction`', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const host = document.createElement('div')
-    host.className = 'popovers'
-    document.body.appendChild(host)
+    addPopoverHost()
     const wrapper = mount(Select, {
       props: { items: games, itemLabel: 'gameName', itemValue: 'gameId' },
       slots: { action: 'Create game' },
       attachTo: document.body,
-      global: { directives: { clickOutside } },
+      global: mountGlobal(),
     })
     await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
     await nextTick()
@@ -430,9 +423,7 @@ describe('select — action Row', () => {
   it('ignores a `SelectAction` outside `#action`', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const fromOption = vi.fn()
-    const host = document.createElement('div')
-    host.className = 'popovers'
-    document.body.appendChild(host)
+    addPopoverHost()
     const onAction = vi.fn()
     const wrapper = mount(Select, {
       props: { items: games, itemLabel: 'gameName', itemValue: 'gameId' },
@@ -441,7 +432,7 @@ describe('select — action Row', () => {
         action: () => h(SelectAction, { onSelect: onAction }, () => 'Create game'),
       },
       attachTo: document.body,
-      global: { directives: { clickOutside } },
+      global: mountGlobal(),
     })
     await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
     await nextTick()
@@ -457,14 +448,12 @@ describe('select — action Row', () => {
 
   it('warns when `#action` has two `SelectAction`s', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const host = document.createElement('div')
-    host.className = 'popovers'
-    document.body.appendChild(host)
+    addPopoverHost()
     const wrapper = mount(Select, {
       props: { items: games, itemLabel: 'gameName', itemValue: 'gameId' },
       slots: { action: () => [h(SelectAction, () => 'One'), h(SelectAction, () => 'Two')] },
       attachTo: document.body,
-      global: { directives: { clickOutside } },
+      global: mountGlobal(),
     })
     await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
     await nextTick()
@@ -473,16 +462,14 @@ describe('select — action Row', () => {
   })
 
   it('adds and removes the Row when a conditional `#action` comes and goes', async () => {
-    const host = document.createElement('div')
-    host.className = 'popovers'
-    document.body.appendChild(host)
+    addPopoverHost()
     const canCreate = ref(true)
     const Parent = defineComponent(() => () => h(
       Select,
       { items: games, itemLabel: 'gameName', itemValue: 'gameId' },
       canCreate.value ? { action: () => h(SelectAction, () => 'Create game') } : {},
     ))
-    const wrapper = mount(Parent, { attachTo: document.body, global: { directives: { clickOutside } } })
+    const wrapper = mount(Parent, { attachTo: document.body, global: mountGlobal() })
     const control = wrapper.get('[data-slot="select-trigger"]')
     await control.trigger('keydown', { key: 'ArrowDown' })
     await nextTick()

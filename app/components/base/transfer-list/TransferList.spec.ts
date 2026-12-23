@@ -2,9 +2,9 @@ import type { DOMWrapper, VueWrapper } from '@vue/test-utils'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { h, nextTick, ref } from 'vue'
-import { createI18n } from 'vue-i18n'
-import en from '../../../../i18n/locales/en/common.json'
-import ja from '../../../../i18n/locales/ja/common.json'
+import { testI18n } from '../../../../tests/utils/i18n'
+import { mountGlobal } from '../../../../tests/utils/mountGlobal'
+import { addPopoverHost } from '../../../../tests/utils/popoverHost'
 import TransferList from './TransferList.vue'
 
 interface Column {
@@ -23,8 +23,6 @@ const columns: Column[] = [
   { id: 'plan', label: 'Plan' },
 ]
 
-const i18n = (locale: 'en' | 'ja' = 'en') => createI18n({ legacy: false, locale, messages: { en, ja } })
-
 function mountList(props: Record<string, unknown> = {}, slots: Record<string, any> = {}, locale: 'en' | 'ja' = 'en') {
   // A generic component infers `I` from literal props only. These props are spread from a record.
   const wrapper = mount(TransferList as any, {
@@ -40,8 +38,7 @@ function mountList(props: Record<string, unknown> = {}, slots: Record<string, an
     },
     slots,
     attachTo: document.body,
-    // A Nuxt plugin registers `clickOutside`, and unit mounts never run it.
-    global: { plugins: [i18n(locale)], directives: { clickOutside: {} } },
+    global: mountGlobal({ i18n: testI18n(locale) }),
   }) as VueWrapper
   wrapper.setProps({ 'onUpdate:modelValue': (value: string[]) => wrapper.setProps({ modelValue: value }) })
   return wrapper
@@ -993,9 +990,7 @@ describe('transferList', () => {
 
     beforeEach(() => {
       setActivePinia(createPinia())
-      const host = document.createElement('div')
-      host.className = 'popovers'
-      document.body.appendChild(host)
+      addPopoverHost()
     })
 
     it('gives a handle to each row of the Chosen List only, Locked Items too', () => {

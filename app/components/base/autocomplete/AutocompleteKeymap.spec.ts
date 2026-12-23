@@ -1,4 +1,6 @@
 import { mount } from '@vue/test-utils'
+import { mountGlobal } from '../../../../tests/utils/mountGlobal'
+import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import Autocomplete from './Autocomplete.vue'
 
 /**
@@ -16,15 +18,11 @@ const games: Game[] = [
   { gameId: 'g5', gameName: 'Echo Valley' },
 ]
 
-const clickOutside = {}
-
 /** Everything mounted in this file, so `afterEach` can take it back out of the document. */
 const mounted: { unmount: () => void }[] = []
 
 function mountAutocomplete(props: Record<string, any> = {}) {
-  const host = document.createElement('div')
-  host.className = 'popovers'
-  document.body.appendChild(host)
+  addPopoverHost()
   const wrapper = mount(Autocomplete, {
     props: {
       items: games,
@@ -34,7 +32,7 @@ function mountAutocomplete(props: Record<string, any> = {}) {
       ...props,
     },
     attachTo: document.body,
-    global: { directives: { clickOutside } },
+    global: mountGlobal(),
   })
   mounted.push(wrapper)
   return wrapper
@@ -79,7 +77,7 @@ afterEach(() => {
   // test's options and comboboxes answer the next test's document-wide queries.
   mounted.forEach(w => w.unmount())
   mounted.length = 0
-  document.querySelectorAll('.popovers').forEach(n => n.remove())
+  removePopoverHosts()
 })
 
 describe('autocomplete keymap — closed', () => {

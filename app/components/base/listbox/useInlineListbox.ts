@@ -10,6 +10,8 @@ export interface UseInlineListboxOptions<T> {
   root: Readonly<ShallowRef<HTMLElement | null>>
   /** The `role="listbox"` element, which takes the focus on a press. */
   listEl: () => HTMLElement | null | undefined
+  /** The search field of the host. Omit it when the host binds `aria-activedescendant` to its field itself. */
+  fieldEl?: () => HTMLElement | null | undefined
   /** The user can check several Options, so the list has ranges and `Ctrl`+`A`. */
   multiple: () => boolean
   /**
@@ -52,7 +54,9 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
   const isDisabled = () => options.disabled?.() ?? false
   const { visibleOptions, activeKey, activeIndex, activeOption, activeDescendantId, isSelected, nav, navigate, firstReachableIndex } = list
 
-  const { focused: hasFocus } = useFocusWithin(options.root)
+  // Not `useFocusWithin`: it listens from the tick after the mount, so it misses an `autofocus`.
+  const activeElement = useActiveElement()
+  const hasFocus = computed(() => isNodeInside(options.root.value, activeElement.value))
 
   // ------------------------------------------------------------- Active Option
 
@@ -113,6 +117,16 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
    */
   function onListMousedown() {
     if (!isDisabled() && !hasFocus.value) options.listEl()?.focus({ preventScroll: true, focusVisible: false })
+  }
+
+  // A binding in the template of the host would render the host, and with it every Row, on each move.
+  // See DESIGN.md, "The attribute of the Active Option does not render the host".
+  for (const target of [options.listEl, options.fieldEl]) {
+    if (!target) continue
+    watch([target, activeDescendantId], ([el, id]) => {
+      if (id) el?.setAttribute('aria-activedescendant', id)
+      else el?.removeAttribute('aria-activedescendant')
+    }, { flush: 'post' })
   }
 
   // -------------------------------------------------------------------- checks
@@ -205,14 +219,13 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
    * What makes a text field control the list. The field is a combobox that is always expanded, so
    * the arrows and `Enter` reach the list. The host adds `aria-controls`. See DESIGN.md.
    */
-  const fieldProps = computed(() => ({
+  const fieldProps = {
     'role': 'combobox',
     'aria-expanded': 'true',
     'aria-autocomplete': 'list',
-    'aria-activedescendant': activeDescendantId.value,
     onFocus,
     'onKeydown': onFieldKeydown,
-  } as const))
+  } as const
 
   function onOptionClick(option: ListOption<T>, event?: MouseEvent, part: ListboxClickPart = 'row') {
     // The press moved the Active Option already. A click with no press, such as one from
@@ -222,6 +235,7 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
   }
 
   return {
+    hasFocus,
     activate,
     hoverIndex,
     check,

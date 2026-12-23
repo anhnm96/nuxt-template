@@ -203,8 +203,9 @@ function onListKeydown(event: KeyboardEvent) {
 // The built-in search field and a field in the `#filter` slot both use this object, so their keys
 // and ARIA are the same.
 const fieldProps = computed<TransferFieldProps>(() => ({
-  ...listFieldProps.value,
+  ...listFieldProps,
   'aria-controls': listId,
+  'aria-activedescendant': activeDescendantId.value,
   'aria-describedby': describedBy.value,
 }))
 
@@ -276,7 +277,6 @@ provideListbox({
       class="h-64 max-h-none max-w-none min-w-0 flex-auto overscroll-auto rounded-b-lg border-t border-elevated outline-none focus-visible:ring-2 focus-visible:ring-primary"
       tabindex="0"
       :labelled-by="labelId"
-      :aria-activedescendant="activeDescendantId"
       :aria-describedby="describedBy"
       :state="visibleOptions.length ? 'options' : 'empty'"
       :groups="groups"

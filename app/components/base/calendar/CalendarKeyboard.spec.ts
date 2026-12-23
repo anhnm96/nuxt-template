@@ -1,5 +1,4 @@
-import { mount } from '@vue/test-utils'
-import Calendar from './Calendar.vue'
+import { mountCalendar } from '../../../../tests/utils/mountCalendar'
 
 const NOW = new Date(2026, 8, 26, 15, 42)
 
@@ -11,10 +10,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
 })
-
-function mountCalendar(props: Record<string, any> = {}) {
-  return mount(Calendar as any, { props: { locale: 'en-US', ...props }, attachTo: document.body })
-}
 
 type Wrapper = ReturnType<typeof mountCalendar>
 

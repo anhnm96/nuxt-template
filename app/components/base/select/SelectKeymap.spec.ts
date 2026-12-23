@@ -1,4 +1,6 @@
 import { mount } from '@vue/test-utils'
+import { mountGlobal } from '../../../../tests/utils/mountGlobal'
+import { addPopoverHost } from '../../../../tests/utils/popoverHost'
 import Select from './Select.vue'
 
 /**
@@ -40,9 +42,6 @@ const edgeDisabled: Row[] = [
   { id: 'e4', name: 'Fifth', off: true },
 ]
 
-/** Registered by a Nuxt plugin that unit mounts never run. */
-const clickOutside = {}
-
 /**
  * Mounts attach to `document.body` and `active()` queries the whole document, so a mount
  * left behind is read by the next test instead of its own.
@@ -50,13 +49,11 @@ const clickOutside = {}
 const mounted: { unmount: () => void }[] = []
 
 function mountSelect(items: Row[] = rows, props: Record<string, any> = {}) {
-  const host = document.createElement('div')
-  host.className = 'popovers'
-  document.body.appendChild(host)
+  addPopoverHost()
   const wrapper = mount(Select, {
     props: { items, itemLabel: 'name', itemValue: 'id', itemDisabled: 'off', ...props },
     attachTo: document.body,
-    global: { directives: { clickOutside } },
+    global: mountGlobal(),
   })
   mounted.push(wrapper)
   return wrapper
@@ -189,6 +186,25 @@ describe('select — Alt arrows', () => {
     expect(active()).toBe('Bravo')
     await press(wrapper, 'ArrowUp', { altKey: true })
     expect(isOpen()).toBe(false)
+  })
+
+  it('Alt+ArrowUp selects the Active Option of a single Select', async () => {
+    const wrapper = await open()
+    await press(wrapper, 'ArrowDown')
+    await press(wrapper, 'ArrowUp', { altKey: true })
+    expect(wrapper.emitted('update:modelValue')).toEqual([['r1']])
+  })
+
+  it('Alt+ArrowUp selects nothing when there is no Active Option, or when `multiple`', async () => {
+    const none = mountSelect()
+    await press(none, 'ArrowDown', { altKey: true })
+    await press(none, 'ArrowUp', { altKey: true })
+    expect(none.emitted('update:modelValue')).toBeUndefined()
+
+    const many = mountSelect(rows, { multiple: true })
+    await press(many, 'ArrowDown')
+    await press(many, 'ArrowUp', { altKey: true })
+    expect(many.emitted('update:modelValue')).toBeUndefined()
   })
 })
 

@@ -17,6 +17,9 @@ Options, Blocked) lives in the repo's [CONTEXT.md](../../../../CONTEXT.md).
 />
 ```
 
+> **The component needs vue-i18n.** It reads its default texts from the `listbox` keys of the `common`
+> locale files. Without an i18n instance, `useI18n` throws.
+
 ## v-model
 
 The model type follows `multiple` and `itemValue`:
@@ -190,7 +193,7 @@ pass more: `:virtual="{ overscan: 10 }"`. Each one adds two Rows to the document
 
 **Server-side search.** `externalFilter` tells the Select not to narrow `items` itself. The
 component emits nothing for the query, so the `#search` slot is the only way to reach it. The
-slot hands you the ref, and you re-declare the field and its ARIA wiring:
+slot hands you the ref, and you re-declare the field, its name and its ARIA wiring:
 
 ```vue
 <template>
@@ -202,7 +205,7 @@ slot hands you the ref, and you re-declare the field and its ARIA wiring:
     <template #search="{ query, listboxId, activeDescendantId }">
       <input
         v-model="query.value"
-        type="text" role="combobox" aria-expanded="true" :size="1"
+        type="text" role="combobox" aria-label="Game" aria-expanded="true" :size="1"
         aria-autocomplete="list" autocomplete="off"
         :aria-controls="listboxId" :aria-activedescendant="activeDescendantId"
         class="inputtext initial:py-1.5 initial:text-sm"
@@ -264,14 +267,14 @@ async function loadMore() {
 | `itemChildren` | `keyof I \| (item) => O[]` | — | Reads a Group's Options. Passing it switches `items` from Options to Groups. |
 | `multiple` | `boolean` | `false` | Several Options selectable; narrows `v-model` to an array. |
 | `id` | `string` | `useId()` | Pair with `<Label :for>`. |
-| `placeholder` | `string` | `'Select an option'` / `'Select options'` | Shown when nothing resolves. |
+| `placeholder` | `string` | `listbox.placeholder`: "Select an option"; with `multiple`, `listbox.placeholder_multiple`: "Select options" | Shown when nothing resolves. |
 | `searchable` | `boolean` | `false` | Renders the search field. Independent of who filters. |
-| `searchPlaceholder` | `string` | `'Search…'` | |
+| `searchPlaceholder` | `string` | `listbox.search`: "Search…" | |
 | `filterFn` | `(item, query) => boolean \| number` | substring of the Label or a keyword, ignoring case and accents, in `items` order | How an Option is matched. Return `true`/`false`, or a score: above 0 keeps the Option and ranks it, best first. |
 | `externalFilter` | `boolean` | `false` | The parent narrows `items` itself (server-side search); render them untouched. |
-| `emptyText` | `string` | `'No results'` | |
+| `emptyText` | `string` | `listbox.empty`: "No results" | Shown and announced when there is no Option to show. Give it also with an `#empty` slot: a screen reader hears this text. |
 | `clearable` | `boolean` | `false` | Shows the clear button; enables `Delete`/`Backspace`. |
-| `clearLabel` | `string` | `'Clear selection'` | Accessible name for the clear button. |
+| `clearLabel` | `string` | `listbox.clear`: "Clear selection" | Accessible name for the clear button. |
 | `loading` | `boolean` | `false` | The list isn't authoritative yet. Does **not** disable the control. |
 | `loadMore` | `() => unknown` | — | Loads the next page into `items` at the end of the list. See "Loading more". |
 | `disabled` | `boolean` | `false` | |
@@ -280,7 +283,7 @@ async function loadMore() {
 | `separator` | `string` | `', '` | Joins the labels the trigger shows under `multiple`. |
 | `maxLabels` | `number` | — | The most Labels the trigger names under `multiple`; a count stands for the rest. See "Several values". |
 | `selectAll` | `boolean` | `false` | Adds a "Select all" Row under `multiple`. See "Several values". |
-| `selectAllLabel` | `string` | `'Select all'` | The text of that Row. |
+| `selectAllLabel` | `string` | `listbox.select_all`: "Select all" | The text of that Row. |
 | `virtual` | `boolean \| { optionHeight?: number, groupHeight?: number, overscan?: number }` | `false` | Renders only the Options in view. See [Virtual list](#virtual-list). |
 | `pt` | `{ trigger?: ButtonHTMLAttributes \| ClassValue }` | — | Attributes for the trigger button. A string or an array is a class. See [Styling](#styling). |
 
@@ -291,6 +294,9 @@ async function loadMore() {
 `SelectAction` has the prop `disabled` and the event `select`. See [Action Row](#action-row).
 
 There is no event for the Search Query. See [Gotchas](#gotchas).
+
+A default in `code` that starts with `listbox.` is an i18n key in the `common` locale files, with its
+English text beside it.
 
 | Slot | Props | Replaces |
 | --- | --- | --- |
@@ -349,7 +355,7 @@ listeners) lands on the focusable trigger. To put a class or a style on the trig
 | `Space` | Select — unless `searchable`, where it types a space, or inside a Typeahead buffer, where it is part of the typed text |
 | `Tab` | Close **without** committing |
 | `Escape` | Close |
-| `Alt`+`ArrowUp` | Close |
+| `Alt`+`ArrowUp` | Select the active Option and close. With `multiple`, on the action Row or with no active Option, only close |
 | any printable char | Typeahead, ignoring case and accents — unless `searchable`, where it types. Buffer clears after 500ms and wraps |
 
 Disabled Options are skipped, never landed on.
@@ -359,9 +365,15 @@ Disabled Options are skipped, never landed on.
 Focus never leaves the trigger while the list is open — the highlight moves via
 `aria-activedescendant`, not DOM focus.
 
-- **Not searchable**: the trigger is the `combobox`.
-- **Searchable**: the search field is the `combobox` and owns `aria-activedescendant`; the
-  trigger becomes a disclosure button. Focus moves into the field on open.
+- **The trigger is always a `combobox`**, so a screen reader reads its name and its value.
+- **Not searchable**: the trigger names the Active Option.
+- **Searchable**: focus moves into the search field on open. The field is a second `combobox`,
+  and it names the Active Option instead of the trigger.
+- **The search field and the list take the name of the trigger** when the popup opens.
+- **Status**: a `role="status"` region says that the list loads, that it is empty, or how many
+  Options the search matches. It waits until the user stops typing for half a second.
+- **Name the trigger yourself.** In development, a Select with no name logs a warning. A
+  `placeholder` and a `title` do not count as a name.
 - **Groups** are `role="group"` labelled by an `aria-hidden` header, so the name is announced
   once rather than twice.
 - **Clear button** is out of the Tab order (`tabindex="-1"`) so a form with nine filled
@@ -397,7 +409,7 @@ attributes on the Select, and both lose to the attributes the Select sets itself
 
 Stable hooks for overrides: `data-slot="select-control"`, `select-trigger`, `select-popup`,
 `select-search`, `listbox`, `option-group`, `group-label`, `option`, `listbox-loading-more`,
-`listbox-trailing`, `select-more`, `clear`. The select-all Row is an `option`
+`listbox-trailing`, `select-more`, `clear`, `list-status`. The select-all Row is an `option`
 with `aria-checked`. The action Row is the `option` in `listbox-trailing`.
 
 ## Gotchas
@@ -407,6 +419,8 @@ with `aria-checked`. The action Row is the `option` in `listbox-trailing`.
 - **`multiple` must stay `M & boolean` in the source.** A bare `M` compiles to `type: null`,
   Vue skips Boolean casting, and `<Select multiple>` silently becomes single-select. Guarded by
   `pages/playground/select-types.vue` and `SelectModes.spec.ts` — don't delete either.
+- **The list gets lower on a short viewport.** The popup never goes past the edge of the screen,
+  so the list scrolls sooner. The search field stays in view.
 - **Keep the right padding of the trigger.** `select-trigger` uses `pr-8`, and `pr-15` with
   the clear button, so the text stays clear of the chevron. A `px-*` or `pr-*` class in
   `pt.trigger` replaces it, and the text then runs under the chevron. Change the vertical

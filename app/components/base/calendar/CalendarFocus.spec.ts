@@ -3,6 +3,8 @@
  * below while `document.activeElement` was `<body>` — so these assert real focus instead.
  */
 import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { testI18n } from '../../../../tests/utils/i18n'
+import { mountCalendar } from '../../../../tests/utils/mountCalendar'
 import Calendar from './Calendar.vue'
 
 const NOW = new Date(2026, 8, 26, 15, 42)
@@ -20,10 +22,6 @@ afterEach(() => {
   vi.useRealTimers()
   ;(document.activeElement as HTMLElement | null)?.blur?.()
 })
-
-function mountCalendar(props: Record<string, any> = {}) {
-  return mount(Calendar as any, { props: { locale: 'en-US', ...props }, attachTo: document.body })
-}
 
 type Wrapper = ReturnType<typeof mountCalendar>
 
@@ -436,6 +434,7 @@ describe('the #weekday slot stays presentational', () => {
       // A bare text node — the shape README documents, and the one that defeats `Slot`.
       slots: { weekday: '{{ params.short }}' },
       attachTo: document.body,
+      global: { plugins: [testI18n()] },
     })
 
     const header = wrapper.findAll('thead th')[0]!

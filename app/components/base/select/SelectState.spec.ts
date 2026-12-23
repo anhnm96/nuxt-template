@@ -1,8 +1,7 @@
 import { mount } from '@vue/test-utils'
+import { mountGlobal } from '../../../../tests/utils/mountGlobal'
+import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import Select from './Select.vue'
-
-/** Registered by a Nuxt plugin that unit mounts never run. */
-const clickOutside = {}
 
 interface Game { gameId: string, gameName: string }
 
@@ -12,13 +11,11 @@ const games: Game[] = [
 ]
 
 function mountSelect(props: Record<string, any> = {}) {
-  const host = document.createElement('div')
-  host.className = 'popovers'
-  document.body.appendChild(host)
+  addPopoverHost()
   return mount(Select, {
     props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', ...props },
     attachTo: document.body,
-    global: { directives: { clickOutside } },
+    global: mountGlobal(),
   })
 }
 
@@ -27,7 +24,7 @@ function trigger(wrapper: ReturnType<typeof mountSelect>) {
 }
 
 afterEach(() => {
-  document.querySelectorAll('.popovers').forEach(n => n.remove())
+  removePopoverHosts()
 })
 
 describe('select — blocked while loading', () => {
@@ -188,13 +185,11 @@ describe('select — review regressions', () => {
   it('gives every option a unique id even when the Key is not primitive', async () => {
     // whole-Item mode with `itemKey` omitted: the Key is the item object, which used to
     // stringify to the same DOM id for every row and break aria-activedescendant.
-    const host = document.createElement('div')
-    host.className = 'popovers'
-    document.body.appendChild(host)
+    addPopoverHost()
     const wrapper = mount(Select, {
       props: { items: games, itemLabel: 'gameName' },
       attachTo: document.body,
-      global: { directives: { clickOutside } },
+      global: mountGlobal(),
     })
     const el = wrapper.get('[data-slot="select-trigger"]')
     await el.trigger('keydown', { key: 'ArrowDown' })
@@ -265,14 +260,12 @@ describe('select — custom #search slot', () => {
   `
 
   function mountWithCustomSearch() {
-    const host = document.createElement('div')
-    host.className = 'popovers'
-    document.body.appendChild(host)
+    addPopoverHost()
     return mount(Select, {
       props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', searchable: true },
       slots: { search: customSearch },
       attachTo: document.body,
-      global: { directives: { clickOutside } },
+      global: mountGlobal(),
     })
   }
 
@@ -312,5 +305,34 @@ describe('select — custom #search slot', () => {
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
     await nextTick()
     expect(document.querySelector('[role="option"][data-active]')?.textContent?.trim()).toBe('Battle Chasm')
+  })
+})
+
+describe('select — renders', () => {
+  it.each([false, true])('renders only the two changed Rows again when a key moves the Active Option, with `searchable: %s`', async (searchable) => {
+    addPopoverHost()
+    let updated = 0
+    const wrapper = mount(Select, {
+      props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', searchable },
+      attachTo: document.body,
+      global: {
+        ...mountGlobal(),
+        mixins: [{
+          updated(this: any) {
+            if (this.$options.__name === 'ListboxOption') updated++
+          },
+        }],
+      },
+    })
+    await trigger(wrapper).trigger('click')
+    await nextTick()
+    const owner = searchable ? document.querySelector('[data-slot="select-search"] input')! : trigger(wrapper).element
+    const before = owner.getAttribute('aria-activedescendant')
+    updated = 0
+    owner.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(owner.getAttribute('aria-activedescendant')).not.toBe(before)
+    expect(updated).toBe(2)
+    wrapper.unmount()
   })
 })

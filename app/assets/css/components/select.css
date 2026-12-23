@@ -168,6 +168,15 @@
   display: none;
 }
 
+/*
+ * The popup is no higher than the space that the viewport has for it, less the borders of the
+ * surface. The list then shrinks and scrolls, and the search field stays in view.
+ */
+.list-popup {
+  @apply flex flex-col;
+  max-height: calc(var(--available-height, 100vh) - 2px);
+}
+
 .select-list {
   /* `relative` makes the list the `offsetParent` of its Options. See `rowTopIn`. */
   @apply relative flex max-h-64 flex-col overflow-y-auto overscroll-contain p-1 select-none;
@@ -203,6 +212,15 @@
  */
 .listbox {
   @apply flex min-h-0 max-h-80 flex-col overflow-hidden bg-surface p-0;
+}
+
+/*
+ * A `Listbox` that is the content of a Popover is no higher than the space that the viewport has for it.
+ * The limit is on the surface, so it also holds for a `Listbox` with a `max-h-*` class of its own.
+ */
+.popover:has(> .listbox) {
+  @apply flex flex-col;
+  max-height: var(--available-height, 100vh);
 }
 
 /* The box sets the size, so the list has no limits of its own. */

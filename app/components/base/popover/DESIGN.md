@@ -239,6 +239,20 @@ the measurement is broken, check `requestAnimationFrame` actually fires in whate
 used to look at it. `tests/playwright/e2e/popover-trigger-width.spec.ts` is the check that
 belongs in CI; it uses a Select, whose control is the widest trigger in the library.
 
+## `--available-height`
+
+`flip()` and `shift()` move a Popover and do not make it smaller. On a phone on its side, or with a zoom
+of 200%, a list was longer than the space on both sides, and its last rows were below the screen.
+`size()` measures the space, and the content decides what to do with it. Only `select.css` uses the
+variable today, for the popups of `Select` and `Autocomplete` and for a `Listbox` in a Popover, so no
+other Host changes.
+
+- **`size()` runs after `flip()`**, so it measures the side that `flip()` chose.
+- **It writes to the element and not to `styles`.** `styles` is reactive, and the surface would render
+  again for each scroll of the page.
+- **It is not there at the mount.** `useFloating` places the Popover after a few microtasks, so content
+  that uses the variable changes its height then. `ListboxView` shows its Option again when that happens.
+
 ## A nested Popover counts as inside
 
 The teleport puts a Popover in the content of another one beside it in `.popovers`, so `contains` says

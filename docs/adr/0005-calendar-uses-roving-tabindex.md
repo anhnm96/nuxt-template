@@ -12,7 +12,7 @@ status: accepted
 
 ADR-0001's argument is specific: when a `Select` is `searchable`, a text input must keep real
 DOM focus while the user arrows through options, so options can only ever hold *virtual*
-focus. There is exactly one `combobox` at a time, and it owns `aria-activedescendant`.
+focus. The one `combobox` that has the focus owns `aria-activedescendant`.
 
 **Calendar contains no text input.** Text entry lives in the `DatePicker` wrapper,
 outside the grid. The condition that forced virtual focus is simply absent.

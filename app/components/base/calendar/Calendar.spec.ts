@@ -1,5 +1,4 @@
-import { mount } from '@vue/test-utils'
-import Calendar from './Calendar.vue'
+import { mountCalendar } from '../../../../tests/utils/mountCalendar'
 import { buildMonthMatrix, weekNumberForRow, yearPage, yearPageStart } from './utils'
 
 /** Pinned so the Today marker and the seeded Visible Date are deterministic. */
@@ -15,10 +14,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
 })
-
-function mountCalendar(props: Record<string, any> = {}) {
-  return mount(Calendar as any, { props: { locale: 'en-US', ...props }, attachTo: document.body })
-}
 
 function dayButtons(wrapper: ReturnType<typeof mountCalendar>) {
   return wrapper.findAll('td[role="gridcell"] button')

@@ -4,11 +4,13 @@ import type { FilterFn, ListGroup, ListOption, OptionAccessor, OptionAccessors, 
 
 <script setup lang="ts" generic="I extends Record<string, any>, CK extends keyof I | ((item: I) => any[]) | undefined = undefined, VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined, M extends boolean = false">
 import type { ListboxState } from './ListboxView.vue'
+import type { ListStatusSource } from './ListStatus.vue'
 import type { VirtualProp } from './useVirtualRows'
 import { provideListbox } from './context'
 import ListboxReorder from './ListboxReorder.vue'
 import ListboxReorderHandle from './ListboxReorderHandle.vue'
 import ListboxView from './ListboxView.vue'
+import ListStatus from './ListStatus.vue'
 import { useInlineListbox } from './useInlineListbox'
 import { useListboxReorder } from './useListboxReorder'
 import { selectAllRow, useSelectAll } from './useSelectAll'
@@ -69,7 +71,7 @@ export interface ListboxProps<
    * Lets the user change the order of `items`. Bind `v-model:items`, which gets a new array. Each
    * Option gets a handle: a drag on it moves the Option, and a click on it opens the Reorder menu.
    * `Alt` and an arrow move the Active Option. It does not work with Groups, and not while the
-   * search hides an Option or shows the Options in another order. Needs Pinia and i18n. See ADR-0025.
+   * search hides an Option or shows the Options in another order. Needs Pinia. See ADR-0025.
    */
   reorderable?: boolean
   /** Renders only the Options in view, for a list of some thousand Options. */
@@ -88,9 +90,6 @@ defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(defineProps<ListboxProps<I, CK, VK, M>>(), {
   items: () => [],
-  searchPlaceholder: 'Search…',
-  emptyText: 'No results',
-  selectAllLabel: 'Select all',
 })
 
 const emit = defineEmits<{
@@ -125,6 +124,14 @@ if (isDev) {
   }, { immediate: true })
 }
 
+const { t } = useI18n()
+/** The texts that are props, each with its default in the language of the app. */
+const labels = computed(() => ({
+  search: props.searchPlaceholder ?? t('listbox.search'),
+  empty: props.emptyText ?? t('listbox.empty'),
+  selectAll: props.selectAllLabel ?? t('listbox.select_all'),
+}))
+
 const reorderHintId = computed(() => `${listId.value}-reorder-hint`)
 const attrs = useAttrs()
 const listAttrs = computed(() => {
@@ -132,6 +139,10 @@ const listAttrs = computed(() => {
   if (!isReorderable.value) return rest
   return { ...rest, 'aria-describedby': [rest['aria-describedby'], reorderHintId.value].filter(Boolean).join(' ') }
 })
+
+/** The field gets the name of the list. A placeholder alone does not say which list it searches. */
+const listName = computed(() => nameFromAttrs(attrs))
+if (isDev) onMounted(() => warnIfUnnamed('Listbox', listName.value))
 
 const query = ref('')
 // Without its field, the user can neither see nor end a search.
@@ -155,9 +166,9 @@ const list = useOptionList<Item>({
   typeahead: true,
   skipDisabled: false,
   componentName: 'Listbox',
-  leading: matched => selectAllRow(isMultiple.value && props.selectAll ? props.selectAllLabel : undefined, listId.value, matched),
+  leading: matched => selectAllRow(isMultiple.value && props.selectAll ? labels.value.selectAll : undefined, listId.value, matched),
 })
-const { allOptions, groups, visibleOptions, activeDescendantId, isSelected, keyOfValue } = list
+const { allOptions, matchedOptions, groups, visibleOptions, isSelected, keyOfValue } = list
 const { isSelectAll, checkedState, withAllToggled } = useSelectAll(list)
 
 const state = computed<ListboxState>(() => {
@@ -184,11 +195,12 @@ const field = useTemplateRef<HTMLInputElement>('field')
 const view = useTemplateRef<{ $el: HTMLElement }>('view')
 const listEl = () => state.value === 'loading' ? null : view.value?.$el
 
-const { activate, hoverIndex, check, toggleAll, onFocus, onListMousedown, onListKeydown, fieldProps, onOptionClick } = useInlineListbox<Item>({
+const { hasFocus, activate, hoverIndex, check, toggleAll, onFocus, onListMousedown, onListKeydown, fieldProps, onOptionClick } = useInlineListbox<Item>({
   list,
   query,
   root,
   listEl,
+  fieldEl: () => field.value,
   multiple: () => isMultiple.value,
   disabled: () => !!props.disabled,
   isCheckable: option => !option.disabled && !isSelectAll(option),
@@ -202,6 +214,15 @@ const { activate, hoverIndex, check, toggleAll, onFocus, onListMousedown, onList
   add: options => setValues([...selectedValues.value, ...options.map(option => option.value)]),
   toggleAll: () => setValues(withAllToggled(selectedValues.value)),
 })
+
+const statusSource: ListStatusSource = {
+  // A list that the user is not in changes with the page, so it stays silent.
+  isInUse: () => hasFocus.value,
+  query: () => query.value,
+  count: () => matchedOptions.value.length,
+  loading: () => !!props.loading,
+  emptyText: () => labels.value.empty,
+}
 
 const reorder = useListboxReorder<Item>({
   list,
@@ -268,13 +289,13 @@ onMounted(() => {
       <input
         ref="field"
         v-model="query"
-        v-bind="fieldProps"
+        v-bind="{ ...listName, ...fieldProps }"
         type="search"
         autocomplete="off"
         class="inputtext"
         :size="1"
         :aria-controls="state === 'loading' ? undefined : listId"
-        :placeholder="searchPlaceholder"
+        :placeholder="labels.search"
         :disabled="disabled"
       >
     </div>
@@ -283,7 +304,6 @@ onMounted(() => {
       :id="listId"
       ref="view"
       :tabindex="disabled || state === 'loading' ? undefined : 0"
-      :aria-activedescendant="activeDescendantId"
       :aria-disabled="disabled || undefined"
       :aria-invalid="invalid || undefined"
       :aria-required="required || undefined"
@@ -292,7 +312,7 @@ onMounted(() => {
       :state="state"
       :groups="groups"
       :query="query.trim()"
-      :empty-text="emptyText"
+      :empty-text="labels.empty"
       :indicator="indicator ?? (isMultiple ? 'checkbox' : 'tick')"
       :multiselectable="isMultiple"
       :reorderable="canReorder"
@@ -301,7 +321,7 @@ onMounted(() => {
       @mousedown="onListMousedown"
       @reorder="reorderTo"
     >
-      <!-- No `v-if` on the slots: it renders every Row again on each move of the Active Option. -->
+      <!-- No `v-if` on the slots: each render of this component would then render every Row. -->
       <template #option="slotProps">
         <slot name="option" v-bind="slotProps">
           <span class="truncate" :title="slotProps.option.label">{{ slotProps.option.label }}</span>
@@ -320,6 +340,8 @@ onMounted(() => {
         <slot name="empty" v-bind="slotProps" />
       </template>
     </ListboxView>
+    <!-- status -->
+    <ListStatus :source="statusSource" />
     <ListboxReorder
       v-if="isReorderable"
       :hint-id="reorderHintId"

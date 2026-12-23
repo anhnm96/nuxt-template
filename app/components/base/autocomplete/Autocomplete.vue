@@ -5,6 +5,7 @@ import type { FilterFn, OptionAccessor, OptionAccessors, OptionTypeOf } from '~/
 </script>
 
 <script setup lang="ts" generic="I extends Record<string, any>, CK extends keyof I | ((item: I) => any[]) | undefined = undefined, VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined">
+import type { ListStatusSource } from '~/components/base/listbox/ListStatus.vue'
 import type { VirtualProp } from '~/components/base/listbox/useVirtualRows'
 import { provideListbox } from '~/components/base/listbox/context'
 import AutocompleteControl from './AutocompleteControl.vue'
@@ -106,10 +107,6 @@ defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(defineProps<AutocompleteProps<I, CK, VK>>(), {
   items: () => [],
-  placeholder: 'Search…',
-  emptyText: 'No results',
-  clearLabel: 'Clear selection',
-  toggleLabel: 'Show options',
   // Keeps "not set" distinguishable from "off". See the prop's note — without the key, Vue
   // casts the absent prop to `false` and the `!freeform` default is unreachable.
   autoHighlight: undefined,
@@ -152,6 +149,25 @@ const autocomplete = useAutocomplete<OptionTypeOf<I, CK>>({
   selectedValue: () => modelValue.value,
   onValueChange: value => (modelValue.value = value as AutocompleteModel<OptionTypeOf<I, CK>, VK>),
 })
+
+const { t } = useI18n()
+/** The texts that are props, each with its default in the language of the app. */
+const labels = computed(() => ({
+  placeholder: props.placeholder ?? t('listbox.search'),
+  empty: props.emptyText ?? t('listbox.empty'),
+  clear: props.clearLabel ?? t('listbox.clear'),
+  toggle: props.toggleLabel ?? t('listbox.show_options'),
+}))
+
+/** What `ListStatus` announces. The control mounts it, so it is in the document before the popup. */
+const statusSource: ListStatusSource = {
+  isInUse: () => isOpen.value,
+  // With a Selected Option, the Query is its Label and not a search.
+  query: () => autocomplete.hasValue.value ? '' : query.value,
+  count: () => autocomplete.visibleOptions.value.length,
+  loading: () => !!props.loading,
+  emptyText: () => labels.value.empty,
+}
 
 const controlRef = useTemplateRef('controlRef')
 
@@ -217,11 +233,15 @@ provideAutocompleteContext({
   autocomplete,
   listboxId,
   isOpen,
-  labelledBy: computed(() => autocompleteId.value),
-  emptyText: computed(() => props.emptyText),
+  triggerId: autocompleteId,
+  emptyText: computed(() => labels.value.empty),
 })
 
 provideListbox(autocomplete, option => autocomplete.commit(option), () => props.virtual)
+
+if (isDev) {
+  onMounted(() => warnIfUnnamed('Autocomplete', controlNameAttrs(autocompleteId.value)))
+}
 
 defineExpose({
   focus: () => controlRef.value?.focus(),
@@ -249,7 +269,7 @@ defineExpose({
       :listbox-id="listboxId"
       :query="query"
       :is-open="isOpen"
-      :placeholder="placeholder"
+      :placeholder="labels.placeholder"
       :disabled="disabled"
       :invalid="invalid"
       :required="required"
@@ -257,8 +277,9 @@ defineExpose({
       :can-clear="canClear"
       :listbox-is-rendered="autocomplete.listboxIsRendered.value"
       :active-descendant-id="autocomplete.activeDescendantId.value"
-      :clear-label="clearLabel"
-      :toggle-label="toggleLabel"
+      :clear-label="labels.clear"
+      :toggle-label="labels.toggle"
+      :status-source="statusSource"
       :pt="pt"
       v-bind="$attrs"
       @input="autocomplete.handleInput"

@@ -77,6 +77,7 @@ const headers = Object.values(INQUIRY_PROGRESS_COLUMN)
           <!-- change sort order -->
           <Select
             v-model="sort"
+            :aria-label="t('list.sort_order')"
             item-label="label"
             item-value="value"
             class="min-w-40"
@@ -86,6 +87,7 @@ const headers = Object.values(INQUIRY_PROGRESS_COLUMN)
           <!-- change page size -->
           <Select
             v-model="pageSize"
+            :aria-label="t('list.page_size')"
             item-label="label"
             item-value="value"
             class="min-w-30"

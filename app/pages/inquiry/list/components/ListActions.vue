@@ -252,6 +252,7 @@ async function handleSelfAssign() {
       </Button>
       <!-- change sort order -->
       <Select
+        :aria-label="t('list.sort_order')"
         :model-value="sortType"
         class="w-48"
         item-label="label"
@@ -261,6 +262,7 @@ async function handleSelfAssign() {
       />
       <!-- change page size -->
       <Select
+        :aria-label="t('list.page_size')"
         :model-value="pageSize"
         class="w-24"
         item-label="label"

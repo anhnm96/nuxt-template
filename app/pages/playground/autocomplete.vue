@@ -332,7 +332,7 @@ const virtualGrouped = ref<string | null>(null)
         :items="games" item-label="gameName" item-value="gameId"
       />
       <Autocomplete
-        disabled :items="games" item-label="gameName" item-value="gameId"
+        disabled aria-label="Disabled" :items="games" item-label="gameName" item-value="gameId"
         placeholder="Disabled"
       />
     </div>

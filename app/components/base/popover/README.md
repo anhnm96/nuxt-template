@@ -212,6 +212,7 @@ scroll and resize. The positioned element carries:
 | Variable | Value | Typical use |
 | --- | --- | --- |
 | `--trigger-origin` | A `transform-origin` derived from the *resolved* placement | Transitions that grow from the reference |
+| `--available-height` | The height that the viewport has for the Popover, less a gap of 8px at the edge. Above or below the reference, that is the space on that side. Beside it, it is the height of the viewport | A `max-height`, so the content scrolls inside the Popover and does not go past the screen |
 
 
 `--trigger-width` is **not** published here, because a reference may be a point with no width.

@@ -5,6 +5,7 @@ import type { FilterFn, ListOption, OptionAccessor, OptionAccessors, OptionModel
 
 <script setup lang="ts" generic="I extends Record<string, any>, CK extends keyof I | ((item: I) => any[]) | undefined = undefined, VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined, M extends boolean = false">
 import type { ActionHandle } from './context'
+import type { ListStatusSource } from '~/components/base/listbox/ListStatus.vue'
 import type { VirtualProp } from '~/components/base/listbox/useVirtualRows'
 import { provideListbox } from '~/components/base/listbox/context'
 import { provideSelectContext } from './context'
@@ -111,11 +112,7 @@ defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(defineProps<SelectProps<I, CK, VK, M>>(), {
   items: () => [],
-  searchPlaceholder: 'Search…',
-  emptyText: 'No results',
-  clearLabel: 'Clear selection',
   separator: ', ',
-  selectAllLabel: 'Select all',
 })
 
 const slots = useSlots()
@@ -149,8 +146,16 @@ const selectId = computed(() => props.id ?? fallbackId)
 const listboxId = computed(() => `${selectId.value}-listbox`)
 
 const isMultiple = computed(() => !!props.multiple)
-const placeholderText = computed(() =>
-  props.placeholder ?? (isMultiple.value ? 'Select options' : 'Select an option'))
+
+const { t } = useI18n()
+/** The texts that are props, each with its default in the language of the app. */
+const labels = computed(() => ({
+  placeholder: props.placeholder ?? t(isMultiple.value ? 'listbox.placeholder_multiple' : 'listbox.placeholder'),
+  search: props.searchPlaceholder ?? t('listbox.search'),
+  empty: props.emptyText ?? t('listbox.empty'),
+  clear: props.clearLabel ?? t('listbox.clear'),
+  selectAll: props.selectAllLabel ?? t('listbox.select_all'),
+}))
 
 /** Zero-or-one for single, many for multiple — the composable only ever wants a list. */
 const selectedValues = computed<unknown[]>(() => {
@@ -177,10 +182,20 @@ const select = useSelect<OptionTypeOf<I, CK>>({
   canClear: () => canClear.value,
   onClear,
   selectedValues: () => selectedValues.value,
-  selectAll: () => isMultiple.value && props.selectAll ? props.selectAllLabel : undefined,
+  selectAll: () => isMultiple.value && props.selectAll ? labels.value.selectAll : undefined,
   action: () => hasActionSlot.value ? { disabled: action.value?.disabled ?? false } : null,
   onSelect,
+  multiple: () => isMultiple.value,
 })
+
+/** What `ListStatus` announces. The control mounts it, so it is in the document before the popup. */
+const statusSource: ListStatusSource = {
+  isInUse: () => isOpen.value,
+  query: () => select.query.value,
+  count: () => select.matchedOptions.value.length,
+  loading: () => !!props.loading,
+  emptyText: () => labels.value.empty,
+}
 
 /** Resolvable Selected Options — 0..1 when single, 0..n when multiple. */
 const selectedOptions = computed(() => select.allOptions.value.filter(select.isSelected))
@@ -274,14 +289,18 @@ provideSelectContext({
     return isMultiple.value
   },
   listboxId,
-  labelledBy: computed(() => selectId.value),
+  triggerId: selectId,
   loading: computed(() => !!props.loading),
   searchable: computed(() => !!props.searchable),
-  searchPlaceholder: computed(() => props.searchPlaceholder),
-  emptyText: computed(() => props.emptyText),
+  searchPlaceholder: computed(() => labels.value.search),
+  emptyText: computed(() => labels.value.empty),
 })
 
 provideListbox(select, onSelect, () => props.virtual)
+
+if (isDev) {
+  onMounted(() => warnIfUnnamed('Select', controlNameAttrs(selectId.value)))
+}
 
 defineExpose({
   toggleShow: (value?: boolean) => popoverRef.value?.toggleShow(value),
@@ -311,7 +330,8 @@ defineExpose({
         :can-clear="canClear"
         :resolving="resolving"
         :active-descendant-id="select.activeDescendantId.value"
-        :clear-label="clearLabel"
+        :clear-label="labels.clear"
+        :status-source="statusSource"
         :pt="pt"
         v-bind="$attrs"
         @click="toggleShow()"
@@ -329,7 +349,7 @@ defineExpose({
             <span v-if="displayLabel" class="truncate">{{ displayLabel }}</span>
             <span v-if="moreCount" class="shrink-0 text-muted" data-slot="select-more">+{{ moreCount }}</span>
           </template>
-          <span v-else class="select-placeholder truncate">{{ placeholderText }}</span>
+          <span v-else class="select-placeholder truncate">{{ labels.placeholder }}</span>
         </slot>
       </SelectControl>
     </template>

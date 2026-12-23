@@ -28,7 +28,7 @@ const props = withDefaults(defineProps<{
    * year or twelve years depending on `period`.
    */
   visibleDate?: Date
-  /** BCP 47 tag. Defaults to the app's i18n locale when one is installed, else `'en'`. */
+  /** BCP 47 tag. Defaults to the locale of vue-i18n. */
   locale?: string
   weekStartsOn?: WeekStartsOn
   /** Always draw 6 rows, so the grid does not change height as you page. */
@@ -81,18 +81,10 @@ const id = computed(() => props.id ?? generatedId)
  * `locale` is a formatting context, not a display string: it drives weekday names, month
  * names and the header's year/month ordering all at once, and there is exactly one correct
  * value app-wide. Forgetting to pass it is invisible to an English-reading developer, so
- * Calendar resolves it rather than defaulting to English. The guard keeps the component
- * mountable without the i18n plugin — which `Calendar.spec.ts` relies on.
+ * Calendar resolves it rather than defaulting to English.
  */
-const i18nLocale = (() => {
-  try {
-    return useI18n().locale
-  } catch {
-    return ref('en')
-  }
-})()
-
-const locale = computed(() => props.locale ?? unref(i18nLocale) ?? 'en')
+const { locale: i18nLocale } = useI18n()
+const locale = computed(() => props.locale ?? i18nLocale.value)
 
 /**
  * A spread rather than `defu`, because `defu` widens the `quarters` tuple to `string[]` and

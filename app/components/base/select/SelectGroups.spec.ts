@@ -1,8 +1,7 @@
 import { mount } from '@vue/test-utils'
+import { mountGlobal } from '../../../../tests/utils/mountGlobal'
+import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import Select from './Select.vue'
-
-/** Registered by a Nuxt plugin that unit mounts never run. */
-const clickOutside = {}
 
 interface Row { id: string, name: string, cat?: string }
 
@@ -16,13 +15,11 @@ const rows: Row[] = [
 ]
 
 function mountGrouped(props: Record<string, any> = {}) {
-  const host = document.createElement('div')
-  host.className = 'popovers'
-  document.body.appendChild(host)
+  addPopoverHost()
   return mount(Select, {
     props: { items: rows, itemLabel: 'name', itemValue: 'id', itemGroup: 'cat', ...props },
     attachTo: document.body,
-    global: { directives: { clickOutside } },
+    global: mountGlobal(),
   })
 }
 
@@ -47,7 +44,7 @@ function activeLabel(triggerEl: Element) {
 }
 
 afterEach(() => {
-  document.querySelectorAll('.popovers').forEach(n => n.remove())
+  removePopoverHosts()
 })
 
 describe('select — groups', () => {
@@ -114,9 +111,7 @@ describe('select — nested items', () => {
   ]
 
   function mountNested(props: Record<string, any> = {}) {
-    const host = document.createElement('div')
-    host.className = 'popovers'
-    document.body.appendChild(host)
+    addPopoverHost()
     return mount(Select, {
       props: {
         items: categories,
@@ -127,7 +122,7 @@ describe('select — nested items', () => {
         ...props,
       },
       attachTo: document.body,
-      global: { directives: { clickOutside } },
+      global: mountGlobal(),
     })
   }
 
@@ -172,13 +167,11 @@ describe('select — nested items', () => {
       { id: 'c2', name: 'Pad Master', cat: 'Consoles' },
       { id: 'h1', name: 'Pocket Quest', cat: 'Handhelds' },
     ]
-    const host = document.createElement('div')
-    host.className = 'popovers'
-    document.body.appendChild(host)
+    addPopoverHost()
     const wrapper = mount(Select, {
       props: { items: flat, itemLabel: 'name', itemValue: 'id', itemGroup: 'cat' },
       attachTo: document.body,
-      global: { directives: { clickOutside } },
+      global: mountGlobal(),
     })
     await trigger(wrapper as any).trigger('keydown', { key: 'ArrowDown' })
     await nextTick()

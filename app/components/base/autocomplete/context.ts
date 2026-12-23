@@ -3,8 +3,8 @@ import type { UseAutocompleteReturn } from './useAutocomplete'
 /** What `AutocompletePopup` needs beyond the rows. The rows read `ListboxContext`. */
 export interface AutocompleteContext {
   autocomplete: UseAutocompleteReturn<any>
-  /** Labels the popup's listbox, so the control's own label is announced with it. */
-  labelledBy: ComputedRef<string | undefined>
+  /** The popup takes the name of the Trigger with this id for its list. */
+  triggerId: ComputedRef<string>
   listboxId: ComputedRef<string>
   /**
    * Whether the popup is open. `Popover` keeps the surface mounted through its leave

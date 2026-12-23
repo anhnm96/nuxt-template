@@ -181,9 +181,9 @@ _Avoid_: Search, filter, autocomplete
 **Trigger**:
 The element that holds DOM focus and opens the popup. Distinct from the control wrapper
 around it, which owns layout and the focus ring but is not focusable. In Select it is
-always a button; when the Select is searchable, `role="combobox"` moves to the search field
-inside the popup and the Trigger demotes to a disclosure button. In Autocomplete the
-Trigger is the text input, and is itself the combobox.
+always a button with `role="combobox"`; when the Select is searchable, the search field inside
+the popup is a second combobox, which takes the focus while the popup is open. In Autocomplete
+the Trigger is the text input, and is itself the combobox.
 _Avoid_: Input, button, control
 
 ### Autocomplete

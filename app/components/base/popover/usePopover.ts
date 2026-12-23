@@ -1,9 +1,12 @@
 import type { MaybeElement, Placement, ReferenceElement } from '@floating-ui/vue'
 import type { ComputedRef, InjectionKey, MaybeRefOrGetter, Ref } from 'vue'
-import { autoUpdate, flip, offset as floatingOffset, shift, useFloating } from '@floating-ui/vue'
+import { autoUpdate, flip, offset as floatingOffset, shift, size, useFloating } from '@floating-ui/vue'
 
 /** Where `PopoverSurface` teleports every Popover. */
 export const POPOVER_HOST = '.popovers'
+
+/** The space in pixels at the edge of the viewport that `--available-height` leaves out. */
+const VIEWPORT_GAP = 8
 
 /** The Popover whose content a component is in. `PopoverSurface` provides it. */
 export const PARENT_POPOVER: InjectionKey<Popover | null> = Symbol('ParentPopover')
@@ -99,7 +102,19 @@ export function usePopover(options: UsePopoverOptions): Popover {
   const { floatingStyles, placement: resolvedPlacement, update } = useFloating(reference, popoverEl, {
     strategy: 'fixed',
     placement: () => toValue(options.placement) ?? 'bottom',
-    middleware: [floatingOffset(() => toValue(options.offset) ?? 4), flip(), shift()],
+    middleware: [
+      floatingOffset(() => toValue(options.offset) ?? 4),
+      flip(),
+      shift(),
+      // After `flip()`, so the height is that of the side it chose. Written to the element and not to
+      // `styles`: the surface would render again on each scroll. See DESIGN.md, "`--available-height`".
+      size({
+        padding: VIEWPORT_GAP,
+        apply({ availableHeight, elements }) {
+          elements.floating.style.setProperty('--available-height', `${Math.max(0, Math.floor(availableHeight))}px`)
+        },
+      }),
+    ],
     whileElementsMounted: autoUpdate,
   })
 

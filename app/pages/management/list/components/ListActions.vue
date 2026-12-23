@@ -113,6 +113,7 @@ function handleChangePageSize(value: number) {
       </Button>
       <!-- change sort order -->
       <Select
+        :aria-label="t('list.sort_order')"
         :model-value="orderBy"
         class="w-48"
         item-label="label"
@@ -122,6 +123,7 @@ function handleChangePageSize(value: number) {
       />
       <!-- change page size -->
       <Select
+        :aria-label="t('list.page_size')"
         :model-value="pageSize"
         class="w-24"
         item-label="label"

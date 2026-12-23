@@ -8,9 +8,8 @@
  * specific case wrong.
  */
 import { enableAutoUnmount, mount } from '@vue/test-utils'
-import { createI18n } from 'vue-i18n'
-import en from '../../../../i18n/locales/en/common.json'
-import ja from '../../../../i18n/locales/ja/common.json'
+import { testI18n } from '../../../../tests/utils/i18n'
+import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import { trapFocus } from '../../../plugins/trapFocus'
 import DatePicker from './DatePicker.vue'
 
@@ -27,7 +26,7 @@ enableAutoUnmount(afterEach)
 
 afterEach(() => {
   vi.useRealTimers()
-  document.querySelectorAll('.popovers').forEach(node => node.remove())
+  removePopoverHosts()
 })
 
 /**
@@ -36,22 +35,14 @@ afterEach(() => {
  * shipped strings were wrong.
  */
 function mountPicker(props: Record<string, any> = {}, locale: 'en' | 'ja' = 'en') {
-  const i18n = createI18n({
-    legacy: false,
-    locale,
-    fallbackLocale: 'en',
-    messages: { en, ja },
-  })
   // The popover teleports to `.popovers`; give it somewhere to land.
-  const host = document.createElement('div')
-  host.className = 'popovers'
-  document.body.appendChild(host)
+  addPopoverHost()
 
   // Nuxt plugins do not run here, so the directive is registered by hand: without it
   // `v-trap-focus` resolves to nothing and the popover's tab ring would not be tested.
   return mount(DatePicker as any, {
     props: { period: 'quarter', ...props },
-    global: { plugins: [i18n], directives: { trapFocus } },
+    global: { plugins: [testI18n(locale)], directives: { trapFocus } },
     attachTo: document.body,
   })
 }

@@ -7,6 +7,9 @@ import { injectAutocompleteContext } from './context'
 const ctx = injectAutocompleteContext()
 const { autocomplete } = ctx
 
+/** Read one time: the popup mounts on each open. */
+const name = popupNameAttrs(ctx.triggerId.value)
+
 /**
  * The three states are ordered, not combined. A first load has nothing to report yet, so it
  * outranks "No results" — a field that announces no results while it is still fetching them is
@@ -55,13 +58,14 @@ watch([liveView, ctx.isOpen], ([next, isOpen]) => {
     `mousedown.prevent` on the whole popup, not only on each row: pressing on padding, on a
     group heading or on the empty state would otherwise blur the input and run Abandon.
   -->
-  <div class="autocomplete-popup flex flex-col" data-slot="autocomplete-popup" @mousedown.prevent>
+  <div class="list-popup autocomplete-popup" data-slot="autocomplete-popup" @mousedown.prevent>
     <!-- listbox -->
     <ListboxView
       :id="ctx.listboxId.value"
       :state="view.state"
       :groups="view.groups"
-      :labelled-by="ctx.labelledBy.value"
+      :label="name['aria-label']"
+      :labelled-by="name['aria-labelledby']"
       :empty-text="ctx.emptyText.value"
       :query="view.query"
       :loading-more="autocomplete.isLoadingMore.value"

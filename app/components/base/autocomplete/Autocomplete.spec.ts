@@ -1,4 +1,6 @@
 import { mount } from '@vue/test-utils'
+import { mountGlobal } from '../../../../tests/utils/mountGlobal'
+import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import Autocomplete from './Autocomplete.vue'
 
 interface Game { gameId: string, gameName: string, retired?: boolean }
@@ -11,22 +13,17 @@ const games: Game[] = [
   { gameId: 'g5', gameName: 'Echo Valley' },
 ]
 
-/** Registered by a Nuxt plugin that unit mounts never run. */
-const clickOutside = {}
-
 /** Everything mounted in this file, so `afterEach` can take it back out of the document. */
 const mounted: { unmount: () => void }[] = []
 
 /** The popover teleports to `.popovers`; give it somewhere to land. */
 function mountAutocomplete(props: Record<string, any> = {}, attrs: Record<string, any> = {}) {
-  const host = document.createElement('div')
-  host.className = 'popovers'
-  document.body.appendChild(host)
+  addPopoverHost()
   const wrapper = mount(Autocomplete, {
     props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', ...props },
     attrs,
     attachTo: document.body,
-    global: { directives: { clickOutside } },
+    global: mountGlobal(),
   })
   mounted.push(wrapper)
   return wrapper
@@ -55,7 +52,7 @@ afterEach(() => {
   // test's options and comboboxes answer the next test's document-wide queries.
   mounted.forEach(w => w.unmount())
   mounted.length = 0
-  document.querySelectorAll('.popovers').forEach(n => n.remove())
+  removePopoverHosts()
 })
 
 describe('autocomplete — the Query', () => {

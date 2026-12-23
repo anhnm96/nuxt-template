@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { InputHTMLAttributes } from 'vue'
+import type { ListStatusSource } from '~/components/base/listbox/ListStatus.vue'
 import { mergeProps } from 'vue'
+import ListStatus from '~/components/base/listbox/ListStatus.vue'
 
 /**
  * The control box: wrapper, input, clear button, chevron.
@@ -31,6 +33,7 @@ const props = defineProps<{
   activeDescendantId?: string
   clearLabel?: string
   toggleLabel?: string
+  statusSource: ListStatusSource
   /** Attributes for the input. `pt.input` loses to `$attrs`, and both lose to the attributes this component sets. */
   pt?: Pt<{ input: InputHTMLAttributes }>
 }>()
@@ -171,5 +174,8 @@ defineExpose({ inputRef, focus: () => inputRef.value?.focus(), selectAll })
       <Spinner v-if="loading" class="text-sm" />
       <Icon v-else size="16" name="mdi:chevron-down" class="select-chevron" :class="[isOpen && 'rotate-180']" />
     </button>
+
+    <!-- status -->
+    <ListStatus :source="statusSource" />
   </div>
 </template>

@@ -4,6 +4,8 @@ import type { ListGroup, ListOption } from '~/composables/useOptionList'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import Select from '~/components/base/select/Select.vue'
+import { mountGlobal } from '../../../../tests/utils/mountGlobal'
+import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import { provideListboxContext } from './context'
 import ListboxView from './ListboxView.vue'
 import { DEFAULT_HEIGHTS, layoutRows, rowsBetween, toRowHeights, useVirtualRows } from './useVirtualRows'
@@ -133,19 +135,14 @@ describe('virtual rows — layout', () => {
   })
 })
 
-/** Registered by a Nuxt plugin that unit mounts never run. */
-const clickOutside = {}
-
 const items = Array.from({ length: 1000 }, (_, i) => ({ id: `i${i}`, name: `Item ${i}`, cat: `Cat ${Math.floor(i / 100)}` }))
 
 function mountSelect(props: Record<string, any> = {}) {
-  const host = document.createElement('div')
-  host.className = 'popovers'
-  document.body.appendChild(host)
+  addPopoverHost()
   return mount(Select, {
     props: { items, itemLabel: 'name', itemValue: 'id', ...props },
     attachTo: document.body,
-    global: { directives: { clickOutside } },
+    global: mountGlobal(),
   })
 }
 
@@ -187,7 +184,7 @@ describe('listbox — loading more', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
-    document.querySelectorAll('.popovers').forEach(n => n.remove())
+    removePopoverHosts()
   })
 
   it('loads the next page when a scroll reaches the end, one time for each page', async () => {
@@ -358,7 +355,7 @@ describe('listbox — scrolling the Active Option', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     delete (Element.prototype as Partial<Element>).scrollIntoView
-    document.querySelectorAll('.popovers').forEach(n => n.remove())
+    removePopoverHosts()
   })
 
   it('scrolls the list, and not the page, to show the Active Option', async () => {
@@ -375,6 +372,33 @@ describe('listbox — scrolling the Active Option', () => {
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
     expect(window.scrollTo).not.toHaveBeenCalled()
   })
+
+  it('shows the Option again when the height of the list changes, unless the user scrolled', async () => {
+    let resize = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private callback: () => void) {}
+
+      observe(el: Element) {
+        if (el.getAttribute('role') === 'listbox') resize = this.callback
+      }
+
+      unobserve() {}
+      disconnect() {}
+    })
+    await open(mountSelect({ modelValue: 'i100' }))
+    const listbox = document.querySelector<HTMLElement>('[data-slot="listbox"]')!
+
+    // The Popover limits the list to 4 Rows: the Selected Option goes to the middle of those.
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(4 * ROW)
+    resize()
+    expect(listbox.scrollTop).toBe(100 * ROW + ROW / 2 - 2 * ROW)
+
+    listbox.scrollTop = 0
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(2 * ROW)
+    resize()
+    expect(listbox.scrollTop).toBe(0)
+    vi.unstubAllGlobals()
+  })
 })
 
 describe('listbox — virtual', () => {
@@ -385,7 +409,7 @@ describe('listbox — virtual', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
-    document.querySelectorAll('.popovers').forEach(n => n.remove())
+    removePopoverHosts()
   })
 
   it('renders every Option when `virtual` is not set', async () => {

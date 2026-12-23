@@ -2,9 +2,9 @@ import type { VueWrapper } from '@vue/test-utils'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createBlock, h, nextTick, openBlock, withCtx } from 'vue'
-import { createI18n } from 'vue-i18n'
-import en from '../../../../i18n/locales/en/common.json'
-import ja from '../../../../i18n/locales/ja/common.json'
+import { testI18n } from '../../../../tests/utils/i18n'
+import { mountGlobal } from '../../../../tests/utils/mountGlobal'
+import { addPopoverHost } from '../../../../tests/utils/popoverHost'
 import Listbox from './Listbox.vue'
 
 const fruits = [
@@ -29,6 +29,7 @@ function mountListbox(props: Record<string, unknown> = {}, slots: Record<string,
     attrs: { 'aria-label': 'Fruit', ...attrs },
     slots,
     attachTo: document.body,
+    global: { plugins: [testI18n()] },
   }) as VueWrapper
   return wrapper
 }
@@ -349,12 +350,59 @@ describe('listbox, slots', () => {
         openBlock()
         return createBlock(Listbox as any, { items: fruits, itemLabel: 'name', itemValue: 'id' }, { option: withCtx(option), _: 1 })
       },
-    }, { attachTo: document.body }) as VueWrapper
+    }, { attachTo: document.body, global: { plugins: [testI18n()] } }) as VueWrapper
     await focusList(w)
     option.mockClear()
     await press(w, 'End')
     expect(active(w)).toBe('Date')
     expect(option).toHaveBeenCalledTimes(2)
+  })
+
+  // Without an `#option` slot, or with one that comes and goes, the slots of the list are dynamic,
+  // so a render of `Listbox` renders every Row.
+  describe('without a slot', () => {
+    let updated = 0
+
+    function mountCounting(props: Record<string, unknown> = {}) {
+      return mount(Listbox as any, {
+        props: { items: fruits, itemLabel: 'name', itemValue: 'id', ...props },
+        attrs: { 'aria-label': 'Fruit' },
+        attachTo: document.body,
+        global: {
+          plugins: [testI18n()],
+          mixins: [{
+            updated(this: any) {
+              if (this.$options.__name === 'ListboxOption') updated++
+            },
+          }],
+        },
+      }) as VueWrapper
+    }
+
+    it.each([
+      ['the list', { searchable: false }],
+      ['the search field', { searchable: true }],
+    ])('renders only the two changed Rows again when a key moves the Active Option, from %s', async (_name, props) => {
+      const w = mountCounting(props)
+      const target = props.searchable ? field(w) : list(w)
+      await target.trigger('focus')
+      updated = 0
+      await target.trigger('keydown', { key: 'ArrowDown' })
+      expect(target.attributes('aria-activedescendant')).toBe(row(w, 'Banana').attributes('id'))
+      expect(updated).toBe(2)
+    })
+
+    it('renders no Row again when the status changes', async () => {
+      vi.useFakeTimers()
+      const w = mountCounting({ searchable: true })
+      field(w).element.focus()
+      await field(w).setValue('a')
+      updated = 0
+      await vi.advanceTimersByTimeAsync(500)
+      expect(w.get('[data-slot="list-status"]').text()).toBe('3 results')
+      expect(updated).toBe(0)
+      vi.useRealTimers()
+    })
   })
 
   it('shows the default content for a slot that the consumer does not give', () => {
@@ -384,9 +432,7 @@ describe('listbox, reorderable', () => {
 
   const elderberry = { id: 'elderberry', name: 'Elderberry' }
 
-  const makeI18n = () => createI18n({ legacy: false, locale: 'en', messages: { en, ja } })
-
-  function mountReorderable(props: Record<string, unknown> = {}, attrs: Record<string, unknown> = {}, i18n = makeI18n()) {
+  function mountReorderable(props: Record<string, unknown> = {}, attrs: Record<string, unknown> = {}, i18n = testI18n()) {
     const wrapper: VueWrapper = mount(Listbox as any, {
       props: {
         'items': fruits,
@@ -400,17 +446,14 @@ describe('listbox, reorderable', () => {
       },
       attrs: { 'aria-label': 'Fruit', ...attrs },
       attachTo: document.body,
-      // A Nuxt plugin registers `clickOutside`, and unit mounts never run it.
-      global: { plugins: [i18n], directives: { clickOutside: {} } },
+      global: mountGlobal({ i18n }),
     }) as VueWrapper
     return wrapper
   }
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    const host = document.createElement('div')
-    host.className = 'popovers'
-    document.body.appendChild(host)
+    addPopoverHost()
   })
 
   it('moves the Active Option with Alt and an arrow, and announces the new position', async () => {
@@ -427,7 +470,7 @@ describe('listbox, reorderable', () => {
   })
 
   it('does not render the handles again when the Active Option moves', async () => {
-    const i18n = makeI18n()
+    const i18n = testI18n()
     // Each render of a handle reads its title.
     const t = vi.spyOn(i18n.global, 't')
     const w = mountReorderable({ modelValue: 'apple' }, {}, i18n)
@@ -783,6 +826,22 @@ describe('listbox, autofocus', () => {
     field(w2).element.focus()
     await w2.setProps({ loading: false, items: fruits })
     expect(active(w2)).toBe('Cherry')
+  })
+
+  it('knows that it has the focus, so hover moves the Active Option', async () => {
+    const w = mountListbox({ autofocus: true })
+    await nextTick()
+    await row(w, 'Cherry').trigger('mousemove')
+    expect(active(w)).toBe('Cherry')
+  })
+
+  it('announces a search with no match', async () => {
+    vi.useFakeTimers()
+    const w = mountListbox({ autofocus: true, searchable: true })
+    await field(w).setValue('zzz')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(w.get('[data-slot="list-status"]').text()).toBe('No results')
+    vi.useRealTimers()
   })
 
   it('takes no focus without the prop', () => {

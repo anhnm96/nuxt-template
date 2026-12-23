@@ -240,6 +240,13 @@ describe('popover focus restore', () => {
 })
 
 describe('popover positioning', () => {
+  it('gives the surface the height that Floating UI measured', async () => {
+    const { wrapper } = await mountOpen()
+    const surface = document.querySelector<HTMLElement>(`${POPOVER_HOST} > div`)!
+    expect(surface.style.getPropertyValue('--available-height')).toMatch(/^\d+px$/)
+    wrapper.unmount()
+  })
+
   it('is `position: fixed` before Floating UI places it', async () => {
     // See DESIGN.md, "The strategy is `fixed`".
     addPopoverHost()

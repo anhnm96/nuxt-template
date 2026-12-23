@@ -24,7 +24,8 @@ out of scope below rather than deferred. A list of some thousand Options is opt-
 base/select/
   Select.vue          both modes; `multiple` narrows `v-model` (ADR-0003)
   SelectControl.vue   shared: wrapper, trigger, clear button, indicator, $attrs split
-  SelectPopup.vue     the search field, around the shared ListboxView
+  SelectPopup.vue     the popup: the search field and the shared ListboxView
+  SelectSearch.vue    the search field, apart so that a key does not render the Rows
   useSelect.ts        the policy: Search Query, when it may open, keyboard
   context.ts          createContext, per the accordion/carousel/dnd house pattern
 
@@ -260,14 +261,18 @@ simultaneously, since the house pattern is `:searchable="xs.length > 6"`.
 
 | | `searchable: false` | `searchable: true` |
 | --- | --- | --- |
-| trigger role | `combobox` (select-only combobox) | `button`, `aria-haspopup="listbox"` |
+| trigger role | `combobox` (select-only combobox) | `combobox` |
 | what owns `aria-activedescendant` | the trigger | the search input |
 | printable char, closed | open + Typeahead | open + **seed the query with that character**, which puts the Active Option on the first match |
 | printable char, open | Typeahead | goes to the search input |
 
-There is exactly one `combobox` at a time. When a search field exists it is the combobox and
-owns `aria-controls` / `aria-activedescendant`; the trigger demotes to a disclosure button.
-When there is no search field the trigger itself is the combobox.
+The trigger is a `combobox` in both. A button takes its name from its `<Label>`, and then its
+content, which is the value, is not in the accessibility tree: a screen reader says "Country,
+button" and not "Country, Japan". A combobox has a name and a value. `aria-required` is also not
+valid on a button. Base UI and ui-sdk keep the role for the same reason.
+
+So an open searchable Select has two comboboxes for one listbox. Only the one with the focus names
+the Active Option, because a screen reader reads `aria-activedescendant` only there.
 
 The seeded character is not optional. DOM focus is on the trigger when closed, so opening the
 popup and moving focus to the input swallows the keystroke that opened it.
@@ -298,7 +303,7 @@ Movement is over Visible Options, skipping disabled entries.
 | `Space` | select + close — **only when `!searchable`** | toggle — **only when `!searchable`** |
 | `Escape` | close, selection unchanged | same |
 | `Tab` | close **without** selecting | same |
-| `Alt`+`ArrowUp` | close | same |
+| `Alt`+`ArrowUp` | select Active, close | close |
 
 Deliberate choices, so they don't get "fixed":
 
@@ -315,6 +320,8 @@ Deliberate choices, so they don't get "fixed":
   ([ADR-0009](../../../../docs/adr/0009-menus-are-menus-not-listboxes.md)), and `Calendar`
   pages across month boundaries for its own reason
   ([ADR-0005](../../../../docs/adr/0005-calendar-uses-roving-tabindex.md)).
+- **`Alt`+`ArrowUp` commits in a single Select**, as the APG select-only combobox does. It does not
+  run the action Row, which is not a Value. With `multiple` there is no one Value to set.
 - **`Tab` does not commit.** "Focus moved" and "value changed" must never be the same gesture,
   even though Chrome-autofill muscle memory expects otherwise in a searchable combobox.
 - **`PageUp`/`PageDown` is a flat 10**, not a measured viewport page — deterministic and
@@ -367,9 +374,10 @@ unreachable for screen readers.
 
 ```
 <div class="select-control">     ← wrapper: layout, border, focus ring
-  <button data-slot="select-trigger">   ← `role=combobox` only when not searchable
+  <button data-slot="select-trigger">   ← `role=combobox`
   <button data-slot="clear">           ← sibling, not child
   <Icon chevron />
+  <span role="status">                 ← in the document before the popup opens
 </div>
 ```
 
@@ -448,12 +456,23 @@ With `maxLabels`, the `+N` count adds the Unresolved Values to the Labels past t
 a sibling of the truncated Labels and does not shrink, so a long first Label cannot hide how
 many Values the form submits. The count uses no words, so it needs no translation.
 
+## Status and default texts
+
+`Listbox` and `Autocomplete` share both. See the Listbox design:
+[the status region](../listbox/DESIGN.md#the-status-region) and
+[the default texts](../listbox/DESIGN.md#the-default-texts-follow-the-app).
+
 ## Ids, labelling, validation
 
 - One optional `id` prop, defaulting to `useId()` (SSR-safe). Option ids derive as
   `` `${id}-opt-${index}` ``, from the Option's position and not from its Key.
 - `labelId` / `inputId` are dropped (17 call sites). The house pattern is `<Label :for="id">`
   plus `:id` on the control; Select should look like every other control in the app.
+- **The popup copies the name of the trigger.** `aria-labelledby` with the id of the trigger looks
+  right and is not: a browser reads the *content* of the element, so the list was named "Japan".
+  `controlNameAttrs` in `utils/accessibleName.ts` reads the `aria-labelledby`, the `aria-label` or the
+  `<Label>` of the trigger when the popup opens. Only a trigger with no name still names the list by its
+  id (`popupNameAttrs`), because a list with a wrong name is easier to find than one with none.
 - **No vee-validate coupling.** A plain `invalid?: boolean` sets `aria-invalid` and error
   styling; the parent passes `formContext.errors.x`. `required` is presentational
   (`aria-required` + the existing `Label` asterisk). A base component that imports a form

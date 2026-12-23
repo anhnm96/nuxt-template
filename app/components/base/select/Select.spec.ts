@@ -1,4 +1,6 @@
 import { mount } from '@vue/test-utils'
+import { mountGlobal } from '../../../../tests/utils/mountGlobal'
+import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import Select from './Select.vue'
 
 interface Game { gameId: string, gameName: string, retired?: boolean }
@@ -11,19 +13,14 @@ const games: Game[] = [
   { gameId: 'g5', gameName: 'Echo Valley' },
 ]
 
-/** Registered by a Nuxt plugin that unit mounts never run. */
-const clickOutside = {}
-
 /** The popover teleports to `.popovers`; give it somewhere to land. */
 function mountSelect(props: Record<string, any> = {}, attrs: Record<string, any> = {}) {
-  const host = document.createElement('div')
-  host.className = 'popovers'
-  document.body.appendChild(host)
+  addPopoverHost()
   return mount(Select, {
     props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', ...props },
     attrs,
     attachTo: document.body,
-    global: { directives: { clickOutside } },
+    global: mountGlobal(),
   })
 }
 
@@ -41,7 +38,7 @@ function activeLabel(triggerEl: Element) {
 }
 
 afterEach(() => {
-  document.querySelectorAll('.popovers').forEach(n => n.remove())
+  removePopoverHosts()
 })
 
 describe('select — Key vs Value', () => {
@@ -56,7 +53,7 @@ describe('select — Key vs Value', () => {
         itemKey: 'gameId',
         modelValue: restored,
       },
-      global: { directives: { clickOutside } },
+      global: mountGlobal(),
     })
     expect(restored).not.toBe(games[4])
     expect(trigger(wrapper as any).text()).toBe('Echo Valley')
@@ -274,13 +271,11 @@ describe('select — attrs split', () => {
 
 describe('select — multiple', () => {
   it('toggles without closing, and clears', async () => {
-    const host = document.createElement('div')
-    host.className = 'popovers'
-    document.body.appendChild(host)
+    addPopoverHost()
     const wrapper = mount(Select, {
       props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', multiple: true, clearable: true },
       attachTo: document.body,
-      global: { directives: { clickOutside } },
+      global: mountGlobal(),
     })
     const el = wrapper.get('[data-slot="select-trigger"]')
 
@@ -298,7 +293,7 @@ describe('select — multiple', () => {
   it('renders no clear button when there is nothing to clear', () => {
     const wrapper = mount(Select, {
       props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', multiple: true, clearable: true },
-      global: { directives: { clickOutside } },
+      global: mountGlobal(),
     })
     // An empty select must not add a tab stop between fields.
     expect(wrapper.find('[data-slot="clear"]').exists()).toBe(false)

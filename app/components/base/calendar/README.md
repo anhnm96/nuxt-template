@@ -96,7 +96,7 @@ startOfPeriod(minDate, 'quarter') // floor your own bound to match
 | `mode` | `'single' \| 'multiple'` | `'single'` | narrows `v-model` |
 | `period` | `'date' \| 'month' \| 'quarter' \| 'year'` | `'date'` | the unit one selection covers |
 | `visibleDate` | `Date` | — | `v-model:visibleDate`; see below |
-| `locale` | `string` | app i18n locale, else `'en'` | BCP 47 |
+| `locale` | `string` | the locale of vue-i18n | BCP 47 |
 | `weekStartsOn` | `0`–`6` | `0` (Sunday) | |
 | `fixedWeeks` | `boolean` | `true` | always draw 6 rows |
 | `autoHeight` | `boolean` | `false` | let the body shrink to the current view |

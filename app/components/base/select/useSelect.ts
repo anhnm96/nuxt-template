@@ -53,6 +53,8 @@ export interface UseSelectOptions<T> {
   selectedValues: MaybeRefOrGetter<unknown[]>
   /** The component decides whether this replaces or toggles, and whether to close. */
   onSelect: (option: ListOption<T>) => void
+  /** Whether several Options can be selected. `Alt`+`ArrowUp` then only closes. */
+  multiple?: MaybeRefOrGetter<boolean | undefined>
 }
 
 /** The Key of the action Row. A symbol, so it is never the Key of an Option. */
@@ -89,7 +91,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     trailing: () => actionRow(toValue(options.action), toValue(options.id)),
   })
 
-  const { allOptions, groups, visibleOptions, activeKey, activeOption, activeDescendantId, keyOfValue, selectedKeys, isSelected, setActiveIndex, setScrollToIndex, navigate, nav } = list
+  const { allOptions, matchedOptions, groups, visibleOptions, activeKey, activeOption, activeDescendantId, keyOfValue, selectedKeys, isSelected, setActiveIndex, setScrollToIndex, navigate, nav } = list
 
   // ---------------------------------------------------------------- select all
 
@@ -240,6 +242,8 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
         // Caught before the shared keymap, which would read the arrow as a move.
         if (event.altKey) {
           event.preventDefault()
+          // It sets the Value, as APG says, and does not run the action Row.
+          if (!toValue(options.multiple) && activeOption.value && !isAction(activeOption.value)) selectActive()
           return close()
         }
         break
@@ -274,6 +278,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
   return {
     query,
     allOptions,
+    matchedOptions,
     groups,
     actionRow: list.trailingRow,
     visibleOptions,

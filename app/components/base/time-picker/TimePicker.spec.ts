@@ -2,10 +2,9 @@ import type { VueWrapper } from '@vue/test-utils'
 import type { SetupContext } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { h } from 'vue'
-import { createI18n } from 'vue-i18n'
-import en from '../../../../i18n/locales/en/common.json'
-import ja from '../../../../i18n/locales/ja/common.json'
 import { realClickOutside } from '../../../../tests/utils/clickOutside'
+import { testI18n } from '../../../../tests/utils/i18n'
+import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import Popover from '../popover/Popover.vue'
 import TimePicker from './TimePicker.vue'
@@ -20,15 +19,13 @@ const PopoverSurfaceStub = {
   },
 } as any
 
-const i18nPlugin = (locale: 'en' | 'ja' = 'en') => createI18n({ legacy: false, locale, messages: { en, ja } })
-
 // A 24-hour English locale keeps the layout fixed. `attach` is needed wherever a test reads
 // focus: focus() is a no-op on a detached element.
 function mountPicker(props: Record<string, unknown> = {}, i18nLocale: 'en' | 'ja' = 'en') {
   return mount(TimePicker, {
     props: { locale: 'en-GB', ...props },
     attachTo: document.body,
-    global: { plugins: [i18nPlugin(i18nLocale)], stubs: { PopoverSurface: PopoverSurfaceStub } },
+    global: { plugins: [testI18n(i18nLocale)], stubs: { PopoverSurface: PopoverSurfaceStub } },
   }) as VueWrapper
 }
 
@@ -306,7 +303,7 @@ describe('TimePicker.vue', () => {
       const wrapper = mount(TimePicker, {
         props: { locale: 'en-GB' },
         attachTo: document.body,
-        global: { plugins: [i18nPlugin()], directives: { clickOutside: realClickOutside() } },
+        global: mountGlobal({ clickOutside: realClickOutside() }),
       })
       const hour = wrapper.get('input[data-type="hour"]')
       ;(hour.element as HTMLInputElement).focus()

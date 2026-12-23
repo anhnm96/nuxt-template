@@ -4,8 +4,7 @@ import ListboxReorderMenu from './ListboxReorderMenu.vue'
 
 /**
  * What a list that can Reorder needs beside its rows: the hint that names the keys, the Reorder
- * menu, and the announcement. A host mounts it only with `reorderable`, so a list that cannot Reorder
- * needs no translations.
+ * menu, and the announcement. A host mounts it only with `reorderable`.
  */
 const props = defineProps<{
   /** The list names this id in `aria-describedby`. */

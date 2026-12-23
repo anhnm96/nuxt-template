@@ -45,6 +45,11 @@ const categoryOptions = [{ code: REPORT_INQUIRY_OPTION_ALL, name: t('all') }]
       name: t(`report_inquiry_management_list.search_form.${key.toLowerCase()}`),
     })))
 
+/** The trigger then shows "All" and not every Label. */
+function isAllSelected(selected: unknown[], items: unknown[]) {
+  return selected.length > 0 && selected.length === items.length
+}
+
 const statusOptions = computed(() => {
   const result = [{ code: 'all', name: t('all') }]
 
@@ -125,6 +130,8 @@ const { data: languageOptions, isLoading: isLoadingServiceLanguages, refresh: _g
   key: () => ['services', searchForm.value.serviceId, 'languages'],
   query: () => getServiceLanguages(searchForm.value.serviceId),
   initialData: () => [],
+  // Without it, the empty list counts as fresh and `refresh` sends no request.
+  initialDataUpdatedAt: 0,
   enabled: false,
 })
 
@@ -220,16 +227,14 @@ const relayOptions = computed(() => {
                 item-value="code"
                 class="w-50"
                 :placeholder="detailStatusOptions.length === 0 ? '-' : t('game_dialog.placeholder_select')"
-                :selected-items-label="t('all')"
-                :max-selected-labels="detailStatusOptions.length - 1"
                 :items="detailStatusOptions"
                 :searchable="detailStatusOptions.length > 6"
-                :show-toggle-all="detailStatusOptions.length > 6"
+                :select-all="detailStatusOptions.length > 6"
                 :loading="isLoadingInquiryCodes"
                 multiple
               >
                 <template #value="{ options }">
-                  <span v-if="options.length > 0 && options.length === detailStatusOptions.length">All</span>
+                  <span v-if="isAllSelected(options, detailStatusOptions)">{{ t('all') }}</span>
                 </template>
               </Select>
               <Tooltip v-if="selectedDetailStatusLabels">
@@ -341,21 +346,22 @@ const relayOptions = computed(() => {
         <Label :for="`language-${id}`">
           {{ t('report_inquiry_management_list.search_form.language') }}
         </Label>
-        <MultiSelect
+        <Select
+          :id="`language-${id}`"
           v-model="searchForm.language"
-          :input-id="`language-${id}`"
-          option-label="name"
-          option-value="code"
+          item-label="name"
+          item-value="code"
           :placeholder="t('game_dialog.placeholder_select')"
-          :reset-filter-on-hide="false"
-          :selected-items-label="t('all')"
-          :max-selected-labels="languageOptions.length - 1"
-          :options="languageOptions"
-          :filter="languageOptions.length > 6"
-          :show-toggle-all="languageOptions.length > 6"
-          :pt="{ label: 'block' }"
+          :items="languageOptions"
+          :searchable="languageOptions.length > 6"
+          :select-all="languageOptions.length > 6"
           :loading="isLoadingServiceLanguages"
-        />
+          multiple
+        >
+          <template #value="{ options }">
+            <span v-if="isAllSelected(options, languageOptions)">{{ t('all') }}</span>
+          </template>
+        </Select>
       </div>
       <!-- relay -->
       <div class="flex w-50 flex-col gap-1">

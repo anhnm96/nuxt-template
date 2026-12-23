@@ -202,6 +202,15 @@ filter matches substrings, so the top row may merely *contain* the Query — com
 `Enter` is the trap in miniature. Falling back to no Active Option makes `Enter` mean "use my
 text", which is the safe reading.
 
+The highlight moves through `navigate`, which also scrolls. A user who paged down and then typed would
+otherwise have an Active Option above the view, and `Enter` would commit an Option that they cannot
+see. When the Query highlights nothing, the list goes back to its top, because the matches of a new
+Query start there.
+
+New Options get a highlight only after an edit, while the popup stays open (`followsQuery`). Under
+`externalFilter` they are the matches of that edit. In a list that the user opened to browse, they are a
+page from `loadMore`, and a highlight would scroll the list from its end back to its top.
+
 `freeform` still does exactly one thing. `autoHighlight` is a separate prop that merely *starts*
 in the sensible place for each mode, so a consumer who wants freeform with auto-highlight writes
 one attribute. Under a coupled design they could not.

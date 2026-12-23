@@ -118,10 +118,9 @@ underneath a label that does not.
 
 ## `locale` is resolved, not defaulted
 
-`base/` contains no other `useI18n` — `Select` takes user-facing text as props with English
-defaults (`clearLabel: 'Clear selection'`), so that a base component works outside the app.
-Calendar keeps that for its `labels` object, but **not** for `locale`, which is resolved from
-`useI18n()` when present and falls back to `'en'`.
+Calendar takes user-facing text as props with English defaults, in its `labels` object. It does
+**not** do that for `locale`, which it resolves from `useI18n()`. Without the i18n plugin, `useI18n`
+throws, as in `Select`, `DatePicker` and `TransferList`.
 
 `locale` is a different kind of thing from a label. It is a *formatting context*, not a string
 to display: it drives weekday names, month names and the header's year/month ordering at once.
@@ -130,8 +129,8 @@ switcher. Most importantly the failure is **silent and invisible to the people w
 code**: an English-reading developer who forgets `:locale` sees a perfectly correct calendar,
 while a Japanese user sees "September 2026" and `S M T W T F S`. Nobody catches that in review.
 
-The fallback is guarded with `try`/`catch` so a bare `mount()` without the i18n plugin still
-works — which the specs rely on.
+There is no fallback for a missing plugin. The app always has it, so a guard would serve only the
+specs, and they install it with `testI18n` from `tests/utils/i18n.ts`.
 
 ## `weekStartsOn` is hardcoded to 0, not derived
 
