@@ -33,67 +33,44 @@ const freeResolved = computed(() => freeValue.value ?? freeQuery.value)
 const objectValue = ref<Game | null>(null)
 
 /**
- * Server-side search. The debounce lives here, not in the component: `query` is a model, not
- * an event, so delaying it would make the visible text and the value disagree on a timer.
- * See the component README — "Async".
+ * Server-side search, as in the component README — "Async". `search` fires only when the user changes
+ * the text, so a choice and an abandoned edit start no request.
  */
-const remoteQuery = ref('')
 const remoteValue = ref<string | null>(null)
 const remoteItems = ref<Game[]>([])
 const remoteLoading = ref(false)
-/**
- * The Query with surrounding whitespace dropped. The gate and the search both read it, or a
- * trailing space passes a gate measured on the trimmed length and is then matched literally.
- */
-const remoteTerm = computed(() => remoteQuery.value.trim())
-/** The gate, stated once: the debounced search, the clear and `emptyText` all read it. */
+const remoteTerm = ref('')
 const canSearchRemote = computed(() => remoteTerm.value.length >= 2)
 
-/**
- * The input's version. It increments the moment the input changes, and that timing is the whole
- * point: a token minted when the *request* is issued can invalidate nothing during the debounce
- * that follows a keystroke, because no newer request exists there yet. See the README — "Async".
- */
-let remoteRequest = 0
-
-/**
- * Undebounced. It invalidates whatever is in flight, and owns both refs for every state except
- * "results arrived" — which is the only thing the debounced search is left to say.
- *
- * A chosen Option is exempt from the clear: its Label may be shorter than the gate, and a filled
- * field still has to browse. Its Query is an echo rather than a search, so it starts none.
- *
- * The two branches mirror the debounced guard below, and that is load-bearing: it is what keeps
- * the early return unreachable while `remoteLoading` is true, so the flag cannot leak.
- */
-watch([remoteQuery, remoteValue], ([, chosen]) => {
-  remoteRequest++
-  if (canSearchRemote.value && !chosen) {
-    // A search is pending, so the list is already not authoritative. Without this the field
-    // reads "No results" for the length of the debounce, before anything has been asked for.
-    remoteLoading.value = true
-    return
-  }
-  remoteLoading.value = false
-  if (!chosen) remoteItems.value = []
-})
-
-watchDebounced(remoteQuery, async () => {
-  if (!canSearchRemote.value || remoteValue.value) return
-  // Read the version rather than mint one: this request is bound to the input that scheduled it,
-  // and so is the term it searches for.
-  const token = remoteRequest
-  const term = remoteTerm.value.toLowerCase()
+const requestRemote = useDebounceFn(async () => {
+  if (!canSearchRemote.value) return
+  const term = remoteTerm.value
   try {
-    await new Promise(resolve => setTimeout(resolve, 600))
-    const results = games.filter(g => g.gameName.toLowerCase().includes(term))
-    if (token !== remoteRequest) return
-    remoteItems.value = results
+    await sleep(600)
+    const results = games.filter(g => g.gameName.toLowerCase().includes(term.toLowerCase()))
+    // Another text is there by now, so this answer is for an old one.
+    if (term === remoteTerm.value) remoteItems.value = results
   } finally {
-    // A superseded request leaves the flag to the one that replaced it.
-    if (token === remoteRequest) remoteLoading.value = false
+    if (term === remoteTerm.value) remoteLoading.value = false
   }
-}, { debounce: 300 })
+}, 300)
+
+function onRemoteSearch(text: string) {
+  remoteTerm.value = text
+  // At once: without it the field says "No results" until the debounce ends.
+  remoteLoading.value = canSearchRemote.value
+  if (!canSearchRemote.value) remoteItems.value = []
+  requestRemote()
+}
+
+// A dependent field: a new game clears its level. An abandoned edit of the game must not.
+const parentGame = ref<string | null>('g2')
+const level = ref<string | null>('l3')
+const levels = Array.from({ length: 5 }, (_, i) => ({ id: `l${i + 1}`, name: `Level ${i + 1}` }))
+watch(parentGame, () => (level.value = null))
+
+// The model stays `null`: each choice goes to a list, and the field is empty for the next one.
+const added = ref<string[]>([])
 
 // Groups: deliberately NOT clustered, to prove first-appearance ordering regroups them.
 const grouped = [
@@ -115,8 +92,7 @@ const nestedValue = ref<string | null>(null)
 
 /**
  * A Value set before `items` exist. Two things to watch during the 2.5s window: the Query must
- * echo the Label once the Items land, and typing inside the window must not destroy the Value —
- * Abandon restores it from `lastCommittedValue` even though no Option ever resolved.
+ * echo the Label once the Items land, and typing inside the window must not destroy the Value.
  *
  * `restartLate` puts both back so the window can be re-entered without reloading the page.
  */
@@ -176,7 +152,7 @@ const virtualGrouped = ref<string | null>(null)
 
     <div class="flex flex-col gap-1">
       <Label for="t-prefilled">Prefilled — click to browse, type to search</Label>
-      <!-- The Query echoes the Label, so the list stays unfiltered until the text is edited. -->
+      <!-- The Query is the Label, so the list stays unfiltered until the user edits the text. -->
       <Autocomplete
         id="t-prefilled" v-model="prefilled"
         :items="games" item-label="gameName" item-value="gameId"
@@ -235,12 +211,33 @@ const virtualGrouped = ref<string | null>(null)
     <div class="flex flex-col gap-1">
       <Label for="t-remote">Server search (debounced here, min 2 chars)</Label>
       <Autocomplete
-        id="t-remote" v-model="remoteValue" v-model:query="remoteQuery"
+        id="t-remote" v-model="remoteValue"
         external-filter clearable :loading="remoteLoading"
         :empty-text="canSearchRemote ? 'No results' : 'Type at least 2 characters'"
         :items="remoteItems" item-label="gameName" item-value="gameId"
+        @search="onRemoteSearch"
       />
       <code data-testid="out-remote" class="text-xs text-muted">{{ remoteValue ?? 'null' }}</code>
+    </div>
+
+    <div class="flex flex-col gap-1">
+      <Label for="t-parent">Dependent field — edit the game and leave: the level stays</Label>
+      <Autocomplete
+        id="t-parent" v-model="parentGame"
+        :items="games" item-label="gameName" item-value="gameId"
+      />
+      <Select v-model="level" aria-label="Level" :items="levels" item-label="name" item-value="id" />
+      <code data-testid="out-dependent" class="text-xs text-muted">{{ parentGame ?? 'null' }} · {{ level ?? 'null' }}</code>
+    </div>
+
+    <div class="flex flex-col gap-1">
+      <Label for="t-add">Adds each choice to a list</Label>
+      <Autocomplete
+        id="t-add" :model-value="null"
+        :items="games" item-label="gameName" item-value="gameId"
+        @update:model-value="$event && added.push($event)"
+      />
+      <code data-testid="out-add" class="text-xs text-muted">{{ added.join(',') || '[]' }}</code>
     </div>
 
     <div class="flex flex-col gap-1">
@@ -280,7 +277,7 @@ const virtualGrouped = ref<string | null>(null)
       <code data-testid="out-late" class="text-xs text-muted">
         value={{ lateValue ?? 'null' }} · query={{ lateQuery || '""' }}
       </code>
-      <!-- Type into either field before the items land: the Value must come back on blur. -->
+      <!-- Type into the field before the items land and leave: the Value must stay. -->
       <button
         type="button" data-testid="restart-late" class="btn btn-text self-start text-xs"
         @click="restartLate"

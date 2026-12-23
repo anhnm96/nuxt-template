@@ -31,21 +31,13 @@ const liveView = computed<PopupView>(() => {
   // Only the empty state shows the Query, so only that state reads it. A keystroke that
   // leaves the Groups unchanged, as under `externalFilter`, then does not replace the view.
   if (groups.length) return { state: 'options', groups, query: '' }
-  return { state: 'empty', groups, query: autocomplete.query.value }
+  return { state: 'empty', groups, query: autocomplete.searchQuery.value }
 })
 
 /**
- * What the popup draws. It stops tracking the moment the popup starts closing.
- *
- * `Popover` keeps the surface mounted for its leave transition, and Abandon writes both models
- * inside that same window — so a field reverting to its Last Commit would visibly swap
- * "No results" for the full list on its way out. Nothing is navigable while it closes, so
- * freezing costs nothing; `useAutocomplete` keeps reporting the truth to everything else.
- *
- * Watching `isOpen` as well as the view is what makes reopening pick the live state back up.
- * The popup does remount on each open today, which would hide the omission — and leave the
- * freeze depending on a detail of how `PopoverSurface` nests its `v-if` inside its
- * `<Transition>`.
+ * What the popup draws. It freezes when the popup starts to close, because Abandon puts the Label back
+ * during the leave transition. It watches `isOpen` too, so a reopen reads the live state. See DESIGN.md,
+ * "The popup freezes what it draws while closing".
  */
 const view = shallowRef(liveView.value)
 watch([liveView, ctx.isOpen], ([next, isOpen]) => {

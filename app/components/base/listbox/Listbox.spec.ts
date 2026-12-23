@@ -274,6 +274,15 @@ describe('listbox, search', () => {
     expect(model(w)).toBe('date')
   })
 
+  it('fires `search` for each change of the text, and for the Escape that clears it', async () => {
+    const w = mountListbox({ searchable: true })
+    await field(w).setValue('re')
+    await field(w).setValue('re ')
+    await field(w).trigger('keydown', { key: 'Escape' })
+    await nextTick()
+    expect(w.emitted('search')).toEqual([['re'], ['']])
+  })
+
   it('shows the empty state with the query', async () => {
     const w = mountListbox({ searchable: true }, { empty: ({ query }: { query: string }) => `None for ${query}` })
     await field(w).setValue('zzz ')

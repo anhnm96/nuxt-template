@@ -95,6 +95,8 @@ const props = withDefaults(defineProps<ListboxProps<I, CK, VK, M>>(), {
 const emit = defineEmits<{
   /** The new order, after a Reorder. The array you gave does not change. */
   'update:items': [items: I[]]
+  /** The search changed. It gets the text without the spaces around it, as `filterFn` does. */
+  'search': [query: string]
 }>()
 
 defineSlots<{
@@ -149,6 +151,7 @@ const query = ref('')
 watch(() => props.searchable, (isSearchable) => {
   if (!isSearchable) query.value = ''
 })
+watch(() => query.value.trim(), text => emit('search', text))
 
 const selectedValues = computed<unknown[]>(() => {
   if (isMultiple.value) return (modelValue.value as unknown[] | undefined) ?? []

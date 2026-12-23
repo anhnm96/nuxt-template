@@ -207,6 +207,31 @@ describe('autocomplete keymap — Enter with no Active Option', () => {
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
     expect(text(wrapper)).toBe('anything')
   })
+
+  async function pressEnter(wrapper: Wrapper) {
+    const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true })
+    input(wrapper).element.dispatchEvent(event)
+    await nextTick()
+    return event
+  }
+
+  it('does not submit a Dirty Query, which the form would not send', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g1' })
+    await type(wrapper, 'zzz')
+    expect((await pressEnter(wrapper)).defaultPrevented).toBe(true)
+    await key(wrapper, 'Escape')
+    expect(isOpen(wrapper)).toBe(false)
+    expect((await pressEnter(wrapper)).defaultPrevented).toBe(true)
+    // The Label is back, so the text says what the form sends.
+    await key(wrapper, 'Escape')
+    expect((await pressEnter(wrapper)).defaultPrevented).toBe(false)
+  })
+
+  it('submits an empty field', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g1' })
+    await type(wrapper, '')
+    expect((await pressEnter(wrapper)).defaultPrevented).toBe(false)
+  })
 })
 
 describe('autocomplete keymap — Escape is two-stage', () => {
@@ -219,13 +244,13 @@ describe('autocomplete keymap — Escape is two-stage', () => {
     expect(text(wrapper)).toBe('Fra')
   })
 
-  it('reverts to the Last Commit on the second press', async () => {
+  it('puts the Label back on the second press', async () => {
     const wrapper = mountAutocomplete({ modelValue: 'g1' })
     await type(wrapper, 'Fra')
     await key(wrapper, 'Escape')
     await key(wrapper, 'Escape')
     expect(text(wrapper)).toBe('Alpha Strike')
-    expect(lastValue(wrapper)).toBe('g1')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
   it('keeps Freeform text on the second press', async () => {
@@ -236,9 +261,12 @@ describe('autocomplete keymap — Escape is two-stage', () => {
     expect(text(wrapper)).toBe('Fra')
   })
 
-  it('leaves a clean closed field to whatever encloses it', async () => {
+  it.each([
+    ['a clean closed field', { modelValue: 'g1' }],
+    ['Freeform text', { freeform: true, query: 'my own text' }],
+  ])('leaves %s to whatever encloses it', async (_name, props) => {
     // Nothing to undo, so a dialog behind the Autocomplete still sees the key.
-    const wrapper = mountAutocomplete({ modelValue: 'g1' })
+    const wrapper = mountAutocomplete(props)
     const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true })
     input(wrapper).element.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(false)
@@ -351,14 +379,14 @@ describe('autocomplete keymap — IME composition', () => {
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
-  it('clears the Value one time when Safari sends the confirmed text twice', async () => {
+  it('searches one time when Safari sends the confirmed text twice', async () => {
     const wrapper = mountAutocomplete({ modelValue: 'g4' })
     const field = input(wrapper)
     ;(field.element as HTMLInputElement).value = 'Echo'
     await field.trigger('compositionend')
     field.element.dispatchEvent(new InputEvent('input', { isComposing: false, bubbles: true }))
     await nextTick()
-    expect(wrapper.emitted('update:modelValue')).toEqual([[null]])
+    expect(wrapper.emitted('search')).toEqual([['Echo']])
     expect(text(wrapper)).toBe('Echo')
   })
 })

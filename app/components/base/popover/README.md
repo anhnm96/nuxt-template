@@ -94,7 +94,8 @@ reference from the DOM — the first element child of its root — so it needs a
 | default | `toggleShow`, `dismiss`, `isOpen` | **Becomes the reference.** Exactly one root element. |
 | `popover` | `toggleShow`, `dismiss`, `isOpen` | The Popover body. |
 
-**Exposed:** `toggleShow(value?)`, `dismiss()`, `popoverEl`.
+**Exposed:** `toggleShow(value?)`, `dismiss()`, `popoverEl`, `contains(target)`. The last one is `true`
+also for an element in a Popover nested in the content.
 
 Take `toggleShow` from the default slot when your trigger opens on click. Reach for the
 template ref only when you need it in *script* — `Select` does, to forward `toggleShow` to its

@@ -41,56 +41,72 @@ composables/
 The folder mirrors `base/select/` deliberately, and the two share their model: Items become
 Options, a Query narrows them, Groups cluster them and the Active Option moves over them, all in
 [`useOptionList`](../../../composables/useOptionList.ts). What stays here is the policy — the two
-models and the invariant between them, the Last Commit, Abandon, the open positions and the
+models and the rule between them, the Last Commit, Abandon, the open positions and the
 keymap. See ADR-0012 for why the boundary falls there.
 
-One policy hook carries this widget's share of the filtering. `skipFilter` takes
-`externalFilter` **or** a set Value, because a Value means the Query is an echo of its Label
-rather than a search. `useOptionList` holds no opinion about either reason, and `skipFilter` is
-now the only *policy* hook it takes — the rest of its options describe the list itself
-(`filterFn`, `loop`, `typeahead`). See "Debouncing and the minimum Query belong to the consumer"
-for the second hook that was removed.
+The widget decides which text is a search and gives the list only that: `searchQuery` is the Query while
+it is Dirty, and empty while it is the echo of a Label. The popup and the status region read the same
+one. `useOptionList` holds no opinion about the reason. Its only *policy* hook is `skipFilter`, which
+takes `externalFilter`; the rest of its options describe the list itself (`filterFn`, `loop`,
+`typeahead`). See "Debouncing and the minimum Query belong to the consumer" for the second hook that was
+removed.
 
-## The (A) invariant
+## When the Value changes
 
 Everything below is derived from one rule, rather than decided separately:
 
-> `modelValue` is non-null **if and only if** `query` is exactly the Label of the selected
-> Option.
+> The Value changes only when the user chooses an Option or empties the text. In Freeform, any edit
+> clears it.
 
-Two models can disagree — pick Japan, delete a character, and the model says `jp` while the box
-says `Japa`. (A) closes that by making any divergence clear the Value. What falls out:
+Two models can disagree. Pick Japan and delete a character: the model says `jp` while the box says
+`Japa`. The component allows that, and marks the Query as Dirty until the user chooses, empties the
+text, or leaves.
 
-- **Filtering.** Filter only while `modelValue` is null. A non-null Value means the Query is an
-  *echo* of the Label, so the list shows everything and a filled field stays browsable.
-  No "has the user typed?" flag is needed, and the case that defeats the obvious rule
-  `query === someLabel` is handled for free: typing a full Label by hand never selects anything,
-  so the model stays null and the list correctly narrows.
-- **Dirty Query.** Exactly "`modelValue` is null and `query` is not empty" — the one state the
-  exit rules have to decide about.
+**Why the Value stays.** The first version cleared it on the first edited character, and Abandon wrote
+it back. The model never lied, but a consumer acts on what it emits. A city that depends on a country
+was cleared by the `null`, and the `jp` that followed did not bring it back: one `Backspace` and one
+`Tab` lost data in another field. A model that reports choices has no such event. ADR-0012 records the
+mistake.
+
+**Why the difference is safe.** It lasts only while the focus is in the field. Every exit runs Abandon,
+which puts the Label back, and `Enter` does not submit a form before that. The Value does not come late
+either: a choice and a clear emit at once.
+
+**Why Freeform clears it.** The text is the value there, and the consumer reads `modelValue ?? query`.
+An old Value would win over the new text.
+
+What falls out of the rule:
+
+- **Dirty Query.** There is text, and the user edited it (`isEdited`) or there is no Value. The second
+  half covers text with no choice behind it: Freeform text, or a Query that the consumer restored.
+- **Filtering.** Filter only while the Query is Dirty. Any other text is the echo of a Label, so the
+  list shows everything and a filled field stays browsable. `query === someLabel` cannot replace the
+  flag: a user who types a full Label by hand is still searching.
 - **No conditional model type.** `freeform` narrows nothing, so ADR-0003's `M & boolean` casting
   problem does not arise.
 
-The cost is paid openly: typing after a pick emits `update:modelValue(null)`, and Abandon then
-emits the old Value again. Two emissions per abandoned edit buys a model that never lies. The
-alternative — letting the Value lag the text until blur — makes `watch(modelValue)` fire a focus
-event late, which reads as a broken form.
+### Where the rule is
 
-### Where it is enforced
+In `handleInput`, not in a watcher. A watcher on `query` would also run for the Label that `commit` and
+`abandon` write. `handleInput` is the only place the Query changes by typing, which makes it the only
+place that has to care.
 
-In `handleInput`, not in a watcher. A watcher on `query` would also fire on the echo that
-`commit` and `abandon` write, and fight the restore they perform in the same tick. `handleInput`
-is the only place the Query changes by typing, which makes it the only place that has to care.
+One watcher does exist, on the Value and the Option it resolves to. It writes the Label for a change
+from *outside*: an initial model, a form reset, or an Item that arrives with a later `items`. It leaves
+an edit alone. The Value stays during an edit, so new `items` resolve it again after each server search,
+and a Label written then would replace what the user types.
 
-One watcher does exist, on the resolved `selectedOption`, and it only repairs (A) when the Value
-changes from *outside* — an initial model, a form reset, or an Item that resolves once `items`
-arrive. For the component's own writes it is a no-op, because they already set both halves.
+### `Enter` with a Dirty Query
+
+With no Active Option, `Enter` passes through, so a form submits. Not with text that Abandon would undo:
+the form would send `jp`, or `null`, under a text that says `zzz`. The user has two ways on: choose an
+Option, or press `Escape` until the Label is back.
 
 ## Abandon
 
 Blur, `Tab` and the second `Escape` share one policy, because they are one intention.
 
-The empty-Query branch is the part worth not "fixing". Restoring the Last Commit over an empty
+The empty-Query branch is the part worth not "fixing". Putting the Label back over an empty
 field would mean the field has no "off" — and emptying the field is the keyboard path to
 clearing, since `Delete` and `Backspace` are text keys here and cannot carry Select's clear
 shortcut. A partial Query is genuinely ambiguous, a slip or an abandoned edit, so the
@@ -101,25 +117,35 @@ the way and leave, and the field is empty. The same gesture, decided by one char
 
 ### Blur closes before it abandons, and the order is the point
 
-Blur fires on `mousedown`; `Dropdown`'s click-outside fires on `click`. Abandoning first would
-restore the Last Commit while the popup was still open, and the list would visibly flip from "No
+A press outside takes the focus on `mousedown`; click-outside closes the popup on `click`. Abandoning
+first would put the Label back while the popup was still open, and the list would visibly flip from "No
 results" to every Option in the gap between those two events. So `onBlur` calls `close()` and
 then `abandon()`.
 
-Closing on blur is right on its own terms as well — a field that has lost focus should not leave
-a popup behind — and it is always safe here, because every pointer gesture inside the control
-prevents `mousedown`. A blur is therefore always a genuine exit.
+Closing on blur is right on its own terms as well: a field that has lost focus should not leave
+a popup behind. It is always safe here, because every pointer gesture inside the control
+prevents `mousedown`.
+
+### A switch to another window is not a leave
+
+The browser fires a native `blur` on the input for it, and Abandon once ran there. A user who went to
+copy a name from another window came back to a field without their text. The input is still the focused
+element of its document then, and `useControlFocus` reports a `blur` only when it is not. So Abandon runs
+from that one, and the component has one answer to "did the user leave?".
+
+What this gives up: the difference between the Value and the text can last while the window is in the
+background. Nothing can submit the form from there.
 
 ### The popup freezes what it draws while closing
 
-Closing first is not sufficient. `Dropdown` keeps the popover mounted through its leave
-transition, and `abandon()`'s model writes land inside that window, so the swap would still be
-visible on the way out. `AutocompletePopup` resolves the whole render into one `view` value and
+Closing first is not sufficient. `Popover` keeps its surface mounted through its leave
+transition, and the Label that `abandon()` writes lands inside that window, so the swap would still
+be visible on the way out. `AutocompletePopup` resolves the whole render into one `view` value and
 stops updating it while `isOpen` is false.
 
 It watches `isOpen` as well as the view, so reopening picks the live state back up. The popup
 does remount on each open today, which would hide the omission — and would leave this depending
-on a detail of how `Dropdown` nests its `v-if` inside its `<Transition>`.
+on a detail of how `PopoverSurface` nests its `v-if` inside its `<Transition>`.
 
 `useAutocomplete` is untouched by any of this: it keeps reporting the truth, and only what is
 drawn is frozen. Nothing is navigable while the popup closes, so the freeze costs nothing.
@@ -130,65 +156,59 @@ A Popover returns focus on close only when focus is inside a Popover surface at 
 Focus never leaves the input here, so the restore never runs, and the component sets no
 option for it.
 
-### Last Commit is recorded by watching, not by hooking `commit`
+### Last Commit holds the Label, because `items` may not
 
-It watches the resolved selection instead, so a Value the parent supplied — or one whose Item
-only arrives with a later `items` — is remembered too. It is not cleared when *typing* nulls the
-model, because that is precisely the state it exists to undo. `clear()` discards it, and so does
-the consumer clearing the Value — see below.
+Abandon needs the Label of the Value. Usually the Selected Option has it. Under `externalFilter` each
+search replaces `items`, so the Option of the Value is often gone by the time the user leaves.
+`lastCommit` keeps it.
 
-Watching the *resolved* selection leaves one hole, which `lastCommittedValue` fills: a Value set
-before its Items arrive resolves to no Option, so there is nothing for Abandon to restore. The
-field looks empty for that whole window — the Label lives in the Item and nowhere else — so a
-stray keystroke inside it would null the model, and Abandon would then clear a field the
-consumer had filled.
+A watcher on the resolved selection records it, not `commit`. A Value from the parent, or one whose Item
+arrives with a later `items`, is then remembered too. It is dropped when the Value is another one, so
+Abandon cannot show an old Label for a new Value.
 
-Supplying a Value with no Item is a consumer contract violation and the README says so. Loading
-`items` asynchronously is not: that consumer did everything right, and the window is theirs by
-construction. So the raw Value is remembered alongside the Option, and Abandon falls back to it
-— restoring the Value with an empty Query, which is exactly the state the field was already in.
-The `selectedOption` watcher writes the Label once the Items land.
+A Value set before its Items arrive has no Label at all, and the field looks empty for that whole
+window. Loading `items` asynchronously is a supported shape, so the window is not the consumer's
+mistake. Abandon then goes back to empty and the Value stays. The watcher writes the Label when the Item
+arrives.
 
-The fallback is deliberately *below* the Option: a resolved Last Commit restores its Label too,
-and only an unresolved one falls through.
+### The parent writes the Value
 
-### Who cleared the Value decides what happens to the Query
+A Value from the parent ends the edit, and its Label replaces the text. Without a Label the text goes
+empty, for a `null` and for a Value with no Item: the old Label would name a Value that the model no
+longer has.
 
-The (A) invariant has to be repaired in both directions, and only one of them is typing.
+A text that changed *together with* the Value stays, unless it is a Label that the component wrote. The
+parent then gave both, as for a Freeform draft that it opens again. Or it cleared the Value because of
+the user's edit, and the edit is what the user typed.
 
-When the component nulls the Value — `handleInput`, under (A) — the Query is the user's text and
-both memories are what Abandon will put back. When the *consumer* nulls it, neither is true: the
-Query is the Label of a Value that no longer exists. Leaving it shows a filled field over an
-empty model, and the Dirty Query that creates makes the next Abandon restore the very Value the
-consumer just cleared — a form reset undone by tabbing through the field.
+The parent can also not keep a choice: it refuses the Value, or adds it to a list and resets the model
+in the same tick. The model then never changes in the eyes of the component, so no watcher runs, and the
+field would show a Label over a model without it. `commit` therefore reads the model again after the
+update, and goes back to the Value that stayed. A parent that takes the Value later shows its Label then,
+as in `Select`, whose trigger always shows the model.
 
-So every write to the model goes through `writeValue`, which records what it wrote; the watcher
-compares by identity and repairs only what it did not write. Two guards sit beside it:
+So the component must tell its own writes from the parent's. In Freeform it writes `null` itself during
+an edit, and the text must stay. Every write goes through `writeValue`, which records what it wrote.
 
-- **`undefined` to `null`** is a form normalising its shape, not a Value being taken away. Only
-  a Value that *was* there can be cleared, so the previous value has to be non-nullish.
-- The repair discards both memories, not just the Query. That is also what keeps a **dataset
-  swap** honest: an Option remembered from the old `items` can no longer be restored over the
-  new ones.
+The watcher compares Values by Key and not by identity. A parent that builds its object in the template
+gives a new one on each render, and each keystroke can render the parent. `undefined` and `null` count as
+the same Value, because a form that normalises its shape takes nothing away.
 
-The component cannot detect a dataset swap by itself. Under `externalFilter` every search
-replaces `items`, and a Last Commit missing from the current results is the normal case there —
-so validating the memory against `allOptions` would break the ordinary async path. The consumer
-resetting the model alongside the swap is the only signal available, and it is the right one: a
-dependent field that changes its dataset without clearing its value is holding a dangling Value
-either way.
+A parent that changes its dataset must also reset the Value. The component cannot detect the change:
+under `externalFilter` every search replaces `items`, and a Value missing from the results is the normal
+case there.
 
 ## Escape is two-stage
 
-The first press dismisses the popup and leaves the text alone; the second restores the Last
-Commit. They are different intentions that share a key: "get this list out of my way" is not
+The first press dismisses the popup and leaves the text alone; the second puts the Label
+back. They are different intentions that share a key: "get this list out of my way" is not
 "undo my edit".
 
 Stage one has to stop propagation, because
-[`Dropdown` owns `Escape`](../dropdown/Dropdown.vue) with `stopImmediatePropagation` and would
+[`Popover` owns `Escape`](../popover/usePopover.ts) with `stopImmediatePropagation` and would
 otherwise close the popup before this component could tell the two stages apart. Stage two is
 consumed only when there is an edit to undo, so an enclosing dialog still sees the key in every
-other case.
+other case. Freeform text is never undone, so there the key always passes.
 
 ## Auto-highlight, and why it is a prefix match
 
@@ -276,10 +296,10 @@ and `Dropdown.spec.ts` now guard it.
 
 ### The attribute order in `AutocompleteControl`
 
-`v-bind="inputAttrs"` is spread **before** the input's own attributes. `Dropdown` merges
-`data-slot="dropdown-trigger"` and `aria-haspopup="true"` onto whatever it is given, and with
-`inheritAttrs: false` that lands on the input — silently replacing the combobox's `data-slot`
-and narrowing `listbox` to `true`. It failed exactly that way the first time, and every test in
+`v-bind="inputAttrs"` is spread **before** the input's own attributes. With `inheritAttrs: false`,
+anything in `$attrs` or `pt.input` lands on the input, and after them it would silently replace the
+combobox's `id`, `data-slot` or `aria-haspopup`. It failed that way the first time: this component
+still used `Dropdown`, which merges its trigger attributes onto whatever it is given, and every test in
 the suite went red at once. `SelectControl` orders its trigger the same way, for the same reason.
 
 ## Loading never blocks
@@ -296,7 +316,7 @@ relationship at all, so the three must not drift.
 ## The popup sizes itself, not its list
 
 `.select-list` carries Select's `min-width: max(var(--trigger-width), 180px)`, and only two of
-the four popup states render it. The loading and "keep typing" states have no list, so the
+the three popup states render it. The loading state has no list, so the
 popover collapsed to the width of a spinner or a line of text. `.autocomplete-popup` takes the
 sizing instead, so every state is the same width.
 
@@ -321,102 +341,52 @@ during a composition too: Enter confirms the IME candidate and must not commit a
 Escape cancels the composition and must not close the popup (`usePopover` checks it as well).
 
 Safari fires a last `input` after `compositionend`, so the confirmed text arrives twice. That
-is harmless: the second `handleInput` writes the same Query, so a watcher on the Query does not run again.
+is harmless: the second `handleInput` writes the same Query, and `search` fires only for a new text.
 `Tree` needs no such guard. Its search field belongs to the consumer, outside the Tree.
 
 ## Debouncing and the minimum Query belong to the consumer
 
-`query` is a model, not an event. Debouncing `update:query` would make the consumer's copy lag
-the visible text — so in `freeform`, where the value is `modelValue ?? query`, the value itself
-would lag on a timer. A component-owned debounce would therefore need a third emission alongside
-the undebounced one, and two query-ish things with different timings is a worse API than one
-line of `watchDebounced` at the call site.
+The `search` event fires at once for each new text. A debounced event would hide the moment that the
+user typed more, and the consumer needs that moment: it makes the list stale, starts the spinner and
+invalidates the request in flight. `query` cannot be debounced either. In `freeform` it is the value,
+which would then lag on a timer.
 
-The same argument retired a `minQueryLength` prop that this component used to carry. The
-consumer who debounces also decides which Queries are worth a request — the gate is already
-written in their watcher — so a prop restating the number gave the component a second copy of a
-decision it could not make. What it bought was a suppressed list and a "keep typing" hint; what
-it cost was a rule nobody could guess:
+The same argument retired a `minQueryLength` prop that this component used to carry. The consumer who
+debounces also decides which texts are worth a request, so a prop restating the number gave the
+component a second copy of a decision it could not make. It also cost a rule nobody could guess: the
+minimum gates *searching*, so it must not apply to the Label of a choice, which is often shorter. The
+prop kept a `suppressOptions` hook alive in `useOptionList`, which is the settings bag ADR-0012 argued
+the shared module must not become.
 
-> The threshold gates *searching*, so it stops applying once an Option is **resolved**, because
-> a Label is often shorter than the threshold. A Value whose Item has not arrived resolves to
-> nothing, so it still applies there.
+### Why `search` is an event and not a watcher on `query`
 
-Both halves of that were shipped wrong once. Keying it off the raw model told a user who had
-already chosen `Go` to keep typing; keying it off `hasValue` turned the async window into "No
-results" before anyone had typed. The prop also kept a `suppressOptions` hook alive in
-`useOptionList`, which is the settings bag ADR-0012 argued the shared module must not become.
+A consumer could already watch `query`. That watcher also ran for every Label that the component wrote,
+so it had to look at the Value to skip a Selected Option, and it needed a counter to invalidate old
+requests. The recipe was 45 lines and three reviews each found a defect in it: a clear that came late, an
+old reply that was accepted, and a "No results" before any request.
 
-The consumer now owns both ends, and `items` and `loading` are the levers. `suppressOptions` did
-not merely hide the list, it emptied `visibleOptions` — so nothing highlighted, `selectActive()`
-returned false, and `Enter` passed through. It also did this *synchronously*, as a function of
-the Query, and that is the part consumer code has to reconstruct:
+`search` fires only when the user changes the text. An edit and the clear button both do that. A choice,
+Abandon and a write from the parent do not. The recipe in the README then has one handler that runs at
+once, and one debounced request that only delivers.
 
-```js
-/** Both the gate and the search read this, or they disagree about what the Query is. */
-const term = computed(() => query.value.trim())
-const canSearch = computed(() => term.value.length >= 2)
+Two consequences are accepted. The component cannot tell the consumer that a text is no longer a search,
+so under `externalFilter` the list keeps its last results after an abandoned edit. And a parent that
+resets the Value resets its own results, because it gets no event for its own write.
 
-/** The input's version — incremented when the input changes, not when a request is issued. */
-let request = 0
+### `emptyText` moves with the minimum
 
-// The two branches here mirror the debounced guard below. That is load-bearing: it is what
-// makes the early return unreachable while `loading` is true, so the flag cannot leak.
-watch([query, city], ([, chosen]) => {
-  request++
-  if (canSearch.value && !chosen) {
-    loading.value = true
-    return
-  }
-  loading.value = false
-  if (!chosen) items.value = []
-})
-
-watchDebounced(query, async () => {
-  if (!canSearch.value || city.value) return
-  const token = request
-  const value = term.value
-  try {
-    const results = await search(value)
-    if (token !== request) return
-    items.value = results
-  } finally {
-    if (token === request) loading.value = false
-  }
-}, { debounce: 300 })
-```
-
-The rule that makes it work is that the undebounced watcher owns `items` and `loading` outright,
-and the debounced request may only ever say "the results arrived". Three defects were found
-here, one per review, and each was the same write arriving late by a different route:
-
-- **A clear inside the debounced watcher** reproduces the hiding but not the suppression. For
-  the length of the debounce the previous search's Options stay listed, auto-highlighted and
-  committable. Dropping from `al` to `a` leaves `Enter` committing a result for `al`.
-- **A reply that outlives its Query.** Moving the clear out fixes that window and leaves a
-  longer one, because the results are written after an `await`. Versioning the *requests* does
-  not close it: a token minted when a request is issued cannot invalidate anything during the
-  debounce that follows a keystroke, since no newer request exists there yet. The version has to
-  advance when the input changes. That is why `request++` sits in the undebounced watcher and
-  the debounced body only *reads* it.
-- **A field that lies while it waits.** Between crossing the gate and the request starting,
-  `items` is empty and nothing is loading, so `emptyText` reads "No results" before anything has
-  been asked for. The undebounced watcher sets `loading` to cover it.
-
-Worth recording, because it cost three rounds to see: a derived value replaced by consumer code
-stops being derived, and every write site then has to re-derive it at the moment it writes. The
-failures were not in the condition, which was right from the start, but in *when* it was read.
-
-**`emptyText` has to move too.** Below the gate the component sees an empty list and no loading,
-so it says "No results" — which is false, and it is the default. Only the consumer knows the
-threshold, so only the consumer can word it:
+Below the minimum the component sees an empty list and no loading, so it says "No results", which is
+false. Only the consumer knows the minimum, so only the consumer can word it:
 
 ```html
 :empty-text="canSearch ? 'No results' : 'Type at least 2 characters'"
 ```
 
-Those pieces are the whole cost of the removal, and the README's Async section states each of
-them as a requirement rather than an option.
+## `focus` and `blur` belong to the control
+
+They are events of the component and not native listeners on the input. Abandon runs first, so a
+consumer that validates on `blur` reads the Query that stays. `useControlFocus` reports them for `Select`
+too: see its [DESIGN.md](../select/DESIGN.md#focus-and-blur-belong-to-the-control).
 
 ## Out of scope
 
@@ -424,9 +394,8 @@ them as a requirement rather than an option.
   component, not this one.
 - **Create-new-option entry** — `freeform` already makes the typed text the value, so a
   "Create «foo»" row would be a second way to do what typing did.
-- **Inline completion** (`aria-autocomplete="both"`) — it fights (A) on every keystroke, it is
-  hostile in `freeform`, and it makes `Backspace` behave differently from every other field.
+- **Inline completion** (`aria-autocomplete="both"`) — the completed text looks like a choice that the
+  user did not make, it is hostile in `freeform`, and it makes `Backspace` behave differently from every other field.
 - **A minimum Query length** — the consumer who debounces already decides which Queries earn a
   request, so the component would hold a second copy of that number. See "Debouncing and the
-  minimum Query belong to the consumer" for the rule it cost and the two bindings that replace
-  it.
+  minimum Query belong to the consumer" for the rule it cost.

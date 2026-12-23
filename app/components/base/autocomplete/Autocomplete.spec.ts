@@ -99,7 +99,7 @@ describe('autocomplete — filtering', () => {
   })
 
   it('still filters when the user types a full Label by hand', async () => {
-    // Typing never selects, so the model stays null and the rule above does not fire.
+    // Typing never selects, so the text is a search and not the Label of a Value.
     const wrapper = mountAutocomplete()
     await type(wrapper, 'Dune Racer')
     expect(optionLabels()).toEqual(['Dune Racer'])

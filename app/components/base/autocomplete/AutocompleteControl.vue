@@ -45,7 +45,6 @@ const emit = defineEmits<{
   toggle: []
   /** The input itself: opens, never closes, so a click can place the caret. */
   open: []
-  blur: []
 }>()
 
 const attrs = useAttrs()
@@ -134,14 +133,13 @@ defineExpose({ inputRef, focus: () => inputRef.value?.focus(), selectAll })
       @input="onInput"
       @compositionend="emitQuery"
       @click="emit('open')"
-      @blur="emit('blur')"
     >
 
     <!--
       Out of the Tab order, as Select's is: one stop per filled field adds up fast on a long
       form. Select backs that up with `Delete`/`Backspace` on its closed trigger; here those
       keys edit text, and the keyboard path is select-all then `Delete`, which empties the
-      Query and clears the Value through the (A) invariant.
+      Query and clears the Value.
     -->
     <button
       v-if="canClear"

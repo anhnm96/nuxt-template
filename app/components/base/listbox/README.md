@@ -245,6 +245,7 @@ English text beside it.
 | --- | --- | --- |
 | `update:modelValue` | `V \| null` or `V[]` | The user changed the selection. |
 | `update:items` | `I[]` | The user moved an Option, with `reorderable`. A new array with the same Items. |
+| `search` | `string` | The search changed, also when `Escape` or a change of `searchable` clears it. The text has no spaces around it. |
 
 ### Slots
 
@@ -324,5 +325,5 @@ To make the box higher than 20rem, raise `max-h-*` too: `class="h-96 max-h-none"
 - **There is no hidden input,** so a native form submit does not include the value.
 - **An inline arrow for `itemValue` or `itemChildren` needs a typed parameter,** such as
   `(g: Game) => g.id`. A key needs nothing.
-- **The search text is internal.** You cannot read or set it, and a search on a server is not
-  supported.
+- **You cannot set the search text.** The `search` event reports it. A search on a server is not
+  supported: the list always narrows `items` itself.

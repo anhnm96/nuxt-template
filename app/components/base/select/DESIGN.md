@@ -162,6 +162,11 @@ disabled. ADR-0003 records this as the casting rule in reverse.
 The Search Query resets when the popup closes. (The 15 existing `:reset-filter-on-hide="false"`
 call sites were copy-paste, not a requirement.)
 
+The `search` event fires for that reset too. Here the text is always a search, so the empty text means
+"show everything" and a consumer with `externalFilter` must hear it: the next open would otherwise show
+an empty field above the results of the old search. `Autocomplete` is different. Its text can be a
+Label, so there `search` fires only for a change that the user made.
+
 All keyboard navigation operates over **Visible Options**, never over `items`.
 
 A non-empty Search Query puts the Active Option on the first enabled Visible Option each time
@@ -500,6 +505,22 @@ A mouse open does not go through `useSelect.open()`. `useListboxOpen` sees `isOp
 without it and positions the Active Option the way `ArrowDown` does. That is also why the
 blocked state reaches `Popover` as `disabled`: a guard in `open()` alone would block the
 keyboard and let a click through.
+
+## `focus` and `blur` belong to the control
+
+An open of a searchable Select moves the focus from the trigger into the popup. A native `blur` on the
+trigger fires for that, and a form that validates on `blur` would show an error before the user can
+choose. So both are events of the component, and `useControlFocus` reports them for the control and its
+popup together.
+
+- **It listens on the document.** The popup is teleported and mounts later, so no element holds both.
+- **It reports a `blur` at once when another element takes the focus.** The `blur` of one control then
+  comes before the `focus` of the next one, as with native events.
+- **It waits for a timer when no element takes the focus.** The focus often comes back at once: the
+  clear button unmounts under the pointer, and a Popover gives the focus back in a timer when it closes.
+- **A switch to another window reports nothing**, because the document keeps its focused element.
+- **The events have no payload.** The native event can come from the search field, so its target would
+  say nothing about the control.
 
 ## Why the search field carries `size="1"`
 

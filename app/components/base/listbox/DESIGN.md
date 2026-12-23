@@ -124,7 +124,7 @@ The two halves are separate on purpose.
   not content, so no host freezes it, and the context saves a prop through each host's popup.
 
 `AutocompletePopup` is the reason. It freezes what it draws from the moment the popup starts to
-close, because Abandon writes both models during the leave transition, and a live list would
+close, because Abandon restores the Label during the leave transition, and a live list would
 change from "No results" to every Option while it fades. A `ListboxView` that read `groups` from
 the list itself could not be frozen from outside. A `ListboxView` that takes `groups` as a prop
 draws whatever snapshot its host passes.
@@ -576,8 +576,8 @@ calls `onOptionPress(index)` when the host gives it.
   Segment of one field. See `base/time-picker/DESIGN.md`.
 - **`Menu`.** A menu is not a listbox
   ([ADR-0009](../../../../docs/adr/0009-menus-are-menus-not-listboxes.md)).
-- **`loadMore` and `externalFilter` on `Listbox`.** The view and `useListEnd` can do the first. The
-  second needs a search that the consumer can read. No consumer needs them yet.
+- **`loadMore` and `externalFilter` on `Listbox`.** The view and `useListEnd` can do the first, and the
+  `search` event gives a consumer what the second needs. No consumer needs them yet.
 - **An event that names the moved Option.** `v-model:items` has the whole new order. An event would help
   a server that saves one move at a time, and nothing needs that yet.
 - **A hidden input for a native form submit.** `Select` has none either.

@@ -125,8 +125,9 @@ export interface UseOptionListOptions<T> {
   /** Base id for the control; Option ids derive from it. */
   id: MaybeRefOrGetter<string>
   /**
-   * The text Options are matched against. Owned by the host: a Select resets it when the
-   * popup closes, an Autocomplete models it and keeps it. See CONTEXT.md — Search Query, Query.
+   * The text Options are matched against. Owned by the host: a Select resets it when the popup
+   * closes, and an Autocomplete gives its Query only while that is a search. See CONTEXT.md —
+   * Search Query, Query.
    */
   query?: MaybeRefOrGetter<string>
   /**
@@ -135,9 +136,8 @@ export interface UseOptionListOptions<T> {
    */
   filterFn?: MaybeRefOrGetter<FilterFn<T> | undefined>
   /**
-   * Render every Option untouched, whatever the Query holds. Both hosts pass `externalFilter`
-   * through it; an Autocomplete also passes "the Query is an echo of the selected Label, not a
-   * search", which is what keeps a filled field browsable.
+   * Render every Option untouched, whatever the Query holds. The hosts pass `externalFilter`
+   * through it.
    */
   skipFilter?: MaybeRefOrGetter<boolean | undefined>
   /** The currently selected Values — zero or one for a single-select, many for a multiple. */

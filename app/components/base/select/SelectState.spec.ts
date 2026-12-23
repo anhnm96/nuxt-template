@@ -1,6 +1,7 @@
-import { mount } from '@vue/test-utils'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
+import Popover from '../popover/Popover.vue'
 import Select from './Select.vue'
 
 interface Game { gameId: string, gameName: string }
@@ -10,10 +11,11 @@ const games: Game[] = [
   { gameId: 'g2', gameName: 'Battle Chasm' },
 ]
 
-function mountSelect(props: Record<string, any> = {}) {
+function mountSelect(props: Record<string, any> = {}, slots: Record<string, any> = {}) {
   addPopoverHost()
   return mount(Select, {
     props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', ...props },
+    slots,
     attachTo: document.body,
     global: mountGlobal(),
   })
@@ -23,9 +25,18 @@ function trigger(wrapper: ReturnType<typeof mountSelect>) {
   return wrapper.get('[data-slot="select-trigger"]')
 }
 
-afterEach(() => {
+/** The search field in the popup. */
+function searchField() {
+  return document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+}
+
+afterEach(async () => {
   removePopoverHosts()
+  // A Popover that closed gives the focus back in a timer, which must not run in the next test.
+  await sleep()
 })
+// After the hook above, because the last `afterEach` runs first.
+enableAutoUnmount(afterEach)
 
 describe('select — blocked while loading', () => {
   it('refuses to open when loading with no items, and says so without disabling', async () => {
@@ -300,11 +311,109 @@ describe('select — custom #search slot', () => {
     })
     await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
     await nextTick()
-    const field = document.querySelector('[data-slot="select-search"] input')!
     // One ArrowDown must advance exactly one option, not two.
-    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    searchField().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
     await nextTick()
     expect(document.querySelector('[role="option"][data-active]')?.textContent?.trim()).toBe('Battle Chasm')
+  })
+})
+
+describe('select — `search`', () => {
+  async function type(text: string) {
+    searchField().value = text
+    searchField().dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+  }
+
+  it('fires for each change of the Search Query, and for its reset on close', async () => {
+    const wrapper = mountSelect({ searchable: true, externalFilter: true })
+    // The key that opens the popup is the first character of the search.
+    await trigger(wrapper).trigger('keydown', { key: 'a' })
+    await nextTick()
+    await type('al')
+    await type('al ')
+    // The list would otherwise keep the results of a search that the field no longer shows.
+    searchField().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(wrapper.emitted('search')).toEqual([['a'], ['al'], ['']])
+  })
+
+  it('does not fire for an open and a close with no search', async () => {
+    const wrapper = mountSelect({ searchable: true })
+    await trigger(wrapper).trigger('click')
+    await nextTick()
+    await trigger(wrapper).trigger('click')
+    expect(wrapper.emitted('search')).toBeUndefined()
+  })
+})
+
+describe('select — `focus` and `blur`', () => {
+  /** The control reports a `blur` in a timer when no other element takes the focus. */
+  const settle = () => sleep(5)
+  const triggerEl = (wrapper: ReturnType<typeof mountSelect>) => trigger(wrapper).element as HTMLButtonElement
+
+  it('fires neither when the focus moves into the popup and back', async () => {
+    const wrapper = mountSelect({ searchable: true })
+    triggerEl(wrapper).focus()
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    expect(document.activeElement).toBe(searchField())
+    searchField().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await settle()
+    expect(document.activeElement).toBe(triggerEl(wrapper))
+    expect(wrapper.emitted('focus')).toHaveLength(1)
+    expect(wrapper.emitted('blur')).toBeUndefined()
+
+    triggerEl(wrapper).blur()
+    await settle()
+    expect(wrapper.emitted('focus')).toHaveLength(1)
+    expect(wrapper.emitted('blur')).toHaveLength(1)
+  })
+
+  it('does not fire when the clear button takes the focus and unmounts', async () => {
+    const wrapper = mountSelect({ clearable: true, modelValue: 'g1' })
+    triggerEl(wrapper).focus()
+    const clear = wrapper.get<HTMLButtonElement>('[data-slot="clear"]')
+    clear.element.focus()
+    await clear.trigger('click')
+    await wrapper.setProps({ modelValue: null })
+    await settle()
+    expect(document.activeElement).toBe(triggerEl(wrapper))
+    expect(wrapper.emitted('focus')).toHaveLength(1)
+    expect(wrapper.emitted('blur')).toBeUndefined()
+  })
+
+  it('fires `blur` before the `focus` of the next control', async () => {
+    const log: string[] = []
+    const mountLogged = (name: string) => triggerEl(mountSelect({
+      onFocus: () => log.push(`focus ${name}`),
+      onBlur: () => log.push(`blur ${name}`),
+    }))
+    // The second one mounts first, so the order of the mounts does not give the answer.
+    const next = mountLogged('2')
+    const first = mountLogged('1')
+    first.focus()
+    next.focus()
+    expect(log).toEqual(['focus 1', 'blur 1', 'focus 2'])
+  })
+
+  it('does not fire `blur` when the focus moves into a Popover in the popup', async () => {
+    const wrapper = mountSelect({ searchable: true }, {
+      search: () => h(Popover, { open: true }, {
+        default: () => h('input', { 'data-testid': 'outer' }),
+        popover: () => h('input', { 'data-testid': 'nested' }),
+      }),
+    })
+    const field = (id: string) => document.querySelector<HTMLInputElement>(`[data-testid="${id}"]`)!
+    triggerEl(wrapper).focus()
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    await nextTick()
+    // The teleport puts it beside the popup and not inside it.
+    expect(document.querySelector('[data-slot="select-popover"]')!.contains(field('nested'))).toBe(false)
+    field('nested').focus()
+    await settle()
+    expect(wrapper.emitted('blur')).toBeUndefined()
   })
 })
 
@@ -326,13 +435,12 @@ describe('select — renders', () => {
     })
     await trigger(wrapper).trigger('click')
     await nextTick()
-    const owner = searchable ? document.querySelector('[data-slot="select-search"] input')! : trigger(wrapper).element
+    const owner = searchable ? searchField() : trigger(wrapper).element
     const before = owner.getAttribute('aria-activedescendant')
     updated = 0
     owner.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
     await nextTick()
     expect(owner.getAttribute('aria-activedescendant')).not.toBe(before)
     expect(updated).toBe(2)
-    wrapper.unmount()
   })
 })

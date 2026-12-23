@@ -191,30 +191,57 @@ pass more: `:virtual="{ overscan: 10 }"`. Each one adds two Rows to the document
   better. In `multiple`, resolved labels are joined and any unresolved ones are counted as `+N`
   so the trigger never under-reports the selection.
 
-**Server-side search.** `externalFilter` tells the Select not to narrow `items` itself. The
-component emits nothing for the query, so the `#search` slot is the only way to reach it. The
-slot hands you the ref, and you re-declare the field, its name and its ARIA wiring:
+**Server-side search.** `externalFilter` tells the Select not to narrow `items` itself. The `search`
+event gives you the Search Query without the spaces around it. Debounce the request yourself:
 
 ```vue
+<script setup lang="ts">
+const game = shallowRef<Game | null>(null)
+const results = ref<Game[]>([])
+const pending = ref(false)
+let term = ''
+
+const request = useDebounceFn(async () => {
+  const asked = term
+  try {
+    const found = await searchGames(asked)
+    if (asked === term) results.value = found
+  } finally {
+    if (asked === term) pending.value = false
+  }
+}, 300)
+
+function onSearch(text: string) {
+  term = text
+  pending.value = true
+  request()
+}
+
+// The first Options, before any search.
+onMounted(() => onSearch(''))
+</script>
+
 <template>
   <Select
-    v-model="id" searchable external-filter
+    v-model="game" searchable external-filter
     :items="results" :loading="pending"
-    item-label="name" item-value="id"
+    item-label="name" item-key="id"
+    @search="onSearch"
   >
-    <template #search="{ query, listboxId, activeDescendantId }">
-      <input
-        v-model="query.value"
-        type="text" role="combobox" aria-label="Game" aria-expanded="true" :size="1"
-        aria-autocomplete="list" autocomplete="off"
-        :aria-controls="listboxId" :aria-activedescendant="activeDescendantId"
-        class="inputtext initial:py-1.5 initial:text-sm"
-        @input="onSearch(query.value)"
-      >
+    <template v-if="game" #value>
+      <span class="truncate">{{ game.name }}</span>
     </template>
   </Select>
 </template>
 ```
+
+- **A close after a search fires `search` with an empty text.** The popup resets the Search Query when
+  it closes, so this is when the first Options come back. Without it, the next open would show an empty
+  field above the results of the old search.
+- **The trigger needs its Label from somewhere else.** It reads the Label from `items`, and a search
+  replaces them. `item-key` without `item-value` makes `v-model` hold the whole Item, so the `#value`
+  slot can show its name. Do not add the Item to `items` for this: it is then the first Option of each
+  search, and `Enter` selects it again.
 
 ## Loading more
 
@@ -290,10 +317,10 @@ async function loadMore() {
 | Event | Payload | When |
 | --- | --- | --- |
 | `update:modelValue` | `V[]` or `V \| null` | An Option is selected or deselected, or the selection is cleared. |
+| `search` | `string` | The Search Query changed, also when a close resets it after a search. The text has no spaces around it. See [Loading and async](#loading-and-async). |
+| `focus`, `blur` | — | The focus entered or left the control. A move between the trigger and the popup fires neither, and a switch to another window fires neither. |
 
 `SelectAction` has the prop `disabled` and the event `select`. See [Action Row](#action-row).
-
-There is no event for the Search Query. See [Gotchas](#gotchas).
 
 A default in `code` that starts with `listbox.` is an i18n key in the `common` locale files, with its
 English text beside it.
@@ -308,7 +335,8 @@ English text beside it.
 | `loading` | — | The spinner shown while blocked. |
 | `action` | `active`, `query` | Adds a Row after the Options, pinned at the bottom. Put a `SelectAction` in it. See [Action Row](#action-row). |
 
-The `#search` slot has no `onKeydown` prop on purpose — the container already handles keydown,
+Use the `#search` slot for a field that looks different, and not to read the Search Query: that is the
+`search` event. The slot has no `onKeydown` prop on purpose — the container already handles keydown,
 and binding it to your field too would handle every key twice.
 
 ```vue
@@ -428,6 +456,5 @@ with `aria-checked`. The action Row is the `option` in `listbox-trailing`.
 - **A Button size class does not size the trigger.** `.select-trigger` comes after `.btn-sm`
   in the same CSS layer, so its padding wins. Use utility classes such as `py-1`.
 - **`Tab` closes without committing.** Moving focus is not choosing.
-- **There is no `update:search` emit.** `externalFilter` exists, but the Search Query is
-  reachable only through the `#search` slot, which means re-declaring the field and its ARIA
-  wiring to read a string.
+- **You cannot set the Search Query.** The `search` event reports it. Only the `#search` slot gets the
+  ref.

@@ -5,9 +5,8 @@ import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popo
 import Autocomplete from './Autocomplete.vue'
 
 /**
- * The (A) invariant and everything derived from it: Dirty Query, Last Commit, Abandon, clear.
- * See ADR-0012 — these are the rules every exit path shares, and they are the reason the
- * component can carry two models without them disagreeing.
+ * When the Value changes, and everything derived from it: Dirty Query, Last Commit, Abandon, clear.
+ * See ADR-0012 — these are the rules every exit path shares.
  */
 
 interface Game { gameId: string, gameName: string }
@@ -56,6 +55,15 @@ async function clickOption(label: string) {
   await nextTick()
 }
 
+/** Moves the focus out of the field, as a click on the page does. */
+async function leave(wrapper: Wrapper) {
+  const field = input(wrapper).element as HTMLInputElement
+  field.focus()
+  field.blur()
+  // The control waits for one task, because the focus can come back at once.
+  await sleep()
+}
+
 /** The last Value the component emitted, or `undefined` if it never emitted one. */
 function lastValue(wrapper: Wrapper) {
   const emitted = wrapper.emitted('update:modelValue')
@@ -71,7 +79,7 @@ afterEach(() => {
   removePopoverHosts()
 })
 
-describe('autocomplete — the (A) invariant', () => {
+describe('autocomplete — the Value and the text', () => {
   it('sets both models when an Option is committed', async () => {
     const wrapper = mountAutocomplete()
     await type(wrapper, 'Dune')
@@ -80,18 +88,75 @@ describe('autocomplete — the (A) invariant', () => {
     expect(value(wrapper)).toBe('Dune Racer')
   })
 
-  it('clears the Value the moment the text stops describing it', async () => {
+  it('keeps the Value while the user edits a part of the text', async () => {
     const wrapper = mountAutocomplete({ modelValue: 'g1' })
     expect(value(wrapper)).toBe('Alpha Strike')
     await type(wrapper, 'Alpha Strik')
-    expect(lastValue(wrapper)).toBeNull()
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    expect(value(wrapper)).toBe('Alpha Strik')
   })
 
-  it('does not clear the Value when nothing was set', async () => {
+  it('clears the Value one time when the user empties the text', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g1' })
+    await type(wrapper, 'A')
+    await type(wrapper, '')
+    expect(wrapper.emitted('update:modelValue')).toEqual([[null]])
+  })
+
+  it('clears the Value on the first edit in Freeform, where the text is the value', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g1', freeform: true })
+    await type(wrapper, 'Alpha Strik')
+    expect(wrapper.emitted('update:modelValue')).toEqual([[null]])
+  })
+
+  it('emits nothing when there is no Value to clear', async () => {
     const wrapper = mountAutocomplete()
     await type(wrapper, 'Al')
-    // (A) only has something to undo when the model holds a Value.
+    await type(wrapper, '')
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('emits nothing when the user chooses the same Option again', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g1' })
+    await type(wrapper, 'Alph')
+    await clickOption('Alpha Strike')
+    expect(value(wrapper)).toBe('Alpha Strike')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('narrows the list by the edited text, and still marks the Selected Option', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g1' })
+    const options = () => [...document.querySelectorAll('[role="option"]')]
+    await type(wrapper, 'Alph')
+    expect(options().map(option => option.textContent?.trim())).toEqual(['Alpha Strike'])
+    expect(options()[0]!.getAttribute('aria-selected')).toBe('true')
+    // A full Label that the user types is a search too, also the Label of the Value.
+    await type(wrapper, 'Alpha Strike')
+    expect(options()).toHaveLength(1)
+  })
+
+  it('keeps the edited text when new `items` hold the Value again', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g1' })
+    await type(wrapper, 'Alph')
+    await wrapper.setProps({ items: games.map(game => ({ ...game })) })
+    expect(value(wrapper)).toBe('Alph')
+  })
+
+  it('does not select the text when the first keystroke opens a filled field', async () => {
+    // The next keystroke would replace the first one.
+    const wrapper = mountAutocomplete({ modelValue: 'g1' })
+    const selected = () => {
+      const { value, selectionStart, selectionEnd } = input(wrapper).element as HTMLInputElement
+      return value.slice(selectionStart!, selectionEnd!)
+    }
+    await type(wrapper, 'Alph')
+    await nextTick()
+    expect(selected()).toBe('')
+
+    await leave(wrapper)
+    await input(wrapper).trigger('click')
+    await nextTick()
+    expect(selected()).toBe('Alpha Strike')
   })
 
   it('re-echoes the Label when the parent changes the Value', async () => {
@@ -102,19 +167,19 @@ describe('autocomplete — the (A) invariant', () => {
 })
 
 describe('autocomplete — Abandon', () => {
-  it('restores the Last Commit when a Dirty Query is abandoned', async () => {
+  // A consumer acts on each Value it gets: in most forms, a new country clears its city.
+  it('puts the Label back and emits no Value', async () => {
     const wrapper = mountAutocomplete({ modelValue: 'g1' })
     await type(wrapper, 'Alph')
-    expect(lastValue(wrapper)).toBeNull()
-    await input(wrapper).trigger('blur')
-    expect(lastValue(wrapper)).toBe('g1')
+    await leave(wrapper)
     expect(value(wrapper)).toBe('Alpha Strike')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
   it('keeps the text in Freeform instead of restoring', async () => {
     const wrapper = mountAutocomplete({ modelValue: 'g1', freeform: true })
     await type(wrapper, 'Something else')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(value(wrapper)).toBe('Something else')
     expect(lastValue(wrapper)).toBeNull()
   })
@@ -124,17 +189,17 @@ describe('autocomplete — Abandon', () => {
     // the field had no "off".
     const wrapper = mountAutocomplete({ modelValue: 'g1' })
     await type(wrapper, '')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(value(wrapper)).toBe('')
     expect(lastValue(wrapper)).toBeNull()
   })
 
-  it('does not resurrect a Last Commit that an empty Query discarded', async () => {
+  it('does not bring back a Value that an empty Query cleared', async () => {
     const wrapper = mountAutocomplete({ modelValue: 'g1' })
     await type(wrapper, '')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     await type(wrapper, 'zzz')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(value(wrapper)).toBe('')
     expect(lastValue(wrapper)).toBeNull()
   })
@@ -142,13 +207,13 @@ describe('autocomplete — Abandon', () => {
   it('empties a Dirty Query that never had a Last Commit', async () => {
     const wrapper = mountAutocomplete()
     await type(wrapper, 'zzz')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(value(wrapper)).toBe('')
   })
 
   it('leaves a coherent field alone', async () => {
     const wrapper = mountAutocomplete({ modelValue: 'g2' })
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(value(wrapper)).toBe('Battle Chasm')
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
@@ -166,7 +231,7 @@ describe('autocomplete — clearing', () => {
     const wrapper = mountAutocomplete({ modelValue: 'g1', clearable: true })
     await wrapper.get('[data-slot="clear"]').trigger('click')
     await type(wrapper, 'zz')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(value(wrapper)).toBe('')
   })
 
@@ -218,6 +283,25 @@ describe('autocomplete — auto-highlight', () => {
     // `Chasm` contains `has`, but nothing starts with it — so `Enter` means "use my text".
     const wrapper = mountAutocomplete()
     await type(wrapper, 'has')
+    expect(activeLabel(wrapper)).toBeUndefined()
+  })
+
+  it('reads the new text and its matches when the parent holds the Query', async () => {
+    // The parent gives the new text back only when it renders, so the old one is still there until then.
+    const wrapper: Wrapper = mountAutocomplete({
+      'items': [{ gameId: 'a', gameName: 'Abc' }, { gameId: 'b', gameName: 'Bac' }],
+      'query': '',
+      'onUpdate:query': (query: string) => wrapper.setProps({ query }),
+    })
+    await type(wrapper, 'bac')
+    expect(activeLabel(wrapper)).toBe('Bac')
+    // The first match is now `Abc`, which does not start with the text.
+    await type(wrapper, 'b')
+    expect(activeLabel(wrapper)).toBeUndefined()
+
+    await type(wrapper, 'bac')
+    // `Bac` still matches, and does not start with this text either.
+    await type(wrapper, 'ac')
     expect(activeLabel(wrapper)).toBeUndefined()
   })
 
@@ -360,7 +444,7 @@ describe('autocomplete — closing', () => {
     const wrapper = mountAutocomplete({ modelValue: 'g1' })
     await type(wrapper, 'zzz')
     expect(input(wrapper).attributes('aria-expanded')).toBe('true')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(input(wrapper).attributes('aria-expanded')).toBe('false')
     expect(value(wrapper)).toBe('Alpha Strike')
   })
@@ -368,45 +452,51 @@ describe('autocomplete — closing', () => {
 
 describe('autocomplete — Abandon with an unresolved Value', () => {
   /**
-   * A Value set before its Items arrive resolves to no Option, so there is no Last Commit to
-   * restore. Abandoning must still put the Value back: the consumer loaded `items`
-   * asynchronously, which is a supported shape, and the field looks empty for that whole
-   * window — so a stray keystroke inside it would otherwise destroy the Value for good.
+   * A Value set before its Items arrive has no Label, and the field looks empty for that whole
+   * window. The consumer loaded `items` asynchronously, which is a supported shape, so a stray
+   * keystroke inside the window must not destroy the Value.
    */
-  it('restores a Value whose Item never arrived', async () => {
+  it('goes back to empty and keeps a Value whose Item never arrived', async () => {
     const wrapper = mountAutocomplete({ items: [], modelValue: 'g1', loading: true })
     expect(value(wrapper)).toBe('')
 
     await type(wrapper, 'x')
-    expect(lastValue(wrapper)).toBeNull()
-
-    await input(wrapper).trigger('blur')
-    expect(lastValue(wrapper)).toBe('g1')
+    await leave(wrapper)
     // Nothing knows the Label yet, so the field goes back to exactly where it was.
     expect(value(wrapper)).toBe('')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
-  it('labels the restored Value once the Items land', async () => {
+  it('labels the Value once the Items land', async () => {
     const wrapper = mountAutocomplete({ items: [], modelValue: 'g1', loading: true })
     await type(wrapper, 'x')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
 
     await wrapper.setProps({ items: games, loading: false })
     expect(value(wrapper)).toBe('Alpha Strike')
-    expect(lastValue(wrapper)).toBe('g1')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('does not label it over an edit, and labels it when the user leaves', async () => {
+    const wrapper = mountAutocomplete({ items: [], modelValue: 'g1', loading: true })
+    await type(wrapper, 'x')
+    await wrapper.setProps({ items: games, loading: false })
+    expect(value(wrapper)).toBe('x')
+    await leave(wrapper)
+    expect(value(wrapper)).toBe('Alpha Strike')
   })
 
   it('prefers the resolved Option when there is one', async () => {
     const wrapper = mountAutocomplete({ modelValue: 'g1' })
     await type(wrapper, 'zz')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(value(wrapper)).toBe('Alpha Strike')
   })
 
   it('does not restore in Freeform, where the text is the value', async () => {
     const wrapper = mountAutocomplete({ items: [], modelValue: 'g1', loading: true, freeform: true })
     await type(wrapper, 'my own text')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(value(wrapper)).toBe('my own text')
     expect(lastValue(wrapper)).toBeNull()
   })
@@ -414,9 +504,9 @@ describe('autocomplete — Abandon with an unresolved Value', () => {
   it('does not restore after an empty Query cleared the field', async () => {
     const wrapper = mountAutocomplete({ items: [], modelValue: 'g1', loading: true })
     await type(wrapper, '')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     await type(wrapper, 'x')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(lastValue(wrapper)).toBeNull()
   })
 
@@ -424,7 +514,7 @@ describe('autocomplete — Abandon with an unresolved Value', () => {
     const wrapper = mountAutocomplete({ items: [], modelValue: 'g1', loading: true, clearable: true })
     await wrapper.get('[data-slot="clear"]').trigger('click')
     await type(wrapper, 'x')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(lastValue(wrapper)).toBeNull()
     expect(value(wrapper)).toBe('')
   })
@@ -443,7 +533,7 @@ describe('autocomplete — the parent clears the Value', () => {
     // The stale Label made this a Dirty Query, so Abandon used to undo the parent's reset.
     const wrapper = mountAutocomplete({ modelValue: 'g1' })
     await wrapper.setProps({ modelValue: null })
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(lastValue(wrapper)).toBeUndefined()
     expect(value(wrapper)).toBe('')
   })
@@ -452,7 +542,7 @@ describe('autocomplete — the parent clears the Value', () => {
     const wrapper = mountAutocomplete({ modelValue: 'g1' })
     await wrapper.setProps({ modelValue: null })
     await type(wrapper, 'zz')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(lastValue(wrapper)).toBeUndefined()
     expect(value(wrapper)).toBe('')
   })
@@ -464,7 +554,7 @@ describe('autocomplete — the parent clears the Value', () => {
     await wrapper.setProps({ items: other, modelValue: null })
     expect(value(wrapper)).toBe('')
     await type(wrapper, 'Xen')
-    await input(wrapper).trigger('blur')
+    await leave(wrapper)
     expect(lastValue(wrapper)).toBeUndefined()
   })
 
@@ -482,22 +572,200 @@ describe('autocomplete — the parent clears the Value', () => {
     expect(value(wrapper)).toBe('my own text')
   })
 
-  it('still restores the Last Commit when the user cleared it, not the parent', async () => {
+  it('clears an edit with it', async () => {
     const wrapper = mountAutocomplete({ modelValue: 'g1' })
     await type(wrapper, 'Alph')
-    await input(wrapper).trigger('blur')
-    expect(lastValue(wrapper)).toBe('g1')
+    await wrapper.setProps({ modelValue: null })
+    expect(value(wrapper)).toBe('')
+    await leave(wrapper)
+    expect(value(wrapper)).toBe('')
   })
 
-  it('still restores across an externalFilter search that replaced items', async () => {
+  // With `itemKey` beside `itemValue`, a Value gets its Key from `items`, and has none without its Item.
+  it.each([undefined, 'gameName'])('still puts the Label back across an externalFilter search that replaced items, with `itemKey: %s`', async (itemKey) => {
     // `items` is the current results, not the dataset — a Last Commit missing from them is
     // normal here and must not be mistaken for a swapped dataset.
-    const wrapper = mountAutocomplete({ externalFilter: true, modelValue: 'g1' })
+    const wrapper = mountAutocomplete({ externalFilter: true, modelValue: 'g1', itemKey })
     expect(value(wrapper)).toBe('Alpha Strike')
     await type(wrapper, 'dun')
     await wrapper.setProps({ items: [games[2]!] })
-    await input(wrapper).trigger('blur')
-    expect(lastValue(wrapper)).toBe('g1')
+    await leave(wrapper)
+    expect(value(wrapper)).toBe('Alpha Strike')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+})
+
+describe('autocomplete — the parent does not keep a choice', () => {
+  /** A bound `v-model` whose handler does not write the Value back, or resets it in the same tick. */
+  function mountRefusing(props: Record<string, any> = {}) {
+    const chosen: unknown[] = []
+    const wrapper = mountAutocomplete({ 'modelValue': null, 'onUpdate:modelValue': (value: unknown) => chosen.push(value), ...props })
+    return { wrapper, chosen }
+  }
+
+  async function choose(wrapper: Wrapper, text: string, label: string) {
+    await type(wrapper, text)
+    await clickOption(label)
+    await nextTick()
+  }
+
+  it('empties the text, so a page can add each choice to a list', async () => {
+    const { wrapper, chosen } = mountRefusing()
+    await choose(wrapper, 'Dune', 'Dune Racer')
+    expect(chosen).toEqual(['g4'])
+    expect(value(wrapper)).toBe('')
+
+    // With the Label still there, `Enter` would not submit the form.
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true })
+    input(wrapper).element.dispatchEvent(enter)
+    expect(enter.defaultPrevented).toBe(false)
+    await leave(wrapper)
+    expect(value(wrapper)).toBe('')
+  })
+
+  it('empties the text when the parent clears an older Value for the choice', async () => {
+    const wrapper: Wrapper = mountAutocomplete({
+      'modelValue': 'g1',
+      'onUpdate:modelValue': () => wrapper.setProps({ modelValue: null }),
+    })
+    await choose(wrapper, 'Dune', 'Dune Racer')
+    expect(value(wrapper)).toBe('')
+  })
+
+  it('shows the Label of the Value that stays, also when a search replaced its Item', async () => {
+    const { wrapper } = mountRefusing({ modelValue: 'g1', externalFilter: true })
+    await type(wrapper, 'Dune')
+    await wrapper.setProps({ items: [games[2]!] })
+    await clickOption('Dune Racer')
+    await nextTick()
+    expect(value(wrapper)).toBe('Alpha Strike')
+  })
+
+  it('shows the new Label when the parent takes the Value later', async () => {
+    const { wrapper } = mountRefusing({ modelValue: 'g1' })
+    await choose(wrapper, 'Dune', 'Dune Racer')
+    await wrapper.setProps({ modelValue: 'g4' })
+    expect(value(wrapper)).toBe('Dune Racer')
+  })
+})
+
+describe('autocomplete — the parent sets another Value', () => {
+  it('ends the edit and shows the new Label', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g1' })
+    await type(wrapper, 'Alph')
+    await wrapper.setProps({ modelValue: 'g2' })
+    expect(value(wrapper)).toBe('Battle Chasm')
+    // The text is a Label again, so the list shows every Option.
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(games.length)
+    await leave(wrapper)
+    expect(value(wrapper)).toBe('Battle Chasm')
+  })
+
+  it('does not take an equal object for another Value', async () => {
+    // A parent that builds the object in its template gives a new one on each render.
+    const wrapper = mountAutocomplete({ itemValue: undefined, itemKey: 'gameId', modelValue: { ...games[0]! } })
+    await type(wrapper, 'Alph')
+    await wrapper.setProps({ modelValue: { ...games[0]! } })
+    expect(value(wrapper)).toBe('Alph')
+  })
+
+  it.each([false, true])('shows no text for a Value with no Item, and not the Label of the old one, with an edit: %s', async (isEdited) => {
+    const wrapper = mountAutocomplete({ modelValue: 'g1' })
+    if (isEdited) await type(wrapper, 'Alph')
+    await wrapper.setProps({ modelValue: 'unknown' })
+    expect(value(wrapper)).toBe('')
+    await type(wrapper, 'x')
+    await leave(wrapper)
+    expect(value(wrapper)).toBe('')
+  })
+})
+
+describe('autocomplete — the text changes together with the Value', () => {
+  it('keeps a text that the parent gives with the Value', async () => {
+    // A draft that a Freeform field opens again.
+    const wrapper: Wrapper = mountAutocomplete({
+      'freeform': true,
+      'modelValue': 'g1',
+      'query': 'Alpha Strike',
+      'onUpdate:query': (query: string) => wrapper.setProps({ query }),
+    })
+    await wrapper.setProps({ modelValue: null, query: 'my own text' })
+    expect(value(wrapper)).toBe('my own text')
+  })
+
+  it('keeps an edit that makes the parent clear the Value', async () => {
+    const wrapper: Wrapper = mountAutocomplete({
+      modelValue: 'g1',
+      onSearch: () => wrapper.setProps({ modelValue: null }),
+    })
+    await type(wrapper, 'Alph')
+    expect(value(wrapper)).toBe('Alph')
+  })
+})
+
+describe('autocomplete — `search`', () => {
+  it('fires for each edit, with the text without the spaces around it', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g1' })
+    await type(wrapper, 'Du')
+    await type(wrapper, ' Du ')
+    await type(wrapper, 'Dun')
+    await type(wrapper, '')
+    expect(wrapper.emitted('search')).toEqual([['Du'], ['Dun'], ['']])
+  })
+
+  it('does not fire for a Label that the component writes', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g1' })
+    await wrapper.setProps({ modelValue: 'g2' })
+    await type(wrapper, 'Du')
+    await clickOption('Dune Racer')
+    await type(wrapper, 'zz')
+    await leave(wrapper)
+    await wrapper.setProps({ modelValue: null })
+    expect(wrapper.emitted('search')).toEqual([['Du'], ['zz']])
+  })
+
+  it('fires for the clear button, which empties the text', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g1', clearable: true })
+    await wrapper.get('[data-slot="clear"]').trigger('click')
+    expect(wrapper.emitted('search')).toEqual([['']])
+  })
+})
+
+describe('autocomplete — `focus` and `blur`', () => {
+  it('fires each one time for a visit, and `blur` after Abandon', async () => {
+    let queryAtBlur: unknown
+    const wrapper = mountAutocomplete({
+      modelValue: 'g1',
+      clearable: true,
+      onBlur: () => (queryAtBlur = wrapper.emitted('update:query')?.at(-1)?.[0]),
+    })
+    const field = input(wrapper).element as HTMLInputElement
+    field.focus()
+    await type(wrapper, 'Alph')
+    expect(wrapper.emitted('focus')).toHaveLength(1)
+    expect(wrapper.emitted('blur')).toBeUndefined()
+
+    await leave(wrapper)
+    expect(wrapper.emitted('focus')).toHaveLength(1)
+    expect(wrapper.emitted('blur')).toHaveLength(1)
+    expect(queryAtBlur).toBe('Alpha Strike')
+  })
+
+  it('keeps the edit and the popup when the user switches to another window', async () => {
+    const wrapper = mountAutocomplete({ modelValue: 'g1' })
+    const field = input(wrapper).element as HTMLInputElement
+    field.focus()
+    await type(wrapper, 'Alph')
+    // The input loses the focus, and stays the focused element of its document.
+    field.dispatchEvent(new FocusEvent('blur'))
+    field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    await sleep()
+    expect(value(wrapper)).toBe('Alph')
+    expect(input(wrapper).attributes('aria-expanded')).toBe('true')
+    expect(wrapper.emitted('blur')).toBeUndefined()
+
+    // The user comes back, and leaves the field for real.
+    await leave(wrapper)
     expect(value(wrapper)).toBe('Alpha Strike')
   })
 })

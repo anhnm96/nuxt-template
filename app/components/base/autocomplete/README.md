@@ -1,7 +1,7 @@
 # Autocomplete
 
 A text input that offers Options as you type. The input is the control: it holds focus, carries
-`role="combobox"`, and shows either the Label of the chosen Option or whatever you typed.
+`role="combobox"`, and shows either the Label of the Selected Option or whatever you typed.
 
 ```vue
 <script setup lang="ts">
@@ -33,14 +33,21 @@ An Autocomplete carries a Value **and** a Query, and they never narrow each othe
 
 | model | type | holds |
 | --- | --- | --- |
-| `v-model` | `Value \| null` | the chosen Option's Value |
+| `v-model` | `Value \| null` | the Selected Option's Value |
 | `v-model:query` | `string` | the input's visible text |
 
-They are kept consistent by one invariant: **`modelValue` is non-null only while `query` is
-exactly the Label of the selected Option.** Editing the text after choosing clears the Value, so
-the two can never disagree about what the field holds.
+**Without `freeform`, `v-model` changes only when the user chooses an Option or empties the text.** While
+the user edits a part of the text, the Value stays. If they leave without a choice, the Label comes back and `v-model`
+emits nothing, so a field that depends on the Value keeps its own.
 
-That makes reading the field unambiguous:
+| the user | without `freeform` | with `freeform` |
+| --- | --- | --- |
+| edits a part of the text | the Value stays | the Value becomes `null` |
+| empties the text | the Value becomes `null` | the Value becomes `null` |
+| chooses an Option | the new Value | the new Value |
+
+In a Freeform field the text is the value, so an old Value must not stay beside it. That makes reading
+the field simple in both modes:
 
 ```vue
 <script setup lang="ts">
@@ -50,8 +57,8 @@ const cities = [{ id: 'tyo', name: 'Tokyo' }]
 const city = ref<string | null>(null)
 const cityQuery = ref('')
 
-// Constrained: read `modelValue`, and ignore the Query entirely.
-// Freeform: never both are set, so this is always the value.
+// Without `freeform`: read `modelValue` only.
+// With `freeform`: a Value is set only while the text is its Label, so this is always the value.
 const resolved = computed(() => city.value ?? cityQuery.value)
 </script>
 
@@ -68,13 +75,13 @@ const resolved = computed(() => city.value ?? cityQuery.value)
 </template>
 ```
 
-Binding `query` is optional. Bind it when you run a server search, or when `freeform` means the
-typed text is the value.
+Binding `query` is optional. Bind it when `freeform` means that the typed text is the value. For a
+server search, use the `search` event. See [Async](#async).
 
 ## Freeform
 
-Without `freeform`, the field only ever holds an Option. Leaving it with text that matches
-nothing restores whatever was last chosen.
+Without `freeform`, the field only ever holds an Option. Leaving it with text that is not a choice
+puts the Label of the last choice back.
 
 With `freeform`, text that matches nothing survives, and the consumer reads
 `modelValue ?? query`. Nothing is added to `items`, and no Option is created — `freeform` only
@@ -82,34 +89,38 @@ decides whether unmatched text is kept. The example above is a Freeform field.
 
 ## Leaving the field
 
-Blur, `Tab` and a second `Escape` all run the same rule, on a Query that no longer matches the
-model:
+Blur, `Tab` and a second `Escape` all run the same rule:
 
-| state when you leave | constrained | `freeform` |
+| state when you leave | without `freeform` | with `freeform` |
 | --- | --- | --- |
-| the text matches the chosen Option | nothing happens | nothing happens |
-| the text matches nothing, and is not empty | the last chosen Option is restored | the text is kept |
-| the text is empty | the field is cleared | the field is cleared |
+| the text is the Label of the Value | nothing happens | nothing happens |
+| the user edited the text and chose nothing | the Label comes back, with no event for `v-model` | the text stays |
+| the text is empty | the field stays empty | the field stays empty |
 
-An empty field is always treated as a deliberate clear, which is what makes select-all plus
-`Delete` a working keyboard path to emptying the field.
+An empty field is always a deliberate clear, so select-all plus `Delete` is the keyboard path to
+emptying the field.
 
-A Value whose Item has not arrived yet is restored too, without a Label — the field goes back
-to looking empty, and picks up its Label as soon as `items` can supply one.
+A Value whose Item has not arrived yet has no Label. The field then goes back to empty, keeps the
+Value, and shows the Label as soon as `items` can supply it.
 
 **Setting `v-model` to `null` yourself empties the field.** The Query goes with it, and nothing
 is left for the component to restore — so a form reset stays reset, and a dependent field that
-swaps `items` and clears its value together cannot resurrect a choice from the old list.
+swaps `items` and clears its value together cannot resurrect a choice from the old list. It works in
+the handler of `update:modelValue` too, so a page can add each choice to a list and leave the field
+empty for the next one. To set both models, write `v-model` and `v-model:query` in the same tick.
 
 Losing focus also closes the popup, and focus is left wherever you moved it — the field never
 takes it back.
 
+A switch to another window is not a leave. The popup stays open and the text stays, so a user can copy
+a name from another window and come back to a half-typed one.
+
 ## Filtering
 
-The list narrows only while `modelValue` is `null`. A non-null Value means the text is the
-Label of what you chose, not a search — so clicking into a filled field shows **every** Option
-and the field stays browsable. Opening a filled field also selects its text, so typing replaces
-the Label instead of appending to it.
+The list narrows after the user edits the text, or while there is text and no Value. Any other text
+is the Label of what you chose, not a search — so clicking into a filled field shows **every** Option
+and the field stays browsable. Opening a filled field also selects its text, so typing replaces the Label instead of
+appending to it.
 
 - `filterFn` — how an Option is matched. Defaults to a substring match on the Label or a keyword that ignores case and accents, in `items` order. Return `true`/`false`, or a score: above 0 keeps the Option and ranks it, best first.
 - `externalFilter` — you narrow `items` yourself; render them untouched.
@@ -123,76 +134,42 @@ The popup always opens, even with nothing loaded — the keystroke that starts a
 one that should show the popup. While `loading` and no Items have arrived, the popup shows a
 spinner; after that the list stays live and the chevron shows the spinner instead.
 
-**Debouncing is yours, not the component's** — and so is the minimum Query. `query` is a model
-rather than an event, so delaying it would make the visible text and the value disagree on a
-timer. The same watcher that debounces is where you decide which Queries earn a request, so the
-component has no `minQueryLength` to restate that number.
+The `search` event gives you the text to search for. It fires when the user changes the text, by an
+edit or by the clear button, and it leaves out the spaces around the text. A choice and an abandoned
+edit write a Label, which is not a search, so they fire nothing.
 
-Your search writes two things the component renders — `items` and `loading` — and gating it is
-one rule about them: **an undebounced watcher owns both, and the debounced request may only ever
-say "the results arrived".**
+**Debouncing is yours, not the component's** — and so is the minimum length. Your handler already
+decides which texts earn a request, so the component has no `minQueryLength` to restate that number.
 
-Put that rule in one place and the three ways to get this wrong all close together:
-
-- **Stale Options stay committable.** Until `items` is emptied, the previous search's Options
-  are listed, highlighted and selectable under a Query that no longer earns them. Clearing
-  inside the debounced watcher leaves that open for the debounce.
-- **A reply outlives its Query.** The request that is in flight when the user types on will
-  still return. It has to be told it no longer speaks for the field — and the version it is
-  checked against must change when the *input* changes, not when the next request is issued,
-  or the whole debounce is a blind spot.
-- **The field lies while it waits.** Between crossing the gate and the request starting,
-  `items` is empty and nothing is loading, so `emptyText` reads "No results" before anything
-  has been asked for. Setting `loading` in the undebounced watcher is what makes that honest.
-
-A chosen Option is exempt: its Label may be shorter than the gate, and a filled field still has
-to browse. Its Query is an echo rather than a search, so it starts none.
+The handler runs at once and owns `loading` and the clear. The debounced request only delivers the
+results:
 
 ```vue
 <script setup lang="ts">
-const query = ref('')
 const city = ref<string | null>(null)
 const items = ref<City[]>([])
 const loading = ref(false)
-
-/** The Query with surrounding whitespace dropped. The gate and the search both read it. */
-const term = computed(() => query.value.trim())
-/** The gate, stated once. Everything below reads it rather than repeating the number. */
+const term = ref('')
+/** The minimum length, stated once. */
 const canSearch = computed(() => term.value.length >= 2)
 
-/**
- * The input's version. It increments the moment the input changes, which is the point: a token
- * minted when the request is issued invalidates nothing during the debounce that follows a
- * keystroke, because no newer request exists there yet.
- */
-let request = 0
-
-// Undebounced. Invalidates what is in flight and owns both refs for every state but "arrived".
-watch([query, city], ([, chosen]) => {
-  request++
-  if (canSearch.value && !chosen) {
-    loading.value = true // a search is pending, so the list is not authoritative
-    return
-  }
-  loading.value = false
-  if (!chosen) items.value = [] // a chosen Option keeps its list
-})
-
-watchDebounced(query, async () => {
-  if (!canSearch.value || city.value) return
-  // Read the version rather than mint one: bound to the input that scheduled this request,
-  // and so is the term it searches for.
-  const token = request
-  const value = term.value
+const request = useDebounceFn(async () => {
+  if (!canSearch.value) return
+  const asked = term.value
   try {
-    const results = await searchCities(value)
-    if (token !== request) return
-    items.value = results
+    const results = await searchCities(asked)
+    if (asked === term.value) items.value = results
   } finally {
-    // A superseded request leaves the flag to the one that replaced it.
-    if (token === request) loading.value = false
+    if (asked === term.value) loading.value = false
   }
-}, { debounce: 300 })
+}, 300)
+
+function onSearch(text: string) {
+  term.value = text
+  loading.value = canSearch.value
+  if (!canSearch.value) items.value = []
+  request()
+}
 
 const emptyText = computed(() =>
   canSearch.value ? 'No results' : 'Type at least 2 characters')
@@ -201,28 +178,30 @@ const emptyText = computed(() =>
 <template>
   <Autocomplete
     v-model="city"
-    v-model:query="query"
     external-filter
     :loading="loading"
     :items="items"
     :empty-text="emptyText"
     item-label="name"
     item-value="id"
+    @search="onSearch"
   />
 </template>
 ```
 
-Nothing stops you gating a *local* list the same way, and there the clear is a binding rather
-than a watcher, so it is undebounced for free:
+Three lines in it are easy to lose:
 
-```html
-:items="city || query.trim().length >= 3 ? cities : []"
-```
+- **`loading` is set in the handler, not in the request.** Otherwise the field says "No results" until
+  the debounce ends, before you asked for anything.
+- **`items` is emptied in the handler too.** Until then, the Options of the previous search stay in the
+  list, and `Enter` can commit one under a text that no longer earns a search.
+- **`asked === term.value` drops an old answer.** The user can type more while a request is in flight.
 
-Weigh it first, though: a list small enough to hold in memory is usually fast enough to filter
-on every keystroke. And keep the `city ||` — without it a chosen Option whose Label is shorter
-than the gate, a two-letter Label under this three-character minimum, leaves the field unable to
-show its own list.
+A change that you make yourself fires no `search`. When a form reset sets `v-model` to `null`, call
+`onSearch('')` too. It drops an answer that is still to come, stops the spinner and empties the list.
+
+A list small enough to hold in memory needs none of this: it is usually fast enough to filter on every
+keystroke.
 
 ## Grouping
 
@@ -355,6 +334,15 @@ English text beside it.
 | `v-model` | `Value \| null` | `undefined` |
 | `v-model:query` | `string` | `''` |
 
+### Events
+
+| Event | Payload | When |
+| --- | --- | --- |
+| `update:modelValue` | `Value \| null` | The user chose an Option or emptied the text. In `freeform`, also on the first edit of a chosen Label. |
+| `update:query` | `string` | The text of the input changed, also when the component writes a Label. |
+| `search` | `string` | The user changed the text, by an edit or by the clear button. The text has no spaces around it. |
+| `focus`, `blur` | — | The focus entered or left the control. `blur` comes after an abandoned edit has its Label back. A switch to another window fires neither. |
+
 ### Slots
 
 | Slot | Props | Content |
@@ -369,7 +357,7 @@ English text beside it.
 | Member | Type | What it does |
 | --- | --- | --- |
 | `focus` | `() => void` | Focuses the input |
-| `lastCommit` | `Option \| null` | What leaving the field would restore |
+| `lastCommit` | `Option \| null` | The Option of the Value, also when `items` no longer hold it |
 
 ## Keyboard
 
@@ -384,7 +372,8 @@ The input is a text field first, so the text-editing keys keep their usual meani
 | `ArrowUp` | open; Active = Selected, else last |
 | ⌘+`ArrowDown` / ⌘+`ArrowUp` | as `ArrowDown` / `ArrowUp`. ⌘ jumps the list only while it is open |
 | `Alt`+`ArrowDown` | open, nothing Active |
-| `Escape` | restore the last chosen Option, if the text was edited |
+| `Escape` | put the Label back, if the user edited the text. In `freeform` the key passes through |
+| `Enter` | submit the form. Not while the user edits the text, except in `freeform` |
 | `Home` `End` `Delete` `Backspace` | edit the text |
 
 **Open**
@@ -395,7 +384,7 @@ The input is a text field first, so the text-editing keys keep their usual meani
 | `PageDown` / `PageUp` | ±10, clamped. With ⌘+arrow, the only keys that jump the list |
 | ⌘+`ArrowUp` / ⌘+`ArrowDown` | First / last enabled Option, on an Apple platform |
 | Ctrl+`P` / Ctrl+`N` | Move one row, on an Apple platform |
-| `Enter` | commit the Active Option and close. With nothing Active the key passes through, so a form still submits |
+| `Enter` | commit the Active Option and close. With nothing Active, the same as when closed |
 | `Escape` | close the popup, leaving the text alone |
 | `Tab` | close without committing |
 | `Alt`+`ArrowUp` | close |
@@ -456,22 +445,23 @@ Rows also carry `data-active` and `data-disabled`.
   the clear button, so the text stays clear of the chevron. A `px-*` or `pr-*` class in
   `pt.input` replaces it, and the text then runs under the chevron. Change the vertical padding
   and the text size freely.
-- **Typing after choosing emits `null` before it emits anything else.** A `watch(modelValue)`
-  that starts a request sees that `null` on every edit, including edits the user abandons. Guard
-  on the value rather than on the change.
+- **During an edit, `v-model` and the visible text differ.** The text can say `Jap` while `v-model`
+  holds the code of Japan. It lasts only while the focus is in the field, and `Enter` does not submit
+  a form until then.
 - **`freeform` with a label-only value loses the Key.** The typed text has no Item, so there is
   nothing to resolve it to. That is the trade `modelValue ?? query` makes.
 - **A Value you set must be resolvable from `items`, or the field renders empty.** The Label
   comes from the Item and nowhere else, so a Value with no matching Item shows the placeholder
   and looks unset. When you restore a saved value, seed `items` with its Item — you need the
-  Item to display it anyway. The Value itself is safe either way: leaving the field restores it
-  rather than discarding it.
+  Item to show it anyway. The Value itself is safe either way: only an empty text clears it.
 - **`itemKey` is required when `itemValue` is omitted.** Without it the whole Item becomes the
   Key, so a Value restored from JSON never resolves. The component warns once in dev.
-- **No `minQueryLength`.** The watcher that debounces your search already decides which Queries
-  are worth one, so the component would hold a second copy of that number. Gate `items` yourself
-  and bind `emptyText` with it — see "Async". Both halves matter: the second is what stops the
-  field announcing "No results" before the user has reached your threshold.
+- **No `minQueryLength`.** Your `search` handler already decides which texts are worth a request, so
+  the component would hold a second copy of that number. Empty `items` below it yourself and bind
+  `emptyText` with it — see "Async". Both halves matter: the second is what stops the field
+  announcing "No results" before the user has reached your minimum.
+- **Under `externalFilter`, the list keeps the results of the last search.** That is also true after an
+  abandoned edit, so an open can then show the results of a text that the field no longer has.
 - **No multiple selection.** One Option, or none.
 - **No inline completion.** The input never fills in the rest of a match for you.
 - **No "create new option" row.** In `freeform` the typed text is already the value, so there

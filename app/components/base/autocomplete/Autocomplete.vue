@@ -112,6 +112,19 @@ const props = withDefaults(defineProps<AutocompleteProps<I, CK, VK>>(), {
   autoHighlight: undefined,
 })
 
+const emit = defineEmits<{
+  /**
+   * The user changed the text, by an edit or by the clear button. It gets the text without the
+   * spaces around it, as `filterFn` does. A Label that the component writes is not a search, so a
+   * choice and an abandoned edit do not fire it.
+   */
+  search: [query: string]
+  /** The focus entered the control. */
+  focus: []
+  /** The focus left the control, and an abandoned edit has its Label back. */
+  blur: []
+}>()
+
 /**
  * No `default`: an uncontrolled Autocomplete starts genuinely empty rather than with a
  * fabricated value. Null means "no Option is chosen", which in Freeform is the normal state
@@ -121,8 +134,7 @@ const modelValue = defineModel<AutocompleteModel<OptionTypeOf<I, CK>, VK>>()
 
 /**
  * The Query — see CONTEXT.md. Modelled rather than internal, because in Freeform it carries
- * the value, and because a consumer running a server search needs to watch it. It never
- * resets on close: it is the input's visible text, not a filter.
+ * the value. It never resets on close: it is the input's visible text, not a filter.
  */
 const query = defineModel<string>('query', { default: '' })
 
@@ -148,6 +160,7 @@ const autocomplete = useAutocomplete<OptionTypeOf<I, CK>>({
   disabled: () => props.disabled,
   selectedValue: () => modelValue.value,
   onValueChange: value => (modelValue.value = value as AutocompleteModel<OptionTypeOf<I, CK>, VK>),
+  onSearch: text => emit('search', text),
 })
 
 const { t } = useI18n()
@@ -162,8 +175,7 @@ const labels = computed(() => ({
 /** What `ListStatus` announces. The control mounts it, so it is in the document before the popup. */
 const statusSource: ListStatusSource = {
   isInUse: () => isOpen.value,
-  // With a Selected Option, the Query is its Label and not a search.
-  query: () => autocomplete.hasValue.value ? '' : query.value,
+  query: () => autocomplete.searchQuery.value,
   count: () => autocomplete.visibleOptions.value.length,
   loading: () => !!props.loading,
   emptyText: () => labels.value.empty,
@@ -171,22 +183,28 @@ const statusSource: ListStatusSource = {
 
 const controlRef = useTemplateRef('controlRef')
 
-/**
- * Restores the (A) invariant whenever the Value changes from outside — an initial model, a
- * form reset, or an Item that only resolves once `items` arrive. `commit` and `abandon`
- * already write both halves, so for the component's own writes this is a no-op.
- */
-watch(autocomplete.selectedOption, (option) => {
-  if (option && option.label !== query.value) query.value = option.label
-}, { immediate: true })
+useControlFocus({
+  contains: el => isNodeInside(controlRef.value?.$el, el),
+  onFocus: () => emit('focus'),
+  // Not the native `blur` of the input: that also fires when the user switches to another window, for
+  // example to copy a name, and Abandon would undo their text.
+  onBlur() {
+    // Close before Abandon, or the list flips to every Option before the click closes it. See
+    // DESIGN.md, "Blur closes before it abandons".
+    autocomplete.close()
+    autocomplete.abandon()
+    emit('blur')
+  },
+})
 
 /**
  * Opening a filled field selects its text, so the next keystroke replaces the Label instead
- * of appending to it. Deferred a tick: the input may not have focus yet when a chevron click
- * opens the popup.
+ * of appending to it. Not a Dirty Query: the keystroke that opened the popup would then be
+ * replaced by the next one. Deferred a tick: the input may not have focus yet when a chevron
+ * click opens the popup.
  */
 watch(isOpen, async (open) => {
-  if (!open || !autocomplete.hasValue.value) return
+  if (!open || autocomplete.isDirty.value) return
   await nextTick()
   controlRef.value?.selectAll()
 })
@@ -212,23 +230,6 @@ function onClear() {
   controlRef.value?.focus()
 }
 
-/**
- * Close *before* Abandon, and the order is the whole point.
- *
- * Blur fires on `mousedown`; `Popover`'s click-outside fires on `click`. Abandoning first
- * would therefore restore the Last Commit while the popup is still open, and the list would
- * visibly flip from "No results" to every Option in the gap between the two events.
- * `AutocompletePopup` freezes what it draws once closed, which covers the rest of the window —
- * the leave transition, during which this handler's own model writes land.
- *
- * Every pointer gesture *inside* the control prevents `mousedown`, so a blur here is always a
- * genuine exit and closing is always right.
- */
-function onBlur() {
-  autocomplete.close()
-  autocomplete.abandon()
-}
-
 provideAutocompleteContext({
   autocomplete,
   listboxId,
@@ -245,7 +246,7 @@ if (isDev) {
 
 defineExpose({
   focus: () => controlRef.value?.focus(),
-  /** The Last Commit, for a consumer that needs to know what Abandon would restore. */
+  /** The Last Commit: the Option of the Value, also when `items` no longer hold it. */
   lastCommit: autocomplete.lastCommit,
 })
 </script>
@@ -284,7 +285,6 @@ defineExpose({
       v-bind="$attrs"
       @input="autocomplete.handleInput"
       @open="onInputClick"
-      @blur="onBlur"
       @clear="onClear"
       @toggle="onToggle"
       @keydown="autocomplete.handleKeydown"

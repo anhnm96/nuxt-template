@@ -49,33 +49,46 @@ The alternatives considered for what `v-model` carries in Freeform:
 - **Two models** — chosen. `v-model` is always `Value | null`; `v-model:query` is always the
   text. Freeform reads as `modelValue ?? query`.
 
-Two models have one failure mode, and the whole design exists to close it: the Value and the
-Query can disagree. Pick Japan, then delete a character, and the model says `jp` while the box
-says `Japa`.
+Two models can disagree: pick Japan, then delete a character, and the model says `jp` while the box
+says `Japa`. So one rule says when the Value changes.
 
-**The invariant that closes it:** `modelValue` is non-null *if and only if* `query` is exactly
-the Label of the selected Option. Any keystroke that breaks the equality sets `modelValue` to
-null.
+**The Value changes only when the user chooses an Option or empties the text.** Until then an edit is a
+Dirty Query, and leaving the field puts the Label back with no event for `v-model`. In Freeform any
+edit clears the Value, because the text is the value there and `modelValue ?? query` would otherwise
+return the old one.
 
 Everything else in the component is derived from it rather than decided separately:
 
-- **Filtering.** Filter only while `modelValue` is null. A non-null Value means the text is an
-  echo of the selection, not a search, so the list shows every Option — which is what makes a
-  filled field browsable. This needs no "did the user type?" flag, and it handles the case that
-  defeats the naive `query === someLabel` rule: typing a full Label by hand never selects
-  anything, so the model stays null and the list correctly filters.
-- **Abandon.** A Dirty Query is exactly "`modelValue` is null and `query` is not empty", which
-  is the only state the exit rules have to decide.
+- **Filtering.** Filter only while the Query is Dirty. Any other text is an echo of the selection, not
+  a search, so the list shows every Option — which is what makes a filled field browsable. The
+  component keeps a flag for the edit. The rule `query === someLabel` cannot replace it: a user who
+  types a full Label by hand is still searching.
+- **Abandon.** It puts the Label back. The Value never left, so there is nothing to restore in the
+  model.
+- **`Enter`.** A form does not submit a Dirty Query, except in Freeform. It would send a Value that the
+  text does not describe.
 - **No conditional model type.** `freeform` does not narrow `v-model`, so the `M & boolean`
   trap ADR-0003 documents does not arise here, and no second `select-types.vue` is needed to
   guard against it.
 
-The cost is a real one and is not hidden: typing after a pick emits `update:modelValue(null)`,
-so a consumer watching the model sees a null on every edit, including edits the user abandons.
-Restoring the Last Commit on Abandon then emits the old Value again. Two emissions per
-abandoned edit buys a model that never lies, and the alternative — letting the Value lag the
-text until blur — makes `watch(modelValue)` fire a focus event late, which reads as a broken
-form.
+The cost is that the model and the text differ during an edit. That lasts only while the focus is in
+the field, because every exit runs Abandon.
+
+## What misled us
+
+The first version kept a stricter invariant: `modelValue` is non-null *if and only if* `query` is
+exactly the Label of the Selected Option. Any keystroke that broke the equality set the Value to null,
+and Abandon wrote the old Value back. "A model that never lies" looked worth two events for each
+abandoned edit, and this ADR named them as the cost.
+
+The count was right and the cost was wrong. A consumer acts on the first event. A city that depends on
+a country is cleared by the `null`, and the `jp` that follows does not bring it back. One `Backspace`
+and one `Tab` changed nothing in the country and lost the city.
+
+The alternative that we rejected then was a different one: a Value that lags the text until blur. It
+would report a *choice* late. This rule does not: a choice and a clear emit at once, and only an
+abandoned edit is silent. The mistake was to judge a model by whether it matches the text at each
+moment, and not by what a consumer does with each event.
 
 ## Consequences
 
@@ -105,14 +118,16 @@ form.
   made one layer down, where `useListNavigation` owns the arithmetic and each host keeps its
   cursor.
 - **`skipFilter` is the only policy hook `useOptionList` takes.** Both hosts pass
-  `externalFilter` through it; an Autocomplete also passes "the Query is an echo of the selected
-  Label", which keeps a filled field browsable. The shared module holds no opinion about either
-  reason — it would become a settings bag the moment it did.
+  `externalFilter` through it. An Autocomplete also gives the list an empty text while its Query is
+  the echo of the selected Label, which keeps a filled field browsable. The shared module holds no
+  opinion about either reason — it would become a settings bag the moment it did.
 
   There is no `minQueryLength` prop and no hook to suppress the Options below a threshold.
   The consumer who debounces a search already owns the minimum Query, so the component would
   hold a second copy of a number it cannot decide. See the Autocomplete's `DESIGN.md` —
   "Debouncing and the minimum Query belong to the consumer".
+- **`search` is an event, beside `v-model:query`.** It fires only when the user changes the text, so a
+  consumer with a server search does not have to tell a search from the echo of a Label.
 - **The listbox view and the open protocol are shared too, on the same side of the seam.**
   `base/listbox/` draws the Groups, the Options and the empty and first-load states for both
   hosts. `composables/useListboxOpen.ts` holds where the Active Option starts when the popup

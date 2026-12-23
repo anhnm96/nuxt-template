@@ -113,6 +113,8 @@ defineExpose({
   dismiss,
   /** The surface, for a Host that has to reach into the Popover — `Dropdown`'s `ArrowDown`. */
   popoverEl: popover.popoverEl,
+  /** Whether an element is in the Popover, for a Host that must know where the focus is. */
+  contains: popover.contains,
 })
 </script>
 

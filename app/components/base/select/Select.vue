@@ -115,6 +115,18 @@ const props = withDefaults(defineProps<SelectProps<I, CK, VK, M>>(), {
   separator: ', ',
 })
 
+const emit = defineEmits<{
+  /**
+   * The Search Query changed. It gets the text without the spaces around it, as `filterFn` does. The
+   * popup resets the Search Query when it closes, and that fires it too, with an empty text.
+   */
+  search: [query: string]
+  /** The focus entered the control. */
+  focus: []
+  /** The focus left the control. A move between the trigger and the popup does not fire it. */
+  blur: []
+}>()
+
 const slots = useSlots()
 
 /**
@@ -187,6 +199,8 @@ const select = useSelect<OptionTypeOf<I, CK>>({
   onSelect,
   multiple: () => isMultiple.value,
 })
+
+watch(() => select.query.value.trim(), text => emit('search', text))
 
 /** What `ListStatus` announces. The control mounts it, so it is in the document before the popup. */
 const statusSource: ListStatusSource = {
@@ -268,6 +282,12 @@ const controlRef = useTemplateRef('controlRef')
  * `aria-haspopup`, `aria-expanded` and `data-slot`. See ADR-0013.
  */
 const popoverRef = useTemplateRef('popoverRef')
+
+useControlFocus({
+  contains: el => isNodeInside(controlRef.value?.$el, el) || !!popoverRef.value?.contains(el),
+  onFocus: () => emit('focus'),
+  onBlur: () => emit('blur'),
+})
 
 function onClear() {
   modelValue.value = (isMultiple.value ? [] : null) as OptionModel<OptionTypeOf<I, CK>, VK, M>

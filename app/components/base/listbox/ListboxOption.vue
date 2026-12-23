@@ -52,8 +52,8 @@ function onClick(event: MouseEvent) {
 <template>
   <!--
     The cancelled `mousedown` keeps DOM focus on the host's control. In an Autocomplete a press
-    here would otherwise blur the input; blur runs Abandon, and Abandon restores the Last
-    Commit over the Option that the click is about to select.
+    here would otherwise blur the input, and blur closes the popup before the click selects the
+    Option.
   -->
   <div
     :id="option.id"

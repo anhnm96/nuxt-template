@@ -23,6 +23,7 @@ const many = Array.from({ length: 60 }, (_, i) => ({
 // primitive Value
 const basic = ref<string | null>(null)
 const searchable = ref<string | null>(null)
+const searchableEvents = ref<string[]>([])
 const clearable = ref<string | null>('g2')
 const paged = ref<string | null>(null)
 const multi = ref<string[]>([])
@@ -78,6 +79,28 @@ const huge = Array.from({ length: 10_000 }, (_, i) => ({
 const virtualValue = ref<string | null>('h5000')
 const virtualGrouped = ref<string[]>([])
 
+/**
+ * Server-side search with the `search` event. The popup clears its Search Query when it closes and fires
+ * `search` with an empty text, so the first Options come back. A search replaces `items`, so the `#value`
+ * slot takes the Label from the Value, which is the whole Item.
+ */
+const remoteValue = shallowRef<typeof huge[number] | null>(null)
+const remoteResults = shallowRef(huge.slice(0, 20))
+const remoteLoading = ref(false)
+let remoteTerm = ''
+const requestRemote = useDebounceFn(async () => {
+  const term = remoteTerm
+  await sleep(600)
+  if (term !== remoteTerm) return
+  remoteResults.value = huge.filter(game => game.gameName.toLowerCase().includes(term.toLowerCase())).slice(0, 20)
+  remoteLoading.value = false
+}, 300)
+function onRemoteSearch(text: string) {
+  remoteTerm = text
+  remoteLoading.value = true
+  requestRemote()
+}
+
 // `loadMore`: 200 Options from a fake server, 25 at a time
 const pagedValue = ref<string | null>(null)
 const pagedItems = ref(huge.slice(0, 25))
@@ -100,8 +123,14 @@ async function loadMorePaged() {
 
     <div class="flex flex-col gap-1">
       <Label for="t-search">Searchable</Label>
-      <Select id="t-search" v-model="searchable" searchable :items="games" item-label="gameName" item-value="gameId" />
+      <Select
+        id="t-search" v-model="searchable" searchable clearable
+        :items="games" item-label="gameName" item-value="gameId"
+        @focus="searchableEvents.push('focus')" @blur="searchableEvents.push('blur')"
+        @search="searchableEvents.push(`search:${$event}`)"
+      />
       <code data-testid="out-search" class="text-xs text-muted">{{ searchable ?? 'null' }}</code>
+      <code data-testid="out-search-events" class="text-xs text-muted">{{ searchableEvents.join(' ') || 'no events' }}</code>
     </div>
 
     <div class="flex flex-col gap-1">
@@ -246,6 +275,19 @@ async function loadMorePaged() {
         :items="pagedItems" :load-more="loadMorePaged" item-label="gameName" item-value="gameId"
       />
       <code data-testid="out-load-more" class="text-xs text-muted">{{ pagedItems.length }} loaded, {{ pageRequests }} requests</code>
+    </div>
+
+    <div class="flex flex-col gap-1">
+      <Label for="t-remote">Server search (`external-filter` and `search`)</Label>
+      <Select
+        id="t-remote" v-model="remoteValue" searchable external-filter :loading="remoteLoading"
+        :items="remoteResults" item-label="gameName" item-key="gameId" @search="onRemoteSearch"
+      >
+        <template v-if="remoteValue" #value>
+          <span class="truncate">{{ remoteValue.gameName }}</span>
+        </template>
+      </Select>
+      <code data-testid="out-remote" class="text-xs text-muted">{{ remoteValue?.gameId ?? 'null' }}</code>
     </div>
 
     <div class="flex flex-col gap-1">

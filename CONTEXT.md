@@ -170,7 +170,8 @@ _Avoid_: Missing value, orphan value
 **Search Query**:
 The text that narrows a list. In the Select, it is the text in the search field, and it
 derives the Visible Options; it resets when the popup closes. In the Tree, the consumer gives
-it, and it derives the Visible Nodes. Distinct from Typeahead.
+it, and it derives the Visible Nodes. In the Autocomplete, it is the Dirty Query, and empty while the
+Query is a Label. Distinct from Typeahead.
 _Avoid_: Filter, filter text, search term
 
 **Typeahead**:
@@ -200,32 +201,27 @@ Typeahead — the input owns every printable key.
 _Avoid_: Filter, search text, input value
 
 **Dirty Query**:
-A Query that no longer describes the model — the Value is null and the Query is not empty.
-Reached by typing after a selection, which clears the Value, or by typing text that matches
-nothing. Every exit rule keys off it.
+A Query that has text and does not describe the model: the user edited it since the last choice, or
+there is no Value. The Value stays during the edit, except in Freeform. The list narrows
+only by a Dirty Query, and every exit rule keys off it.
 _Avoid_: Unmatched query, invalid query, pending query
 
 **Last Commit**:
-The Option that was selected when the Query last agreed with it. Restored on Abandon, so
-editing a filled field and leaving without choosing is not destructive. Distinct from the
-Selected Option, which is what the model holds right now, and from the Active Option, which
-is where the keyboard is; while a Query is Dirty there is no Selected Option, and the Last
-Commit is the only record that one existed. Where no Option ever resolved — a Value set
-before its Items arrived — the Value alone is remembered, and Abandon restores it without a
-Label until the Items can supply one. Discarded when the field is cleared, and when the
-consumer clears the Value itself: there is then nothing left to undo, and restoring would
-overrule the consumer.
+The Option of the Value, remembered. Abandon puts its Label back. Usually it is the Selected Option.
+They differ when a search on a server replaced `items`: the Value stays, `items` no longer hold its
+Option, and the Last Commit is the only record of its Label. A Value set before its Items arrived has
+none, and Abandon then leaves the text empty until the Items can supply a Label.
 _Avoid_: Previous value, cached selection, pending option
 
 **Abandon**:
-Leaving a Dirty Query behind — by blur, by `Tab`, or by the second `Escape`. Constrained
-restores the Last Commit; Freeform keeps the text. An empty Query is never Abandoned: it is
-an intentional clear, and it discards the Last Commit.
+Leaving a Dirty Query behind — by blur, by `Tab`, or by the second `Escape`. The Label of the Value
+comes back, and the Value does not change. Freeform keeps the text. An empty Query is never Abandoned:
+it is an intentional clear.
 _Avoid_: Cancel, revert, reset
 
 **Freeform**:
 The mode in which a Dirty Query survives Abandon and stands as the consumer's value, read as
-`modelValue ?? query`. Not create-new-option entry: nothing is added to `items`, and no
+`modelValue ?? query`. An edit therefore clears the Value at once. Not create-new-option entry: nothing is added to `items`, and no
 Option is created. A Freeform Autocomplete still offers Options and still emits a Value when
 one is chosen.
 _Avoid_: Free text, custom value, freeSolo, combobox
