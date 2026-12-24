@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Compares a component's real API against what its README documents.
+ * Compares the real API of a component in `app/components/base/` against what its README documents.
  *
  * Catches the two mechanical halves of doc drift: something added to the code and never
  * written down, and something written down that no longer exists (or never did — an invented
@@ -10,133 +10,120 @@
  * behaviour, an a11y claim — those need the diff read by a human or an agent. Treat a clean
  * run as "the surface matches", not "the docs are correct".
  *
- * Usage:
- *   node check-docs-current.mjs <path/to/Component.vue> [path/to/README.md]
- *   node check-docs-current.mjs <component-directory>
+ * Usage, with one target or more:
+ *   node check-docs-current.mjs <component-directory>       # against its README.md
+ *   node check-docs-current.mjs <path/to/Component.vue>
  *
  * Exits non-zero when the surface and the docs disagree.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { basename, join } from 'node:path'
-import { extractApi } from './lib/api.mjs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { assertBaseComponent, extractApi } from './lib/api.mjs'
+import { backticked, mentions, readPage } from './lib/page.mjs'
 
-const [target, explicitDoc] = process.argv.slice(2)
-if (!target) {
-  console.error('usage: node check-docs-current.mjs <Component.vue | directory> [README.md]')
+const targets = process.argv.slice(2)
+if (!targets.length) {
+  console.error('usage: node check-docs-current.mjs <component directory | Component.vue> [...]')
   process.exit(1)
 }
 
-let componentFile = target
-let docFile = explicitDoc
+const partName = file => basename(file, '.vue').replace(/\.client$/, '')
 
-if (existsSync(target) && statSync(target).isDirectory()) {
-  const entries = readdirSync(target)
-  docFile ??= entries.includes('README.md') ? join(target, 'README.md') : null
-  // The component sharing the folder's name, else the only .vue that is not a sub-part.
-  const vues = entries.filter(e => e.endsWith('.vue'))
-  const named = vues.find(e => basename(e, '.vue').toLowerCase() === basename(target).toLowerCase())
-  componentFile = join(target, named ?? vues[0] ?? '')
-}
+function checkComponent(target) {
+  const isFolder = statSync(target).isDirectory()
+  const folder = isFolder ? target : dirname(target)
+  const page = join(folder, 'README.md')
+  if (!existsSync(page)) return { problems: [`  NO README     ${page}`] }
 
-if (!componentFile || !existsSync(componentFile)) {
-  console.error(`No component file found at ${target}`)
-  process.exit(1)
-}
-docFile ??= join(componentFile, '..', 'README.md')
-if (!existsSync(docFile)) {
-  console.error(`No README.md found for ${componentFile}`)
-  process.exit(1)
-}
+  const files = isFolder ? readdirSync(folder).filter(file => file.endsWith('.vue')) : [basename(target)]
+  if (!files.length) return { skipped: 'it has no .vue component, and only the compiled output of one gives an API' }
 
-const api = extractApi(componentFile)
-const doc = readFileSync(docFile, 'utf8')
+  const parts = files.map(file => ({ name: partName(file), file: join(folder, file) }))
+  // The component with the name of the folder. A folder such as `dnd` has none, only equal parts.
+  const main = parts.find(part => part.name.toLowerCase() === basename(folder).replaceAll('-', '').toLowerCase())
+    ?? (parts.length === 1 ? parts[0] : undefined)
 
-/**
- * Collect first-column table cells, but only from sections that describe the API.
- *
- * A README's other tables — keyboard maps, CSS variables — use the same row shape, and
- * treating `Escape` or `--trigger-width` as a claimed prop buries the real findings in noise.
- */
-function readDoc(body) {
-  const apiCells = new Set()
-  const prose = []
-  let inApiSection = false
-  let fence = 0
-
-  for (const line of body.split('\n')) {
-    const f = line.match(/^[\s>]*(`{3,})/)
-    if (f) {
-      if (!fence) fence = f[1].length
-      else if (f[1].length >= fence) fence = 0
-      continue
-    }
-    // Fenced code must be dropped before any inline-backtick scan: a ``` marker pairs with
-    // a real backtick further down and swallows everything between, so a term genuinely
-    // present in the prose reads as missing.
-    if (fence) continue
-    prose.push(line)
-
-    const heading = line.match(/^#{2,6}\s+(.*)$/)
-    if (heading) {
-      inApiSection = /prop|event|emit|slot|api/i.test(heading[1])
-      continue
-    }
-    if (!inApiSection) continue
-
-    const cell = line.match(/^\|\s*`([^`]+)`\s*\|/)
-    if (cell) apiCells.add(cell[1].trim())
+  // A heading with the name of a part starts the section of that part. The rest is about `main`.
+  let owner = main
+  let ownerLevel = 0
+  const sections = new Map(parts.map(part => [part, []]))
+  const blocks = readPage(page)
+  for (const block of blocks) {
+    const part = parts.find(({ name }) => name === block.heading)
+    if (part) [owner, ownerLevel] = [part, block.level]
+    else if (block.level <= ownerLevel) [owner, ownerLevel] = [main, 0]
+    if (owner) sections.get(owner).push(block)
   }
-  return { apiCells, prose: prose.join('\n') }
+
+  const problems = []
+  let checked = 0
+  for (const [part, own] of sections) {
+    // A part without a section is internal, or the prose about `main` describes it.
+    if (part !== main && !own.length) continue
+    const api = extractApi(part.file)
+    const label = part === main ? '' : ` of \`${part.name}\``
+    problems.push(...compareComponent(api, own, part === main ? blocks : own).map(text => text + label))
+    checked += api.props.length + api.emits.length + api.slots.length + api.exposed.length
+  }
+  return { problems, checked }
 }
 
-const { apiCells, prose } = readDoc(doc)
-/** Anything the prose puts in backticks, matched loosely — `toggleShow(value?: boolean)`. */
-const inBackticks = [...prose.matchAll(/`([^`]+)`/g)].map(m => m[1])
-const mentioned = name =>
-  apiCells.has(name) || inBackticks.some(t => new RegExp(`\\b${name.replace(/[$]/g, '\\$&')}\\b`).test(t))
+/** `own` holds the tables that describe the component, and `all` each place that can mention a member. */
+function compareComponent(api, own, all) {
+  const problems = []
+  const prose = all.map(block => block.prose.join('\n')).join('\n')
+  const terms = backticked(prose)
+  const documentsVModel = /v-model/.test(prose)
+  /** A `v-model` prop is conventionally documented in prose, not as a props-table row. */
+  const models = new Set(documentsVModel ? api.emits.filter(e => e.startsWith('update:')).map(e => e.slice(7)) : [])
 
-const problems = []
-/** A `v-model` prop is conventionally documented in prose, not as a props-table row. */
-const modelProps = new Set(api.emits.filter(e => e.startsWith('update:')).map(e => e.slice(7)))
-const documentsVModel = /v-model/.test(doc)
+  const members = [
+    ...api.props.filter(p => !models.has(p.name)).map(p => ['prop', p.name]),
+    ...api.emits.filter(e => !(documentsVModel && e.startsWith('update:'))).map(e => ['event', e]),
+    ...api.slots.filter(s => s.name !== 'default').map(s => ['slot', s.name]),
+    ...api.exposed.map(x => ['exposed', x]),
+  ]
+  for (const [kind, name] of members) {
+    if (!mentions(terms, name)) problems.push(`  UNDOCUMENTED  ${kind} \`${name}\``)
+  }
 
-for (const p of api.props) {
-  if (modelProps.has(p.name) && documentsVModel) continue
-  if (!mentioned(p.name)) problems.push(`  UNDOCUMENTED  prop \`${p.name}\``)
-}
-for (const e of api.emits) {
-  if (e.startsWith('update:') && documentsVModel) continue
-  if (!mentioned(e)) problems.push(`  UNDOCUMENTED  event \`${e}\``)
-}
-for (const s of api.slots) {
-  if (s.name !== 'default' && !mentioned(s.name)) problems.push(`  UNDOCUMENTED  slot \`${s.name}\``)
-}
-for (const x of api.exposed) {
-  if (!mentioned(x)) problems.push(`  UNDOCUMENTED  exposed \`${x}\``)
-}
-
-// The reverse direction: an API-table row naming something the component no longer has.
-const realNames = new Set([
-  ...api.props.map(p => p.name),
-  ...api.emits,
-  ...api.slots.map(s => s.name),
-  ...api.exposed,
-])
-for (const name of apiCells) {
-  if (!/^[a-z][\w$]*$/i.test(name)) continue
-  if (realNames.has(name)) continue
-  problems.push(`  STALE?        \`${name}\` is an API-table row but is not a prop, event, slot or exposed member`)
-}
-
-console.log(`${componentFile}  vs  ${docFile}\n`)
-if (!problems.length) {
-  console.log(`OK — ${api.props.length} prop(s), ${api.emits.length} event(s), `
-    + `${api.slots.length} slot(s), ${api.exposed.length} exposed member(s) all appear in the README.`)
-  console.log('\nNote: this checks the API surface only. Prose can still be out of date.')
-  process.exit(0)
+  // The reverse direction: an API-table row that names something the component no longer has.
+  const real = new Set([
+    ...api.props.map(p => p.name),
+    ...api.emits,
+    ...api.slots.map(s => s.name),
+    ...api.exposed,
+  ])
+  for (const block of own) {
+    // Other tables — keyboard maps, CSS variables — use the same row shape, and `Escape` is no prop.
+    if (!/prop|event|emit|slot|api|exposed/i.test(block.heading)) continue
+    for (const { column, names } of block.rows) {
+      // Under "Slots", a table with a "Prop" column lists what a slot receives.
+      if (/slot/i.test(block.heading) && !/slot/i.test(column)) continue
+      const name = names[0]
+      if (!name || !/^[a-z][\w$]*$/i.test(name) || real.has(name)) continue
+      problems.push(`  STALE         \`${name}\` has a row under "${block.heading}", and is not a prop, event, slot or exposed member`)
+    }
+  }
+  return problems
 }
 
-console.log(problems.join('\n'))
-console.log(`\n${problems.length} discrepancy/-ies. "STALE?" rows may be false positives — `
-  + 'a keyboard or CSS table uses the same shape.')
-process.exit(1)
+// -------------------------------------------------------------------- report
+
+let failed = false
+targets.forEach(assertBaseComponent)
+for (const target of targets) {
+  if (!existsSync(target)) {
+    console.info(`${target}\n  NOT FOUND`)
+    failed = true
+    continue
+  }
+  const { problems = [], checked, skipped } = checkComponent(target)
+  if (problems.length) failed = true
+  if (skipped) console.info(`SKIPPED  ${target}: ${skipped}.`)
+  else if (problems.length) console.info(`${target}\n${problems.join('\n')}`)
+  else console.info(`OK  ${target}: ${checked} member(s).`)
+}
+
+if (!failed) console.info('\nNote: this checks the API surface only. Prose can still be out of date.')
+process.exit(failed ? 1 : 0)

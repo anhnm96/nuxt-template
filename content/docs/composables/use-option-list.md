@@ -94,8 +94,10 @@ function useOptionList<T>(options: UseOptionListOptions<T>): UseOptionListReturn
 | `typeahead` | `MaybeRefOrGetter<boolean \| undefined>` | Printable characters jump the cursor. Default `false`: leave it off wherever a text field owns the keys. |
 | `skipDisabled` | `MaybeRefOrGetter<boolean \| undefined>` | Default `true`: the Active Option skips a disabled Option. `Listbox` and `TransferList` set it to `false`. |
 | `componentName` | `string` | Names the host in development warnings, for example `'Select'`. |
+| `leading` | `(matched: ListOption<T>[]) => ListOption<T> \| null` | Gives one Row before all Groups, such as the "select all" Row of a `Select`. It receives the Options that match the Query, but the Query does not filter the Row itself. Its Key must not be the Key of an Option. |
+| `trailing` | `() => ListOption<T> \| null` | Gives one Row after all Groups, such as the action Row of a `Select`. The Query does not filter it. Its Key must not be the Key of an Option. |
 
-`accessors` holds the six `item*` accessors. The composable reads the object on every use, so
+`accessors` holds the `item*` accessors. The composable reads the object on every use, so
 an accessor that changes at runtime stays reactive.
 
 | Accessor | Type | What it does |
@@ -117,7 +119,8 @@ An `OptionAccessor<T, R>` is either a key of `T` or a function `(item: T) => R`.
 | `allOptions` | Every Option, flattened from either input shape. |
 | `matchedOptions` | The Options that match the Query. |
 | `groups` | The matched Options in first-appearance Groups. Ungrouped Options form a Group with an empty label. |
-| `visibleOptions` | The Options in visual order. This is what every keyboard behaviour navigates, never `items`. |
+| `trailingRow` | The Row that `trailing` gives, or `null`. It is not in `groups`, so the host draws it. |
+| `visibleOptions` | The Options in visual order, with the `leading` Row first and the `trailing` Row last. This is what every keyboard behaviour navigates, never `items`. |
 | `activeKey`, `activeIndex`, `activeOption`, `activeDescendantId` | The Active Option, tracked by Key. |
 | `keyOfValue(value)` | Resolves a Value to a Key. |
 | `selectedKeys`, `isSelected(option)` | Selection, matched on Key. |
@@ -126,6 +129,7 @@ An `OptionAccessor<T, R>` is either a key of `T` or a function `(item: T) => R`.
 | `scrollActiveIntoView()` | Reveals the Active Option. |
 | `scrollToIndex(index, align?)` | Scrolls an Option into view and does not make it the Active Option. |
 | `setScrollToIndex(fn)` | Gives the list the function that scrolls an Option into view. `ListboxView` calls it; without it nothing scrolls. |
+| `firstReachableIndex()`, `lastReachableIndex()` | The index in `visibleOptions` of the first and the last Option that the Active Option can be on, or `-1`. They pass over the `leading` and the `trailing` Row, so `Enter` after an open does not use one by accident. |
 | `nav` | The [useListNavigation](/docs/composables/use-list-navigation) instance over `visibleOptions`. |
 
 ## Behaviour

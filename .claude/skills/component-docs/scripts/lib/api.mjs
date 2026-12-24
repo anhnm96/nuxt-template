@@ -4,12 +4,24 @@
  * Shared by `extract-api.mjs` (which formats it) and `check-docs-current.mjs` (which diffs it
  * against the docs). One implementation, so the generator and the checker cannot disagree.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const requireFromCwd = createRequire(pathToFileURL(`${process.cwd()}/`))
 const requireFromHere = createRequire(import.meta.url)
+
+const BASE = 'app/components/base'
+
+/** Ends the script for a path outside `app/components/base/`, which the skill does not document. */
+export function assertBaseComponent(path) {
+  const inside = relative(resolve(BASE), resolve(path))
+  if (inside && !inside.startsWith('..') && !isAbsolute(inside)) return
+  console.error(`${path} is not a component in ${BASE}/, and this skill documents only those. `
+    + `Run the script from the project root (cwd: ${process.cwd()}).`)
+  process.exit(1)
+}
 
 function load(id) {
   for (const req of [requireFromCwd, requireFromHere]) {
@@ -55,6 +67,13 @@ function balancedAfter(code, key) {
   return null
 }
 
+function withoutComments(code) {
+  return code
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    // `(^|\s)` so a `//` inside a string literal type ('https://…') survives.
+    .replace(/(^|\s)\/\/[^\n]*/g, '$1')
+}
+
 /**
  * Recover the *declared* prop types from the source.
  *
@@ -68,10 +87,7 @@ function balancedAfter(code, key) {
  */
 function declaredPropTypes(source) {
   const types = new Map()
-  const clean = source
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    // `(^|\s)` so a `//` inside a string literal type ('https://…') survives.
-    .replace(/(^|\s)\/\/[^\n]*/g, '$1')
+  const clean = withoutComments(source)
 
   // `defineModel<T>()` is compiled into the same props object, but its declared type
   // lives in the call, not in the props type literal.
@@ -84,7 +100,7 @@ function declaredPropTypes(source) {
     types.set(named ? named[1] : 'modelValue', t.replace(/\s+/g, ' ').trim())
   }
 
-  const body = propsTypeLiteral(clean)
+  const body = macroTypeLiteral(clean, 'defineProps')
   if (!body) return types
 
   for (const member of splitMembers(body)) {
@@ -94,22 +110,28 @@ function declaredPropTypes(source) {
   return types
 }
 
-/** The `{ … }` body of `defineProps<T>()`, following one level of alias or interface. */
-function propsTypeLiteral(code) {
-  const at = code.search(/defineProps\s*</)
+/**
+ * The `{ … }` body of `macro<T>()`, following one level of alias or interface. With `file`, that
+ * declaration can also be in a file that a relative import names.
+ */
+function macroTypeLiteral(code, macro, file) {
+  const at = code.search(new RegExp(`${macro}\\s*<`))
   if (at === -1) return null
   const arg = balancedAngle(code, code.indexOf('<', at))
   if (!arg) return null
 
   if (arg.trimStart().startsWith('{')) return balancedBrace(arg, arg.indexOf('{'))
 
-  // `defineProps<SelectProps<I, CK>>()` — resolve the name against a local declaration.
+  // `defineProps<SelectProps<I, CK>>()` — resolve the name against a declaration.
   const name = arg.match(/^\s*([A-Za-z_$][\w$]*)/)?.[1]
   if (!name) return null
-  const decl = code.search(new RegExp(`\\b(?:interface\\s+${name}\\b|type\\s+${name}\\b[^=]*=)`))
+  const from = file && code.match(new RegExp(`import[^'"]*\\b${name}\\b[^'"]*['"](\\.[^'"]*)['"]`))?.[1]
+  const imported = from && resolve(dirname(file), `${from}.ts`)
+  const home = imported && existsSync(imported) ? withoutComments(readFileSync(imported, 'utf8')) : code
+  const decl = home.search(new RegExp(`\\b(?:interface\\s+${name}\\b|type\\s+${name}\\b[^=]*=)`))
   if (decl === -1) return null
-  const brace = code.indexOf('{', decl)
-  return brace === -1 ? null : balancedBrace(code, brace)
+  const brace = home.indexOf('{', decl)
+  return brace === -1 ? null : balancedBrace(home, brace)
 }
 
 function balancedBrace(code, open) {
@@ -157,7 +179,7 @@ function splitMembers(body) {
       buf = ''
       continue
     }
-    if (depth === 0 && c === '\n' && /^\s*[A-Za-z_$][\w$]*\s*\??\s*:/.test(body.slice(i + 1))) {
+    if (depth === 0 && c === '\n' && /^\s*(?:[A-Za-z_$][\w$]*|'[^']+')\s*\??\s*:/.test(body.slice(i + 1))) {
       out.push(buf.trim())
       buf = ''
       continue
@@ -224,8 +246,8 @@ export function extractApi(file) {
 
   // ------------------------------------------------------------- props
   const propsBlock = balancedAfter(compiled, 'props') ?? ''
-  const declared = declaredPropTypes(`${descriptor.script?.content ?? ''}
-${descriptor.scriptSetup?.content ?? ''}`)
+  const source = `${descriptor.script?.content ?? ''}\n${descriptor.scriptSetup?.content ?? ''}`
+  const declared = declaredPropTypes(source)
   const props = []
   // Scan `name: { ... }` with a balanced match rather than line by line — `defineModel`
   // emits its prop across several lines, which a per-line regex reports as having no type
@@ -268,14 +290,16 @@ ${descriptor.scriptSetup?.content ?? ''}`)
   // ------------------------------------------------------------- emits
   const emitsBlock = balancedAfter(compiled, 'emits') ?? ''
   const emits = [...emitsBlock.matchAll(/["'`]([^"'`]+)["'`]/g)].map(m => m[1])
+  // A native event that the component sends itself, such as `customdrag`, is as public as an emit.
+  for (const m of compiled.matchAll(/dispatchEvent\(new \w+\(['"`]([^'"`]+)['"`]/g)) emits.push(m[1])
 
   // ------------------------------------------------------------- expose
   const exposeBlock = descriptor.scriptSetup
     ? balancedAfter(descriptor.scriptSetup.content, 'defineExpose') ?? ''
     : ''
-  const exposed = [...new Set(
-    [...exposeBlock.matchAll(/^\s*([A-Za-z_$][\w$]*)\s*[,:(]/gm)].map(m => m[1]),
-  )]
+  const exposeCode = withoutComments(exposeBlock)
+  const exposed = splitMembers(balancedBrace(exposeCode, exposeCode.indexOf('{')) ?? '')
+    .flatMap(member => member.match(/^(?:async\s+)?([A-Za-z_$][\w$]*)/)?.[1] ?? [])
 
   // ------------------------------------------------------- slots + hooks
   const slots = []
@@ -315,6 +339,13 @@ ${descriptor.scriptSetup?.content ?? ''}`)
       for (const child of node.children ?? []) if (typeof child === 'object') walk(child)
     }
     if (ast) walk(ast)
+  }
+
+  // A slot that a render function or a child draws is only in the type of `defineSlots`.
+  const slotTypes = macroTypeLiteral(withoutComments(source), 'defineSlots', file)
+  for (const member of splitMembers(slotTypes ?? '')) {
+    const name = member.match(/^'?([\w-]+)'?\??\s*:/)?.[1]
+    if (name && !slots.some(slot => slot.name === name)) slots.push({ name, props: ['(typed)'] })
   }
 
   return { props, emits, slots, exposed, dataSlots: [...dataSlots] }

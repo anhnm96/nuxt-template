@@ -1,9 +1,27 @@
 ---
 name: component-docs
-description: Write, update, or drift-check the documentation for a frontend component in this repo — README.md (how to use it) beside an optional DESIGN.md (why it is built that way), next to the component. Covers the three working modes, where docs live and why ADRs stay central, extracting the real API instead of recalling it, and the local trap where ESLint lints Markdown code fences as source. Use whenever a component is finished and needs documenting, when asked for a README, docs, or a spec for a component, when existing component docs have drifted from the code, when a component has changed and its docs need bringing back in line, when asked which docs a change affects, or when moving docs between folders.
+description: Write, update or audit the README.md (how to use it) and the optional DESIGN.md (why it is built that way) of a Vue component in `app/components/base/`. Use when such a component is new or changed, when its docs are missing or may be stale, or when its folder moves. Not for pages, composables, directives or components outside `base/`.
 ---
 
-# Documenting a component
+# Documenting a base component
+
+## Scope
+
+This skill documents the Vue components in `app/components/base/`, and only those. It writes the
+`README.md` and the optional `DESIGN.md` in the folder of the component. The component can be a
+`.vue` file or a `.tsx` file, such as `SkipNav.tsx`.
+
+For a page, a composable, a directive or a component in another folder, say that this skill does
+not cover it, and do not apply it there. `extract-api.mjs` and `check-docs-current.mjs` refuse such
+a path.
+
+A loose file, such as `Badge.vue`, moves into a folder of its own before it gets docs. Auto-import
+finds a component by its name, so only an import by path needs an edit.
+
+A change to a base component can make a sentence false in a file elsewhere: in `CONTEXT.md`, an ADR,
+a composable page or a JSDoc comment. Correct that sentence, and only that: do not add or restructure
+a page there. [Updating docs after a component changes](#updating-docs-after-a-component-changes) lists
+the places.
 
 ## Principles
 
@@ -76,8 +94,8 @@ somewhere when it is not. If the only reason is "it seemed cleaner", there is no
 Everything else stays where it is:
 
 - **`docs/adr/`** — decisions, globally numbered. They stay central because they outlive the
-  component and often span two: `Dropdown.vue` cites ADR-0001, which governs its contract with
-  Select, so that ADR cannot live inside `base/select/`.
+  component and often span two: the `DESIGN.md` of Dropdown cites ADR-0001, a decision about Select,
+  so that ADR cannot live inside `base/select/`.
 - **`docs/specs/<feature>/`** — change specs, one per piece of work, closed when it lands.
   Named after the problem (`week-view-gaps.md`), not the component. A finished component does
   not get one; use `/to-spec` for work not yet done.
@@ -105,11 +123,6 @@ Choose the smallest workflow that fully addresses the request.
 extraction is optional there: read what the change touched, not the whole surface. A large
 diff hides the one line that matters.
 
-**Audit reads the source, not only the scripts.** The checks resolve names; they cannot tell
-you that a keymap row is wrong, that focus no longer moves on open, or that a loading state
-behaves differently now. Those are the claims that rot invisibly, and an audit that skips them
-reports a clean run on docs that mislead.
-
 In every mode:
 
 - **Verify factual claims against the current implementation.** Invention is likeliest in
@@ -117,8 +130,10 @@ In every mode:
 - **Run `check-docs-current.mjs`** for the components you touched. It is cheap and exits
   non-zero.
 - **Preserve correct documentation.** Fix what the change affects; do not rewrite around it.
-- **A passing check is not proof the docs are right.** Every script here resolves names.
-  Nothing machine-checks behaviour.
+- **Read the source, because a passing check is not proof.** The scripts compare names. They cannot
+  tell you that a keymap row is wrong, that focus no longer moves on open, or that a loading state
+  behaves differently now. Those claims rot invisibly, and an audit that skips them reports a clean
+  run on docs that mislead.
 
 ## Steps
 
@@ -143,7 +158,10 @@ It also prints HTML comments for the two traps that a table cell cannot express:
   `null` is not covered.
 
 If a component forwards slots to a child (`v-bind="slotProps"`), the output says `(forwarded)`
-— run the extractor on the child to get the real prop names.
+— run the extractor on the child to get the real prop names. `(typed)` marks a slot that only
+`defineSlots` names — read its props from that type.
+
+The extractor cannot read a `.tsx` component. Take its API from the props type in the file.
 
 **2. Read the source for behaviour the extractor cannot see:** the keymap, the a11y model,
 loading and error states, what each prop does when combined with another.
@@ -254,12 +272,9 @@ node <skill>/scripts/check-docs-current.mjs app/components/base/select
 ```
 
 Reports props, events, slots and exposed members that exist in the code but not the README,
-and API-table rows naming things the component no longer has. Exits non-zero, so it works as
-a commit gate.
-
-It checks the **surface only**. A keymap row, a loading behaviour, an a11y claim — those go
-stale invisibly, and only reading the diff catches them. A clean run means "the API matches",
-never "the docs are correct".
+and API-table rows naming things the component no longer has. `pnpm check:docs` runs it on every
+base component, together with the link check, and the pre-commit hook runs that. It also fails for a
+new component without a README.
 
 **2. Work out the blast radius.** A component's docs are not the only ones that can be wrong:
 
@@ -267,43 +282,11 @@ never "the docs are correct".
 | --- | --- |
 | `<component>/README.md` | Update. This is the point. |
 | `<component>/DESIGN.md` | Update when it exists and the change touches its reasoning. Do not create one to hold a changelog. |
+| Comments and JSDoc outside the diff | Check. `git grep` the name or the rule that changed — the JSDoc of a shared option also names its hosts. |
 | Other components' docs | Check. `grep -rl "Dropdown" --include="*.md" app/` — Select's README documents Dropdown behaviour it depends on. |
+| `content/docs/composables/` | Check the page of a composable that the component uses. It can name the components that set an option. |
 | `CONTEXT.md` | Update only if the vocabulary changed — a renamed concept, a new term. |
-| `docs/adr/` | Edit in place while pre-release. See below — the rule changes at release. |
-| `docs/specs/` | Edit in place while pre-release; closed specs stay closed. See below. |
-
-**3. Keep the documentation aligned with the current design.**
-
-> **This project is pre-release.** That one line is the switch for everything below. Change
-> it here when the project ships, and the rule flips with it.
-
-While pre-release, edit ADRs and change specs in place when the design, the requirements or
-the implementation moves. The goal now is documentation that matches the project as it
-stands, not a detailed account of every turn it took to get there. Do not write a new ADR
-*solely* because an existing decision changed — update the existing one.
-
-After release, ADRs become historical records. From then on, a changed decision means a new
-ADR that supersedes the old one, with the old one marked superseded, because by then someone
-outside the project has built against what it says.
-
-Two things hold in both phases.
-
-**When the recorded *reasoning* was wrong, the correction is the content — keep both.** This is
-principle 6, and it is different from a design that simply moved on. ADR-0003 is the model: it
-states the decision that holds today, and its "What misled us" section keeps the wrong
-measurement. Removing that section to make the ADR shorter would delete the only thing that
-stops someone re-deriving the same wrong conclusion from the same real trap. One ADR holds
-both, so no separate superseded file is needed while pre-release.
-
-**An edited ADR reads as a decision, not as a changelog.** Rewrite it so it states what is
-true now. Do not leave the strikethrough-and-annotate scars that accumulate from editing
-around the old text — `~~**X has to come back.**~~ **Superseded — it never left, but...**` is
-a diff, not a decision, and the next reader has to reconstruct the current position from it.
-If an edit leaves you wanting that kind of scar tissue, the change is probably big enough to
-deserve its own ADR even now.
-
-A closed spec in `docs/specs/` stays closed: its work landed, and it is finished rather than
-wrong. Update one in place only while its work is still open.
+| `docs/adr/`, `docs/specs/` | Check. The rules for an edit are in [CODING_STANDARDS.md](../../../CODING_STANDARDS.md#adrs-and-change-specs). |
 
 ## Local traps
 

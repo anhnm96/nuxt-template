@@ -9,10 +9,10 @@
  * from recollection.
  * Fill in the description columns yourself; the columns this prints are facts.
  *
- * Usage: node extract-api.mjs <path/to/Component.vue>
+ * Usage: node extract-api.mjs <app/components/base/…/Component.vue>
  * Run it from the project root — Vue is resolved from the cwd.
  */
-import { extractApi } from './lib/api.mjs'
+import { assertBaseComponent, extractApi } from './lib/api.mjs'
 
 const file = process.argv[2]
 if (!file) {
@@ -20,6 +20,7 @@ if (!file) {
   process.exit(1)
 }
 
+assertBaseComponent(file)
 const { props, emits, slots, exposed, dataSlots } = extractApi(file)
 const out = [`<!-- extracted from ${file} — fill in the description columns -->\n`]
 

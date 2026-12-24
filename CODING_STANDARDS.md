@@ -56,11 +56,10 @@ references resolve.
 
 Keep short section labels such as `<!-- trigger -->` and `<!-- popover -->`.
 They help readers locate sections without finding `data-slot` inside a multiline
-attribute list. ESLint (`local/template-label`) checks that a label of one or two words is
-lowercase.
+attribute list.
 
-Place each label directly above the element it names. Move or update the label when the
-element moves or changes.
+Use lowercase labels of one or two words. Place each label directly above the element
+it names. Move or update the label when the element moves or changes.
 
 Template comments can also explain information that the markup does not express.
 For example:
@@ -83,3 +82,21 @@ Use STE-flavored style by default.
 
 Apply the `asd-ste100` skill's strict mode when a comment or JSDoc states a contract
 that callers must follow.
+
+## ADRs and change specs
+
+An ADR in `docs/adr/` records a decision. A change spec in `docs/specs/<feature>/` describes one
+piece of work.
+
+This project is pre-release. Update this line when the project ships, because the first rule
+depends on it.
+
+- **Before the release, edit an ADR in place when its decision changes.** Do not write a new ADR
+  only for that. After the release, a changed decision gets a new ADR, and the old one gets the
+  status `superseded`. Someone outside the project may depend on it.
+- **An edited ADR states the decision that is true now.** Do not keep the old text with a
+  strikethrough or a note beside it: a reader must then work out the decision from a diff. If the
+  new decision makes no sense without the old one, write a new ADR.
+- **Keep wrong reasoning that a reader could repeat.** ADR-0003 states the decision of today, and its
+  section "What misled us" keeps the wrong measurement.
+- **A closed spec stays closed.** Edit a spec only while its work is open.

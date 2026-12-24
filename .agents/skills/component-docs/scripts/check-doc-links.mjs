@@ -6,6 +6,9 @@
  * levels had every `../../` link break, and nothing reported it. Anchors rot the same way
  * when a heading is reworded.
  *
+ * A page in `content/docs` links to a route of the Docs Site, such as `/docs/components/select`.
+ * The script resolves it to the file that the route shows, so run it from the project root.
+ *
  * Usage:
  *   node check-doc-links.mjs <file.md> [more.md ...]
  *   node check-doc-links.mjs <directory>      # every .md beneath it
@@ -68,6 +71,18 @@ function* proseLines(file) {
   }
 }
 
+/** The file behind a route of the Docs Site. `app/utils/docsLinks.ts` writes the same routes. */
+function fileOfRoute(route) {
+  const [section, ...rest] = route.split('/').slice(2)
+  const name = rest.join('/')
+  if (section === 'components') {
+    const folders = [`app/components/base/${name}`, `app/components/${name}`]
+    return join(folders.find(existsSync) ?? folders[0], 'README.md')
+  }
+  if (section === 'reference') return name === 'glossary' ? 'CONTEXT.md' : `docs/${name}.md`
+  return `content/docs/${section}/${name}.md`
+}
+
 function headingSlugs(file) {
   const out = new Set()
   for (const [line] of proseLines(file)) {
@@ -110,7 +125,7 @@ for (const file of files) {
       continue
     }
 
-    const target = resolve(dir, decodeURIComponent(path))
+    const target = path.startsWith('/docs/') ? resolve(fileOfRoute(path)) : resolve(dir, decodeURIComponent(path))
     if (!existsSync(target)) {
       console.log(`  BROKEN LINK    ${file}:${lineNo}  ->  ${raw}`)
       broken++

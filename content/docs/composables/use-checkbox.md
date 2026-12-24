@@ -38,6 +38,7 @@ The overloads are deliberate. One generic adapter parameter constrained to `keyo
 | `isAllSelected` | `ComputedRef<boolean>` | Every selectable row is checked. `false` when no row is selectable. |
 | `isSomeSelected` | `ComputedRef<boolean>` | Some, but not all, selectable rows are checked. Use it for the indeterminate state. |
 | `canSelectAllItems` | `ComputedRef<boolean>` | At least one row is selectable. |
+| `selectableItems` | `ComputedRef<T[]>` | The rows that `canSelectItemFn` accepts. Select-all checks these. |
 | `toggleSelectAll` | `() => void` | Checks every selectable row, or unchecks them when all are already checked. |
 | `isItemChecked` | `(item: T) => boolean` | Whether a row's value is checked. |
 | `selectItem` | `(item: T, event?: { shiftKey: boolean }) => void` | Toggles a row, or checks or unchecks a shift range. |
