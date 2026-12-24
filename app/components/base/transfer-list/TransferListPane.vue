@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="I, K extends Key = Key">
 import type { ListboxIndicator } from '../listbox/ListboxView.vue'
+import type { ListStatusSource } from '../listbox/ListStatus.vue'
 import type { TransferEmptySlotProps, TransferFieldProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListMode, TransferListSide, TransferOption, TransferPaneVirtual } from './types'
 import type { ListOption } from '~/composables/useOptionList'
 import Button from '~/components/base/button/Button.vue'
@@ -8,6 +9,7 @@ import { provideListbox } from '../listbox/context'
 import ListboxReorder from '../listbox/ListboxReorder.vue'
 import ListboxReorderHandle from '../listbox/ListboxReorderHandle.vue'
 import ListboxView from '../listbox/ListboxView.vue'
+import ListStatus from '../listbox/ListStatus.vue'
 import { useInlineListbox } from '../listbox/useInlineListbox'
 import { useListboxReorder } from '../listbox/useListboxReorder'
 import { TRANSFER_ALL_ICONS, TRANSFER_ICONS } from './types'
@@ -19,12 +21,8 @@ const props = defineProps<{
   label: string
   /** The label of the other list, which a row Transfer moves the Item into. */
   targetLabel: string
+  /** Shows the search area. The `#filter` slot of the consumer can replace the field in it. */
   searchable?: boolean
-  /**
-   * The consumer gave the `#filter` slot. The parent always passes the slot, so the slot itself
-   * cannot tell.
-   */
-  customFilter?: boolean
   filter?: TransferListFilter<I>
   searchPlaceholder: string
   emptyText: string
@@ -65,7 +63,7 @@ const checked = defineModel<K[]>('checked', { required: true })
 type PaneOption = ListOption<TransferOption<I, K>>
 
 // Each Option holds a TransferOption, and its Value is the Key, so `checked` is the selection.
-const ACCESSORS = { itemValue: 'key', itemLabel: 'label', itemKeywords: 'keywords' } as const
+const ACCESSORS = { itemValue: 'key', itemLabel: 'label', itemKeywords: 'keywords', itemDisabled: 'locked' } as const
 
 const { t, locale } = useI18n()
 const id = useId()
@@ -94,16 +92,16 @@ const optionList = useOptionList<TransferOption<I, K>>({
   query,
   selectedValues: checked,
   typeahead: true,
+  // The keyboard reaches a Locked Item. See DESIGN.md, "A Locked Item is reachable".
+  skipDisabled: false,
   componentName: 'TransferList',
 })
-const { groups, visibleOptions, activeDescendantId } = optionList
+const { groups, visibleOptions } = optionList
 
 // A search over a list with no Items can only hide Items that arrive later.
 watch(() => props.options.length === 0, (empty) => {
   if (empty) setQuery('')
 })
-
-const isLocked = (option: PaneOption) => option.item.locked
 
 const checkable = computed(() => props.indicator !== 'none')
 /** A click checks a row only on its check area. A click on the rest of the row Transfers it. */
@@ -113,7 +111,7 @@ const hasCheckArea = computed(() => props.mode === 'click' && checkable.value)
 const { isAllSelected, isSomeSelected, canSelectAllItems, selectableItems, toggleSelectAll, selectItem } = useCheckbox({
   items: visibleOptions,
   valueAdapter: (option: PaneOption) => option.key as K,
-  canSelectItemFn: option => !isLocked(option),
+  canSelectItemFn: option => !option.disabled,
   selectedItems: checked,
 })
 
@@ -154,15 +152,15 @@ const rowTransferLabel = computed(() => {
 })
 
 const pane = useTemplateRef<HTMLElement>('pane')
-const listbox = useTemplateRef<{ $el: HTMLElement }>('listbox')
+const listbox = useTemplateRef<{ el: HTMLElement | null }>('listbox')
 
-const { activate, hoverIndex, check, toggleAll, onFocus, onListMousedown, onListKeydown: onListboxKeydown, fieldProps: listFieldProps, onOptionClick } = useInlineListbox({
+const { hasFocus, activate, hoverIndex, check, toggleAll, onFocus, onListMousedown, onListKeydown: onListboxKeydown, fieldProps: listFieldProps, onOptionClick } = useInlineListbox({
   list: optionList,
   query,
   root: pane,
-  listEl: () => listbox.value?.$el,
+  listEl: () => listbox.value?.el,
   multiple: () => checkable.value,
-  isCheckable: option => !isLocked(option),
+  isCheckable: option => !option.disabled,
   // In `click` mode the main action on a row is a Transfer. The check area only checks the row, and
   // so does `Space` in a list with checks.
   act(option, part, range) {
@@ -177,9 +175,21 @@ const { activate, hoverIndex, check, toggleAll, onFocus, onListMousedown, onList
   toggleAll: toggleSelectAll,
 })
 
+/** The text of a list with no rows. In a list that has Items, the search or the List Filter hides them. */
+const noRowsText = computed(() => props.options.length ? props.noMatchText : props.emptyText)
+
+const statusSource: ListStatusSource = {
+  // Each list has its own status, and only the list that the user is in announces it.
+  isInUse: () => hasFocus.value,
+  query: () => query.value,
+  count: () => visibleOptions.value.length,
+  loading: () => false,
+  emptyText: () => noRowsText.value,
+}
+
 /** Transfers one row. A Locked Item stays. */
 function transferOne(option: PaneOption) {
-  if (!isLocked(option)) emit('transfer', props.side, [option.item])
+  if (!option.disabled) emit('transfer', props.side, [option.item])
 }
 
 const reorder = useListboxReorder({
@@ -205,14 +215,12 @@ function onListKeydown(event: KeyboardEvent) {
 const fieldProps = computed<TransferFieldProps>(() => ({
   ...listFieldProps,
   'aria-controls': listId,
-  'aria-activedescendant': activeDescendantId.value,
   'aria-describedby': describedBy.value,
 }))
 
 provideListbox({
   ...optionList,
   setActiveIndex: hoverIndex,
-  isUnselectable: isLocked,
   onOptionPress: activate,
 }, onOptionClick, () => props.virtual)
 </script>
@@ -257,7 +265,7 @@ provideListbox({
       </span>
     </div>
     <!-- search -->
-    <div v-if="customFilter || searchable" class="border-t border-elevated px-3 py-2" data-slot="transfer-list-filter">
+    <div v-if="searchable" class="border-t border-elevated px-3 py-2" data-slot="transfer-list-filter">
       <!-- One object: Vue does not camelize slot props, so `:set-query` would arrive as `set-query`. -->
       <slot name="filter" v-bind="{ list: side, query, setQuery, fieldProps }">
         <input
@@ -276,7 +284,7 @@ provideListbox({
       ref="listbox"
       class="h-64 max-h-none max-w-none min-w-0 flex-auto overscroll-auto rounded-b-lg border-t border-elevated outline-none focus-visible:ring-2 focus-visible:ring-primary"
       tabindex="0"
-      :labelled-by="labelId"
+      :aria-labelledby="labelId"
       :aria-describedby="describedBy"
       :state="visibleOptions.length ? 'options' : 'empty'"
       :groups="groups"
@@ -331,17 +339,18 @@ provideListbox({
       <template #empty>
         <span data-slot="transfer-list-empty">
           <slot name="empty" :list="side" :query="query.trim()" :filtered="options.length > 0">
-            {{ options.length ? noMatchText : emptyText }}
+            {{ noRowsText }}
           </slot>
         </span>
       </template>
     </ListboxView>
+    <!-- status -->
+    <ListStatus :source="statusSource" />
     <span v-if="mode === 'click'" :id="hintId" class="sr-only">{{ t(checkable ? 'transfer_list.click_check_hint' : 'transfer_list.click_hint', { list: targetLabel }) }}</span>
     <ListboxReorder
       v-if="reorderable"
       :hint-id="reorderHintId"
       :reorder="reorder"
-      :count="options.length"
       :announce="announce"
       menu-slot-name="transfer-list-reorder-menu"
     />

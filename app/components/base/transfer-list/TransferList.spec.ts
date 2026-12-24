@@ -2,6 +2,7 @@ import type { DOMWrapper, VueWrapper } from '@vue/test-utils'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { h, nextTick, ref } from 'vue'
+import { countUpdates } from '../../../../tests/utils/countUpdates'
 import { testI18n } from '../../../../tests/utils/i18n'
 import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost } from '../../../../tests/utils/popoverHost'
@@ -55,6 +56,7 @@ const listName = (pane: DOMWrapper<Element>) => document.getElementById(listbox(
 const row = (pane: DOMWrapper<Element>, label: string) => pane.findAll('[role="option"]').find(r => r.text().includes(label))!
 const rowCheckbox = (pane: DOMWrapper<Element>, label: string) => row(pane, label).get<HTMLInputElement>('input[type="checkbox"]')
 const selectAll = (pane: DOMWrapper<Element>) => pane.get<HTMLInputElement>('input[type="checkbox"]')
+const searchField = (pane: DOMWrapper<Element>) => pane.get<HTMLInputElement>('input[type="search"]')
 const toChosen = (w: VueWrapper) => w.get('[data-slot="transfer-list-to-chosen"]')
 const toAvailable = (w: VueWrapper) => w.get('[data-slot="transfer-list-to-available"]')
 const lastModel = (w: VueWrapper) => w.emitted<string[][]>('update:modelValue')!.at(-1)![0]
@@ -491,8 +493,6 @@ describe('transferList', () => {
 
     it('moves the Active Option to a clicked row, also when the click gives the focus', async () => {
       const w = mountList()
-      // `useFocusWithin` listens from the first render after the mount.
-      await nextTick()
       await focusList(available(w))
       await row(available(w), 'Email').trigger('mousemove')
       expect(active(available(w))).toBe('Email')
@@ -545,11 +545,9 @@ describe('transferList', () => {
     })
 
     describe('search field', () => {
-      const field = (pane: DOMWrapper<Element>) => pane.get<HTMLInputElement>('input[type="search"]')
-
       it('is a combobox that controls the list', () => {
         const w = mountList({ searchable: true })
-        const input = field(available(w))
+        const input = searchField(available(w))
         expect(input.attributes('role')).toBe('combobox')
         expect(input.attributes('aria-expanded')).toBe('true')
         expect(input.attributes('aria-controls')).toBe(listbox(available(w)).attributes('id'))
@@ -557,7 +555,7 @@ describe('transferList', () => {
 
       it('moves the Active Option with the arrows, toggles with Enter, and keeps Space and Home', async () => {
         const w = mountList({ searchable: true })
-        const input = field(available(w))
+        const input = searchField(available(w))
         await input.trigger('focus')
         await press(input, 'ArrowDown')
         expect(input.attributes('aria-activedescendant')).toBe(row(available(w), 'Email').attributes('id'))
@@ -569,9 +567,24 @@ describe('transferList', () => {
         expect(count(available(w))).toBe('1 / 5')
       })
 
+      it('renders only the two changed rows again when a key moves the Active Option', async () => {
+        const rows = countUpdates('ListboxOption')
+        const w = mount(TransferList as any, {
+          props: { items: columns, itemValue: 'id', itemLabel: 'label', modelValue: [], searchable: true },
+          attachTo: document.body,
+          global: { ...mountGlobal(), mixins: [rows.mixin] },
+        }) as VueWrapper
+        const input = searchField(available(w))
+        await input.trigger('focus')
+        rows.count = 0
+        await press(input, 'ArrowDown')
+        expect(input.attributes('aria-activedescendant')).toBe(row(available(w), 'Email').attributes('id'))
+        expect(rows.count).toBe(2)
+      })
+
       it('ignores the Enter that ends an IME composition', async () => {
         const w = mountList({ searchable: true })
-        const input = field(available(w))
+        const input = searchField(available(w))
         await input.trigger('focus')
         await press(input, 'ArrowDown')
         await input.trigger('keydown', { key: 'Enter', isComposing: true })
@@ -580,7 +593,7 @@ describe('transferList', () => {
 
       it('puts the Active Option on the first match, and clears the search with Escape', async () => {
         const w = mountList({ searchable: true })
-        const input = field(available(w))
+        const input = searchField(available(w))
         input.element.focus()
         await input.setValue('pl')
         expect(active(available(w))).toBe('Plan')
@@ -593,7 +606,7 @@ describe('transferList', () => {
           filter: ({ query, setQuery, fieldProps }: { query: string, setQuery: (q: string) => void, fieldProps: Record<string, unknown> }) =>
             h('input', { ...fieldProps, type: 'search', value: query, onInput: (e: Event) => setQuery((e.target as HTMLInputElement).value) }),
         })
-        const input = field(available(w))
+        const input = searchField(available(w))
         expect(input.attributes('role')).toBe('combobox')
         expect(input.attributes('aria-controls')).toBe(listbox(available(w)).attributes('id'))
         await input.trigger('focus')
@@ -607,6 +620,61 @@ describe('transferList', () => {
         await press(input, 'Escape')
         expect(labels(available(w))).toEqual(['Name', 'Email', 'Company', 'Role', 'Plan'])
       })
+    })
+  })
+
+  describe('status', () => {
+    const status = (pane: DOMWrapper<Element>) => pane.get('[data-slot="list-status"]').text()
+    const settle = () => vi.advanceTimersByTimeAsync(500)
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('says how many rows a search matches, only for the list that the user searches', async () => {
+      const w = mountList({ searchable: true })
+      const input = searchField(available(w))
+      input.element.focus()
+      await settle()
+      expect(status(available(w))).toBe('')
+
+      await input.setValue('e')
+      await settle()
+      // Name, Email and Role. A Locked Item is a match too.
+      expect(status(available(w))).toBe('3 results')
+      await input.setValue('zzz')
+      await settle()
+      expect(status(available(w))).toBe('No matches')
+      expect(status(chosen(w))).toBe('')
+    })
+
+    it('says that a list has no Items when it takes the focus, and stays silent without it', async () => {
+      const w = mountList()
+      await settle()
+      expect(status(chosen(w))).toBe('')
+      listbox(chosen(w)).element.focus()
+      await settle()
+      expect(status(chosen(w))).toBe('No items')
+      listbox(available(w)).element.focus()
+      await settle()
+      expect(status(chosen(w))).toBe('')
+    })
+
+    it('gives the new count after a Transfer, apart from the announcement of the Transfer', async () => {
+      const w = mountList({ searchable: true, mode: 'click' })
+      const input = searchField(available(w))
+      input.element.focus()
+      await input.setValue('e')
+      await input.trigger('keydown', { key: 'ArrowDown' })
+      await input.trigger('keydown', { key: 'Enter' })
+      expect(lastModel(w)).toEqual(['email'])
+      await settle()
+      expect(w.get('[data-slot="transfer-list-announcement"]').text()).toBe('1 item moved to Chosen')
+      expect(status(available(w))).toBe('2 results')
     })
   })
 

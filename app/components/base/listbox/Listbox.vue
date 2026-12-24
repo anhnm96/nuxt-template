@@ -134,15 +134,14 @@ const selectedIndex = () => isMultiple.value ? -1 : visibleOptions.value.findInd
 
 const root = useTemplateRef<HTMLElement>('root')
 const field = useTemplateRef<HTMLInputElement>('field')
-const view = useTemplateRef<{ $el: HTMLElement }>('view')
-const listEl = () => state.value === 'loading' ? null : view.value?.$el
+const view = useTemplateRef<{ el: HTMLElement | null }>('view')
+const listEl = () => view.value?.el
 
 const { hasFocus, activate, hoverIndex, check, toggleAll, onFocus, onListMousedown, onListKeydown, fieldProps, onOptionClick } = useInlineListbox<Item>({
   list,
   query,
   root,
   listEl,
-  fieldEl: () => field.value,
   multiple: () => isMultiple.value,
   disabled: () => !!props.disabled,
   isCheckable: option => !option.disabled && !isSelectAll(option),
@@ -186,7 +185,7 @@ provideListbox({
   ...list,
   checkedState,
   setActiveIndex: hoverIndex,
-  isUnselectable: () => !!props.disabled,
+  isDisabled: () => !!props.disabled,
   onOptionPress: activate,
 }, onOptionClick, () => props.virtual)
 
@@ -244,7 +243,7 @@ onMounted(() => {
     <ListboxView
       :id="listId"
       ref="view"
-      :tabindex="disabled || state === 'loading' ? undefined : 0"
+      :tabindex="disabled ? undefined : 0"
       :aria-disabled="disabled || undefined"
       :aria-invalid="invalid || undefined"
       :aria-required="required || undefined"
@@ -287,7 +286,6 @@ onMounted(() => {
       v-if="isReorderable"
       :hint-id="reorderHintId"
       :reorder="reorder"
-      :count="items.length"
     />
   </div>
 </template>

@@ -395,7 +395,7 @@ cancels it, because Enter would drop at such a position.
 With no Visible Nodes, no row has `tabindex="0"`, and Tab would go past the Tree. The root then
 takes `tabindex="0"` and renders the `empty` slot, and focus that a search leaves without a row
 goes to the root. An empty `items` gets the same root and slot, because it has the same problem.
-The Tree announces no count, as `Select` does not. It exposes `matchCount`,
+The Tree announces no count, because the search field belongs to the consumer. It exposes `matchCount`,
 because the consumer would otherwise run `filterFn` over every Node a second time.
 
 ## Virtual mode

@@ -92,9 +92,12 @@ export interface TransferFieldProps {
   'aria-expanded': 'true'
   'aria-autocomplete': 'list'
   'aria-controls': string
-  'aria-activedescendant': string | undefined
   'aria-describedby': string | undefined
-  'onFocus': () => void
+  /**
+   * Requires the native event. The list takes the field from it, and then writes `aria-activedescendant`
+   * on the field itself. So this object does not hold that attribute.
+   */
+  'onFocus': (event: FocusEvent) => void
   'onKeydown': (event: KeyboardEvent) => void
   /** Searches during a composition on Android, where `v-model` and an IME check would wait. */
   'onInput': (event: Event) => void

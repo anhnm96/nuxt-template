@@ -13,6 +13,9 @@ import { toRowHeights, useVirtualRows } from './useVirtualRows'
  *
  * Internal to those four hosts. A consumer uses `Listbox`.
  *
+ * Attributes go to the `role="listbox"` element, so none is in the document while `state` is `loading`.
+ * The host gives the name of the listbox there: `aria-label` or `aria-labelledby`.
+ *
  * What it draws arrives as props and not through `ListboxContext`. `AutocompletePopup` must
  * be able to pass a frozen snapshot while it closes, and a view that read the list itself
  * could not be frozen from outside. See DESIGN.md.
@@ -26,6 +29,8 @@ export type ListboxState = 'loading' | 'options' | 'empty'
  */
 export type ListboxIndicator = 'tick' | 'checkbox' | 'none'
 
+defineOptions({ inheritAttrs: false })
+
 const props = defineProps<{
   /** The listbox id. The host's control names it in `aria-controls`. */
   id: string
@@ -38,13 +43,6 @@ const props = defineProps<{
   state: ListboxState
   /** Drawn while `state` is `options`. Rendering only — navigation stays flat. */
   groups: ListGroup<any>[]
-  /** Names the listbox. Give this or `labelledBy`. */
-  label?: string
-  /**
-   * The id of the element that names the listbox. The id of the control is a last resort, for a control
-   * with no name: a browser then reads its content, which is its value. See `popupNameAttrs`.
-   */
-  labelledBy?: string
   multiselectable?: boolean
   /** Shown while `state` is `empty`. */
   emptyText?: string
@@ -79,9 +77,14 @@ const emit = defineEmits<{
   reorder: [key: Key, to: number]
 }>()
 
-const { activeKey, virtual, setScrollToIndex, onEndReached, canLoadMore } = injectListboxContext()
+const { activeKey, virtual, setScrollToIndex, reachEnd, canLoadMore } = injectListboxContext()
 
 const list = useTemplateRef('list')
+defineExpose({
+  /** The `role="listbox"` element. `null` while `state` is `loading`. */
+  el: list,
+})
+
 /**
  * Set in a Virtual List only. An object in a template is a new object on each render of
  * the host, so equal heights keep the object, and the layout is not computed again.
@@ -203,8 +206,8 @@ const END_DISTANCE = 160
  */
 function checkEnd(byUser: boolean) {
   const el = list.value
-  if (!onEndReached || !canLoadMore?.() || !el || props.state !== 'options') return
-  if (el.scrollTop + el.clientHeight >= el.scrollHeight - END_DISTANCE) onEndReached(byUser)
+  if (!reachEnd || !canLoadMore?.value || !el || props.state !== 'options') return
+  if (el.scrollTop + el.clientHeight >= el.scrollHeight - END_DISTANCE) reachEnd(byUser)
 }
 useEventListener(list, 'scroll', () => checkEnd(true), { passive: true })
 
@@ -223,7 +226,7 @@ useEventListener(list, 'wheel', (event: WheelEvent) => {
 watch([() => props.groups, list], () => checkEnd(false), { flush: 'post' })
 // A page or a Query that arrives while the host loads finds it busy. The end is checked again
 // when the host can load: when the load settles, or when its `loading` prop becomes false.
-watch(() => canLoadMore?.(), ready => ready && checkEnd(false), { flush: 'post' })
+watch(() => canLoadMore?.value, ready => ready && checkEnd(false), { flush: 'post' })
 </script>
 
 <template>
@@ -239,12 +242,11 @@ watch(() => canLoadMore?.(), ready => ready && checkEnd(false), { flush: 'post' 
     ref="list"
     role="listbox"
     class="select-list"
-    :aria-label="label"
-    :aria-labelledby="labelledBy"
     :aria-multiselectable="multiselectable || undefined"
     :aria-busy="loadingMore || undefined"
     :data-virtual="heights ? '' : undefined"
     data-slot="listbox"
+    v-bind="$attrs"
   >
     <template v-if="state === 'options'">
       <!-- The spacers have the height of the Rows that a Virtual List does not render. -->

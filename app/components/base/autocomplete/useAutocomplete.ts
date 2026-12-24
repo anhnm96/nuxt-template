@@ -1,4 +1,5 @@
 import type { MaybeRefOrGetter, Ref } from 'vue'
+import type { UseListEndOptions } from '~/composables/useListEnd'
 import type { ListOption, OptionValueOf, UseOptionListOptions } from '~/composables/useOptionList'
 
 /**
@@ -14,7 +15,8 @@ import type { ListOption, OptionValueOf, UseOptionListOptions } from '~/composab
  */
 export type AutocompleteModel<T, VK> = MaybeNull<OptionValueOf<T, VK>>
 
-export interface UseAutocompleteOptions<T> extends Pick<UseOptionListOptions<T>, 'items' | 'accessors' | 'id' | 'filterFn'> {
+export interface UseAutocompleteOptions<T>
+  extends Pick<UseOptionListOptions<T>, 'items' | 'accessors' | 'id' | 'filterFn'>, Pick<UseListEndOptions, 'loadMore'> {
   isOpen: Ref<boolean>
   /**
    * The Query — the input's visible text, owned by the component's `v-model:query`. Unlike a
@@ -32,11 +34,6 @@ export interface UseAutocompleteOptions<T> extends Pick<UseOptionListOptions<T>,
    * keystroke that starts the request is the same one that should show the popup. See ADR-0012.
    */
   loading?: MaybeRefOrGetter<boolean | undefined>
-  /**
-   * Loads the next page into `items` when the user reaches the end of the list. See
-   * `useListEnd`.
-   */
-  loadMore?: MaybeRefOrGetter<(() => unknown) | undefined>
   disabled?: MaybeRefOrGetter<boolean | undefined>
   /** Reads the model. */
   selectedValue: MaybeRefOrGetter<unknown>
@@ -88,9 +85,9 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     // Not `query`: the Label would narrow a filled field to the one Option already chosen, and the
     // chevron would browse nothing.
     query: searchQuery,
-    filterFn: () => toValue(options.filterFn),
+    filterFn: options.filterFn,
     // `externalFilter` means the parent owns narrowing; render `items` untouched.
-    skipFilter: () => toValue(options.externalFilter),
+    skipFilter: options.externalFilter,
     selectedValues: () => {
       const value = toValue(options.selectedValue)
       return isNullish(value) ? [] : [value]
@@ -407,14 +404,11 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
   }
 
   return {
-    query,
     fieldText,
-    allOptions,
     groups,
     visibleOptions,
     activeKey,
     activeDescendantId,
-    activeOption,
     hasValue,
     isDirty,
     searchQuery,
@@ -422,7 +416,6 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     listboxIsRendered,
     lastCommit,
     isSelected,
-    keyOfValue,
     open,
     close,
     commit,

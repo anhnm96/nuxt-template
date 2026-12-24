@@ -11,7 +11,6 @@ const props = defineProps<{
   hintId: string
   /** What `useListboxReorder` returned. */
   reorder: ListboxReorderState
-  count: number
   /** Announces a text in the live region of the host. Without it, this component has its own region. */
   announce?: (text: string) => void
   /** The `data-slot` of the menu. */
@@ -38,7 +37,7 @@ watch(reordered, (result) => {
     :anchor="menuTarget.anchor"
     :label="t('reorder.item', { item: menuTarget.label })"
     :index="menuTarget.index"
-    :count="count"
+    :count="menuTarget.count"
     :slot-name="menuSlotName"
     @reorder="onMenuReorder"
   />

@@ -43,23 +43,16 @@ export interface ListboxContext {
    * `ListboxView` calls it when the end of the list is in view. `byUser` is `true` for a scroll or
    * the wheel, and `false` for a check after a render or a settled load. See `useListEnd`.
    */
-  onEndReached?: (byUser: boolean) => void
-  /**
-   * Whether `onEndReached` can start a request now. `ListboxView` checks the end again when it
-   * becomes `true`.
-   */
-  canLoadMore?: () => boolean
+  reachEnd?: (byUser: boolean) => void
+  /** Whether `reachEnd` can start a request now. `ListboxView` checks the end again when it becomes `true`. */
+  canLoadMore?: Readonly<Ref<boolean>>
   /**
    * The state of a Row that is a checkbox over other Options, such as the select-all Row of a
    * `Select`. `undefined` for an Option, which shows `isSelected`.
    */
   checkedState?: (option: ListOption<any>) => boolean | 'mixed' | undefined
-  /**
-   * An Option that the keyboard reaches but that the user cannot select, such as a Locked Item of
-   * a `TransferList`. APG lets a listbox keep a disabled Option focusable. `option.disabled`
-   * instead takes the Option out of navigation, unless the host sets `skipDisabled: false`.
-   */
-  isUnselectable?: (option: ListOption<any>) => boolean
+  /** The whole list is disabled, so the user can select no Option. For one Option, see `option.disabled`. */
+  isDisabled?: () => boolean
 }
 
 export const [provideListboxContext, injectListboxContext]
@@ -70,22 +63,9 @@ export const [provideListboxContext, injectListboxContext]
  * `useOptionList`, or of a composable that passes its members through.
  */
 export function provideListbox(
-  list: Pick<ListboxContext, 'activeKey' | 'isSelected' | 'setActiveIndex' | 'setScrollToIndex' | 'checkedState' | 'isUnselectable' | 'onOptionPress'>
-    & { reachEnd?: (byUser: boolean) => void, canLoadMore?: Readonly<Ref<boolean>> },
+  list: Omit<ListboxContext, 'onOptionSelect' | 'virtual'>,
   onOptionSelect: ListboxContext['onOptionSelect'],
   virtual: ListboxContext['virtual'] = () => undefined,
 ) {
-  provideListboxContext({
-    activeKey: list.activeKey,
-    isSelected: list.isSelected,
-    setActiveIndex: list.setActiveIndex,
-    setScrollToIndex: list.setScrollToIndex,
-    onOptionSelect,
-    virtual,
-    onEndReached: list.reachEnd,
-    canLoadMore: list.canLoadMore && (() => list.canLoadMore!.value),
-    checkedState: list.checkedState,
-    isUnselectable: list.isUnselectable,
-    onOptionPress: list.onOptionPress,
-  })
+  provideListboxContext({ ...list, onOptionSelect, virtual })
 }

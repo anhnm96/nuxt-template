@@ -100,8 +100,6 @@
   },
   "messages": {
     "no_select_item": "選択された項目はありません。",
-    "no_search_data": "検索結果がありません。",
-    "no_search_result": "検索結果がありません。",
     "delete": "削除しますか？",
     "delete_all": "完全に削除しますか？",
     "create": "登録しますか？",

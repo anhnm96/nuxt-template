@@ -8,7 +8,7 @@ const ctx = injectAutocompleteContext()
 const { autocomplete } = ctx
 
 /** Read one time: the popup mounts on each open. */
-const name = popupNameAttrs(ctx.triggerId.value)
+const listName = popupNameAttrs(ctx.triggerId.value)
 
 /**
  * The three states are ordered, not combined. A first load has nothing to report yet, so it
@@ -56,8 +56,7 @@ watch([liveView, ctx.isOpen], ([next, isOpen]) => {
       :id="ctx.listboxId.value"
       :state="view.state"
       :groups="view.groups"
-      :label="name['aria-label']"
-      :labelled-by="name['aria-labelledby']"
+      v-bind="listName"
       :empty-text="ctx.emptyText.value"
       :query="view.query"
       :loading-more="autocomplete.isLoadingMore.value"

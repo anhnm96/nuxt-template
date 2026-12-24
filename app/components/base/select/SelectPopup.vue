@@ -10,18 +10,18 @@ const { select } = ctx
 /** Read one time: the popup mounts on each open. */
 const listName = popupNameAttrs(ctx.triggerId.value)
 
-/**
- * Nothing to show at all — a full spinner is honest here. Aliased rather than recomputed:
- * this is the same condition that refuses to open, and the trigger drops its `aria-controls`
- * on it, so the three must never drift apart.
- */
-const isBlockingLoad = select.isBlocked
-
 // Not `visibleOptions`: the action Row is in it, and it shows also when nothing matches.
 const listboxState = computed<ListboxState>(() => {
-  if (isBlockingLoad.value) return 'loading'
+  if (select.isBlocked.value) return 'loading'
   return select.groups.value.length > 0 ? 'options' : 'empty'
 })
+
+/**
+ * `ListboxView` uses the Search Query only in the empty state, so it gets the text only then. Under
+ * `externalFilter` a keystroke leaves the Options unchanged, and it must not render every Row. The
+ * `#action` slot gets the text in every state, and `SelectActionScope` renders that slot apart from the Rows.
+ */
+const emptyQuery = computed(() => listboxState.value === 'empty' ? select.query.value : '')
 
 const slots = useSlots()
 
@@ -47,11 +47,10 @@ onMounted(() => {
       :id="ctx.listboxId.value"
       :state="listboxState"
       :groups="select.groups.value"
-      :label="listName['aria-label']"
-      :labelled-by="listName['aria-labelledby']"
+      v-bind="listName"
       :multiselectable="ctx.multiple"
       :empty-text="ctx.emptyText.value"
-      :query="select.query.value"
+      :query="emptyQuery"
       :loading-more="select.isLoadingMore.value"
       :trailing="select.actionRow.value"
     >

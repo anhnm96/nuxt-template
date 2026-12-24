@@ -1,4 +1,5 @@
 import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { countUpdates } from '../../../../tests/utils/countUpdates'
 import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import Popover from '../popover/Popover.vue'
@@ -418,29 +419,50 @@ describe('select — `focus` and `blur`', () => {
 })
 
 describe('select — renders', () => {
-  it.each([false, true])('renders only the two changed Rows again when a key moves the Active Option, with `searchable: %s`', async (searchable) => {
+  const updatedRows = countUpdates('ListboxOption')
+
+  async function openCounting(props: Record<string, any>) {
     addPopoverHost()
-    let updated = 0
     const wrapper = mount(Select, {
-      props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', searchable },
+      props: { items: games, itemLabel: 'gameName', itemValue: 'gameId', ...props },
       attachTo: document.body,
-      global: {
-        ...mountGlobal(),
-        mixins: [{
-          updated(this: any) {
-            if (this.$options.__name === 'ListboxOption') updated++
-          },
-        }],
-      },
+      global: { ...mountGlobal(), mixins: [updatedRows.mixin] },
     })
     await trigger(wrapper).trigger('click')
     await nextTick()
+    return wrapper
+  }
+
+  it.each([false, true])('renders only the two changed Rows again when a key moves the Active Option, with `searchable: %s`', async (searchable) => {
+    const wrapper = await openCounting({ searchable })
     const owner = searchable ? searchField() : trigger(wrapper).element
     const before = owner.getAttribute('aria-activedescendant')
-    updated = 0
+    updatedRows.count = 0
     owner.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
     await nextTick()
     expect(owner.getAttribute('aria-activedescendant')).not.toBe(before)
-    expect(updated).toBe(2)
+    expect(updatedRows.count).toBe(2)
+  })
+
+  it('renders no Row again for a search whose matches come from the parent', async () => {
+    const wrapper = await openCounting({ searchable: true, externalFilter: true })
+    updatedRows.count = 0
+    searchField().value = 'zzz'
+    searchField().dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(wrapper.emitted('search')).toEqual([['zzz']])
+    expect(updatedRows.count).toBe(0)
+  })
+
+  it('gives the `#empty` slot the Search Query', async () => {
+    const wrapper = mountSelect({ searchable: true, externalFilter: true, items: [] }, { empty: (props: { query: string }) => `Nothing for ${props.query}` })
+    await trigger(wrapper).trigger('click')
+    await nextTick()
+    for (const text of ['zz', 'zzz']) {
+      searchField().value = text
+      searchField().dispatchEvent(new Event('input'))
+      await nextTick()
+      expect(document.querySelector('[role="listbox"]')!.textContent!.trim()).toBe(`Nothing for ${text}`)
+    }
   })
 })

@@ -68,10 +68,10 @@ that focus, and a browser shows the ring for a focus from a script. So the pane 
 
 ## A Locked Item is reachable
 
-`option.disabled` takes an Option out of navigation, as `Select` does for a disabled Option. A
-Locked Item is real content, such as a column that must always show, so the keyboard reaches it.
-`ListboxContext.isUnselectable` marks it `aria-disabled`, and `useCheckbox` never checks it. APG
-lets a listbox keep a disabled option focusable.
+A Locked Item is a disabled Option. A `Select` takes such an Option out of navigation, but a Locked Item
+is real content, such as a column that must always show, so the keyboard reaches it. The pane sets
+`skipDisabled: false` for that, as `Listbox` does, and `useCheckbox` never checks the Item. APG lets a
+listbox keep a disabled option focusable.
 
 ## A Shift range only checks
 
@@ -184,6 +184,14 @@ object, so the consumer gets an `update:checked` for each change and never a mut
 Two Transfers of the same size give the same text. A screen reader may not read a live region
 again when its text does not change. So `announce` empties the region and writes the new text
 on the next tick.
+
+## Each list says its own matches
+
+Each pane mounts the `ListStatus` that `Listbox` uses, and it announces only while the focus is in its pane.
+It is apart from the live region above, which the two lists share. A Transfer during a search changes the
+number of matches, and one region would then replace "1 item moved to Chosen" with "2 results" before a
+screen reader reads it. See
+[the status region](../listbox/DESIGN.md#the-status-region).
 
 ## A Virtual List is the one of `ListboxView`
 

@@ -10,8 +10,6 @@ export interface UseInlineListboxOptions<T> {
   root: Readonly<ShallowRef<HTMLElement | null>>
   /** The `role="listbox"` element, which takes the focus on a press. */
   listEl: () => HTMLElement | null | undefined
-  /** The search field of the host. Omit it when the host binds `aria-activedescendant` to its field itself. */
-  fieldEl?: () => HTMLElement | null | undefined
   /** The user can check several Options, so the list has ranges and `Ctrl`+`A`. */
   multiple: () => boolean
   /**
@@ -100,10 +98,20 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
     if (!isDisabled() && !hasFocus.value) options.listEl()?.focus({ preventScroll: true, focusVisible: false })
   }
 
+  /**
+   * The search field, from its first focus. `onFieldFocus` takes it from the event, because the field can
+   * be in a slot of the consumer. Before that, it needs no `aria-activedescendant`.
+   */
+  const fieldEl = shallowRef<HTMLElement | null>(null)
+
+  function onFieldFocus(event: FocusEvent) {
+    fieldEl.value = event.target as HTMLElement
+    onFocus()
+  }
+
   // A binding in the template of the host would render the host, and with it every Row, on each move.
   // See DESIGN.md, "The attribute of the Active Option does not render the host".
-  for (const target of [options.listEl, options.fieldEl]) {
-    if (!target) continue
+  for (const target of [options.listEl, fieldEl]) {
     watch([target, activeDescendantId], ([el, id]) => {
       if (id) el?.setAttribute('aria-activedescendant', id)
       else el?.removeAttribute('aria-activedescendant')
@@ -207,7 +215,7 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
     'role': 'combobox',
     'aria-expanded': 'true',
     'aria-autocomplete': 'list',
-    onFocus,
+    'onFocus': onFieldFocus,
     'onKeydown': onFieldKeydown,
     'onInput': onAndroidCompositionStep(text => (query.value = text)),
   } as const

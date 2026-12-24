@@ -92,7 +92,7 @@ function useOptionList<T>(options: UseOptionListOptions<T>): UseOptionListReturn
 | `selectedValues` | `MaybeRefOrGetter<unknown[]>` | The selected Values: zero or one for a single select, many for a multiple. |
 | `loop` | `MaybeRefOrGetter<boolean \| undefined>` | Arrow keys come round at the ends. Default `false`. |
 | `typeahead` | `MaybeRefOrGetter<boolean \| undefined>` | Printable characters jump the cursor. Default `false`: leave it off wherever a text field owns the keys. |
-| `skipDisabled` | `MaybeRefOrGetter<boolean \| undefined>` | Default `true`: the Active Option skips a disabled Option. `Listbox` sets it to `false`. |
+| `skipDisabled` | `MaybeRefOrGetter<boolean \| undefined>` | Default `true`: the Active Option skips a disabled Option. `Listbox` and `TransferList` set it to `false`. |
 | `componentName` | `string` | Names the host in development warnings, for example `'Select'`. |
 
 `accessors` holds the six `item*` accessors. The composable reads the object on every use, so

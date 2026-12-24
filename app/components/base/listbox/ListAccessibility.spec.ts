@@ -1,5 +1,5 @@
 import type { VueWrapper } from '@vue/test-utils'
-import { mount } from '@vue/test-utils'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { testI18n } from '../../../../tests/utils/i18n'
 import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
@@ -15,8 +15,6 @@ const items = [
   { id: 'de', name: 'Germany' },
 ]
 
-let wrappers: VueWrapper[] = []
-
 function mountControl(component: unknown, props: Record<string, unknown> = {}, i18n = testI18n()) {
   addPopoverHost()
   // The label is before the control, as in a form, so it is in the document when the control mounts.
@@ -24,13 +22,11 @@ function mountControl(component: unknown, props: Record<string, unknown> = {}, i
   label.htmlFor = 'country'
   label.textContent = 'Country'
   document.body.append(label)
-  const wrapper = mount(component as any, {
+  return mount(component as any, {
     props: { items, itemLabel: 'name', itemValue: 'id', id: 'country', ...props },
     attachTo: document.body,
     global: mountGlobal({ i18n }),
   }) as VueWrapper
-  wrappers.push(wrapper)
-  return wrapper
 }
 
 const status = (w: VueWrapper) => w.get('[data-slot="list-status"]').text()
@@ -53,12 +49,12 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  wrappers.forEach(w => w.unmount())
-  wrappers = []
   removePopoverHosts()
   document.body.innerHTML = ''
   vi.useRealTimers()
 })
+// After the hook above, because the last `afterEach` runs first.
+enableAutoUnmount(afterEach)
 
 describe('names', () => {
   it('keeps the trigger of a searchable Select a combobox, so its value is not lost', async () => {

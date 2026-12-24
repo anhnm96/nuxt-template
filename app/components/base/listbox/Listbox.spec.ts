@@ -2,6 +2,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createBlock, h, nextTick, openBlock, withCtx } from 'vue'
+import { countUpdates } from '../../../../tests/utils/countUpdates'
 import { testI18n } from '../../../../tests/utils/i18n'
 import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost } from '../../../../tests/utils/popoverHost'
@@ -356,6 +357,8 @@ describe('listbox, states', () => {
   it('shows a spinner for a first load, and keeps the Options of a later load', async () => {
     const w = mountListbox({ loading: true, items: [], searchable: true })
     expect(w.find('[role="listbox"]').exists()).toBe(false)
+    // The attributes are for the list, and an element with no role cannot have a name.
+    expect(w.findAll('[aria-label]').map(el => el.element)).toEqual([field(w).element])
     expect(field(w).attributes('aria-controls')).toBeUndefined()
     await w.setProps({ items: fruits })
     expect(rows(w)).toHaveLength(4)
@@ -390,7 +393,7 @@ describe('listbox, slots', () => {
   // Without an `#option` slot, or with one that comes and goes, the slots of the list are dynamic,
   // so a render of `Listbox` renders every Row.
   describe('without a slot', () => {
-    let updated = 0
+    const updatedRows = countUpdates('ListboxOption')
 
     function mountCounting(props: Record<string, unknown> = {}) {
       return mount(Listbox as any, {
@@ -399,11 +402,7 @@ describe('listbox, slots', () => {
         attachTo: document.body,
         global: {
           plugins: [testI18n()],
-          mixins: [{
-            updated(this: any) {
-              if (this.$options.__name === 'ListboxOption') updated++
-            },
-          }],
+          mixins: [updatedRows.mixin],
         },
       }) as VueWrapper
     }
@@ -415,10 +414,10 @@ describe('listbox, slots', () => {
       const w = mountCounting(props)
       const target = props.searchable ? field(w) : list(w)
       await target.trigger('focus')
-      updated = 0
+      updatedRows.count = 0
       await target.trigger('keydown', { key: 'ArrowDown' })
       expect(target.attributes('aria-activedescendant')).toBe(row(w, 'Banana').attributes('id'))
-      expect(updated).toBe(2)
+      expect(updatedRows.count).toBe(2)
     })
 
     it('renders no Row again when the status changes', async () => {
@@ -426,10 +425,10 @@ describe('listbox, slots', () => {
       const w = mountCounting({ searchable: true })
       field(w).element.focus()
       await field(w).setValue('a')
-      updated = 0
+      updatedRows.count = 0
       await vi.advanceTimersByTimeAsync(500)
       expect(w.get('[data-slot="list-status"]').text()).toBe('3 results')
-      expect(updated).toBe(0)
+      expect(updatedRows.count).toBe(0)
       vi.useRealTimers()
     })
   })
@@ -713,8 +712,6 @@ describe('listbox, reorderable', () => {
 
     it('hovers and clicks the Option under the pointer', async () => {
       const w = mountReorderable(all)
-      // `useFocusWithin` listens from the first render after the mount.
-      await nextTick()
       await focusList(w)
       await row(w, 'Cherry').trigger('mousemove')
       expect(active(w)).toBe('Cherry')

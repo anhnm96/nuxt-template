@@ -14,7 +14,7 @@ listbox/
   useInlineListbox.ts   focus, keys and ranges of a list in the page; shared with TransferList
   useSelectAll.ts       the select-all Row; shared with Select
   props.ts              the props and slots that Listbox, Select and Autocomplete have in common
-  ListStatus.vue        the live region of a search and a load; shared with Select and Autocomplete
+  ListStatus.vue        the live region of a search and a load; shared with the other three hosts
   useListboxReorder.ts  the Reorder menu, the keys and the rule for when; shared with TransferList
   ListboxReorder.vue    the hint, the live region and the menu of a reorderable list; shared
   ListboxReorderRows.vue   the Rows of a list that can Reorder, in a `DragList`; `reorderRows.ts` loads it
@@ -81,10 +81,18 @@ key. `Listbox` forwards its slots to `ListboxView`, and Vue treats forwarded slo
 consumer gives no slot, or a slot with a `v-if`. A render of `Listbox` then renders `ListboxView` and
 each `ListboxOption`. With 200 Options, one key updated 200 Rows. It now updates 2.
 
+The search field of a `TransferList` can be in the `#filter` slot, so its host has no reference to it.
+`fieldProps.onFocus` takes the field from its event instead, in a `Listbox` too. A field that did not have
+the focus yet has no attribute, and no screen reader reads it there.
+
 `Select` and `Autocomplete` bind the attribute in the template of their control, which has no Rows. The
 search field of a `Select` is in the popup beside the Rows, so it is a component of its own,
-`SelectSearch`. `TransferListPane` binds it on its search field, because the field can be in the `#filter` slot and the
-slot props must hold it. So a key in a searchable `TransferList` still renders its pane.
+`SelectSearch`.
+
+The Search Query has the same cost. `ListboxView` uses it only for the `#empty` slot, so `SelectPopup` and
+`AutocompletePopup` give it to `ListboxView` only in the `empty` state. Under `externalFilter` a keystroke
+leaves the Options unchanged, and it then renders no Row. The `#action` slot of a `Select` gets the Search
+Query in every state, and `SelectActionScope` renders that slot apart from the Rows.
 
 ## The status region
 
@@ -98,7 +106,7 @@ the number of matches (WCAG 4.1.3). Four rules:
   would render every Row for each announcement, as with the Active Option above.
 - **It waits 500 ms after the last change.** A count for each keystroke would talk over the user.
 - **It says nothing when there is no news**: not on an open with Options, not for a filled Autocomplete,
-  whose text is a Label and not a search, and not for a `Listbox` that the user is not in.
+  whose text is a Label and not a search, and not for a list in the page that the user is not in.
 
 The visible empty text stays inside the listbox. The `#trailing` Row and the attributes that a host puts
 on the list need that element also when nothing matches, and the region already gives the text.
@@ -494,7 +502,7 @@ function onKeydown(event: KeyboardEvent) {
     :groups="groups"
     :query="query"
     empty-text="No fruit"
-    label="Fruit"
+    aria-label="Fruit"
   />
 </template>
 ```
@@ -513,7 +521,7 @@ keeps the rest.
 | Decides what a click does | `onOptionSelect(option)`. Replace, toggle or commit, and close the popup if there is one. `ListboxView` does not call it for a disabled Option. |
 | Handles the keys | `nav.handleKeydown(event)` on the element that has focus. `ListboxView` has no key handler. |
 | Names the Active Option | `aria-activedescendant` on the element that has focus, from `activeDescendantId`. |
-| Names the list | The `label` or `labelledBy` prop. |
+| Names the list | `aria-label` or `aria-labelledby` on `ListboxView`. |
 | Announces the matches | `<ListStatus :source>`, mounted with the control. |
 | Chooses the state | The `state` prop. See the next section. |
 
@@ -546,14 +554,16 @@ id that they name is not in the document.
 | `id` | `string` | — *(required)* | The id of the listbox element. The control names it in `aria-controls`. |
 | `state` | `'loading' \| 'options' \| 'empty'` | — *(required)* | What renders. See [State](#state). |
 | `groups` | `ListGroup<any>[]` | — *(required)* | The Groups to draw while `state` is `options`. A Group with an empty `label` renders its Options with no heading. |
-| `label` | `string` | — | The name of the listbox. Give this or `labelledBy`. |
-| `labelledBy` | `string` | — | The id of the element that names the listbox. Not the id of the control: a browser reads its content, which is its value. |
 | `multiselectable` | `boolean` | `false` | Sets `aria-multiselectable`. It does not change what a click does. |
 | `emptyText` | `string` | — | The text of the empty state. It has no default, so the empty state is blank without it or the `#empty` slot. |
 | `query` | `string` | — | Passed to the `#empty` slot. |
 | `indicator` | `ListboxIndicator` (`'tick' \| 'checkbox' \| 'none'`) | `'tick'` | How a Row shows that it is selected: a check mark, or a checkbox that is only a picture of `aria-selected`. A screen reader hears the same in both. `none` is for Rows that are actions, not choices: a Row has no `aria-selected` and no tick slot. |
 | `checkArea` | `boolean` | `false` | Only the check area of a Row checks it, and the host gives the rest of the Row another action. `onOptionSelect` gets `part: 'check'` for a click on the check area. Use it with `indicator="checkbox"`. |
 | `reorderable` | `boolean` | `false` | A drag from the element with `data-reorder-handle` in a Row moves the Row. The host puts that element in the `#option` slot. Only the last Group reorders, and no Group can have a label. Needs Pinia. |
+
+Attributes and native listeners go to the `role="listbox"` element, and so does the name of the list. An
+`aria-labelledby` with the id of the control is a last resort: a browser reads the content of the control,
+which is its value. `ListboxView` exposes that element as `el`, which is `null` while `state` is `loading`.
 
 A click on an Option calls `onOptionSelect` from the context, not an event.
 

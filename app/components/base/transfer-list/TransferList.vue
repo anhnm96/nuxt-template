@@ -37,9 +37,9 @@ export interface TransferListProps<I, K extends Key = Key> {
    */
   filter?: TransferListFilter<I>
   searchPlaceholder?: string
-  /** Shown in a list that has no Items. */
+  /** Shown, and announced, in a list that has no Items. */
   emptyText?: string
-  /** Shown in a list whose search or List Filter hides every Item. */
+  /** Shown, and announced, in a list whose search or List Filter hides every Item. */
   noMatchText?: string
   /**
    * Makes both lists Virtual Lists. All rows of a list must have the same height: `true` uses
@@ -259,8 +259,7 @@ function transfer(from: TransferListSide, options: TransferOption<I, K>[] = tran
         :options="listOptions[side]"
         :label="labels[side]"
         :target-label="labels[OTHER[side]]"
-        :searchable="searchable"
-        :custom-filter="!!$slots.filter"
+        :searchable="searchable || !!$slots.filter"
         :filter="filter"
         :virtual="virtuals[side].value"
         :indicator="indicators[side]"

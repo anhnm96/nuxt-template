@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost } from '../../../../tests/utils/popoverHost'
@@ -8,19 +8,15 @@ import { reorderRowsComponent } from './reorderRows'
 
 const items = Array.from({ length: 5 }, (_, i) => ({ id: i, name: `Item ${i}` }))
 
-const mounted: { unmount: () => void }[] = []
-
 function mountListbox() {
   setActivePinia(createPinia())
   addPopoverHost()
-  const w = mount(Listbox as any, {
+  return mount(Listbox as any, {
     props: { items, itemLabel: 'name', itemValue: 'id', reorderable: true, modelValue: 3, autofocus: true },
     attrs: { 'aria-label': 'Items' },
     attachTo: document.body,
     global: mountGlobal(),
   })
-  mounted.push(w)
-  return w
 }
 
 // The first list that can Reorder loads the Rows for every list after it.
@@ -29,9 +25,10 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  while (mounted.length) mounted.pop()!.unmount()
   document.body.innerHTML = ''
 })
+// After the hook above, because the last `afterEach` runs first.
+enableAutoUnmount(afterEach)
 
 it('shows the ordinary Rows until the draggable ones arrive', async () => {
   const w = mountListbox()

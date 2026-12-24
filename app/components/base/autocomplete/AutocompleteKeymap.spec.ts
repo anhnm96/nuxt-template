@@ -67,6 +67,15 @@ async function type(wrapper: Wrapper, value: string) {
   await field.trigger('input')
 }
 
+/** Types a step of an IME composition over the text of the field. */
+async function composeStep(wrapper: Wrapper, value: string) {
+  const field = input(wrapper)
+  await field.trigger('compositionstart')
+  ;(field.element as HTMLInputElement).value = value
+  field.element.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
+  await nextTick()
+}
+
 function lastValue(wrapper: Wrapper) {
   return wrapper.emitted('update:modelValue')?.at(-1)?.[0]
 }
@@ -349,12 +358,9 @@ describe('autocomplete keymap — IME composition', () => {
 
   it('does not filter on a composition step, and filters once the composition ends', async () => {
     const wrapper = mountAutocomplete()
-    const field = input(wrapper)
-    ;(field.element as HTMLInputElement).value = 'Echo'
-    field.element.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
-    await nextTick()
+    await composeStep(wrapper, 'Echo')
     expect(isOpen(wrapper)).toBe(false)
-    await field.trigger('compositionend')
+    await input(wrapper).trigger('compositionend')
     expect(isOpen(wrapper)).toBe(true)
     expect(activeLabel(wrapper)).toBe('Echo Valley')
   })
@@ -363,40 +369,25 @@ describe('autocomplete keymap — IME composition', () => {
     // The reply of a server search can arrive while the user composes the next word.
     const wrapper = mountAutocomplete()
     await type(wrapper, 'Echo')
-    const field = input(wrapper)
-    await field.trigger('compositionstart')
-    ;(field.element as HTMLInputElement).value = 'Echo V'
-    field.element.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
+    await composeStep(wrapper, 'Echo V')
     await wrapper.setProps({ loading: true })
     expect(text(wrapper)).toBe('Echo V')
     expect(wrapper.emitted('search')).toEqual([['Echo']])
-    await field.trigger('compositionend')
+    await input(wrapper).trigger('compositionend')
     expect(wrapper.emitted('search')).toEqual([['Echo'], ['Echo V']])
   })
 
   it('filters on a composition step on Android, where a keyboard can compose Latin text', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android')
     const wrapper = mountAutocomplete()
-    const field = input(wrapper)
-    await field.trigger('compositionstart')
-    ;(field.element as HTMLInputElement).value = 'Echo'
-    field.element.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
-    await nextTick()
+    await composeStep(wrapper, 'Echo')
     expect(activeLabel(wrapper)).toBe('Echo Valley')
     expect(wrapper.emitted('search')).toEqual([['Echo']])
-    await field.trigger('compositionend')
+    await input(wrapper).trigger('compositionend')
     expect(wrapper.emitted('search')).toEqual([['Echo']])
   })
 
   describe.each(['Windows', 'Android'])('on %s, a choice or a clear during a composition', (platform) => {
-    /** Types a step of a composition over the text of the field. The user then acts with the pointer. */
-    async function composeStep(wrapper: Wrapper, value: string) {
-      await input(wrapper).trigger('compositionstart')
-      ;(input(wrapper).element as HTMLInputElement).value = value
-      input(wrapper).element.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
-      await nextTick()
-    }
-
     async function clickOption(label: string) {
       const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(o => o.textContent?.trim() === label)
       option!.click()
@@ -453,10 +444,7 @@ describe('autocomplete keymap — IME composition', () => {
 
   it('keeps the Value through a composition step', async () => {
     const wrapper = mountAutocomplete({ modelValue: 'g4' })
-    const field = input(wrapper)
-    ;(field.element as HTMLInputElement).value = 'Ech'
-    field.element.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
-    await nextTick()
+    await composeStep(wrapper, 'Ech')
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 

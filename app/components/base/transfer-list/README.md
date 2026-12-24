@@ -168,6 +168,9 @@ built-in search field does:
 - A screen reader announces the Active Option.
 - On Android, text in an IME composition searches at once, because some keyboards there compose all text.
 
+The field can be a component of your own. Its `focus` event must then pass the native event, because
+the list takes the field from that event and writes `aria-activedescendant` on it.
+
 `fieldProps` holds no value, label or placeholder. Give them yourself:
 
 ```vue
@@ -248,8 +251,8 @@ pass more: `:virtual="{ overscan: 10 }"`.
 | `searchable` | `boolean` | `false` | Shows a search field above each list. |
 | `filter` | `(item: I, list: TransferListSide) => boolean` | — | A List Filter. Return `false` to hide the Item from that list. |
 | `searchPlaceholder` | `string` | `transfer_list.search` | The placeholder of both search fields. |
-| `emptyText` | `string` | `transfer_list.empty` | Shown in a list that has no Items. |
-| `noMatchText` | `string` | `transfer_list.no_match` | Shown in a list whose search or `filter` hides every Item. |
+| `emptyText` | `string` | `transfer_list.empty` | Shown and announced in a list that has no Items. Give it also with an `#empty` slot: a screen reader hears this text. |
+| `noMatchText` | `string` | `transfer_list.no_match` | Shown and announced in a list whose search or `filter` hides every Item. As `emptyText`, give it also with an `#empty` slot. |
 | `indicator` | `'checkbox' \| 'tick'` | `'checkbox'` | How a row shows that it is checked: a checkbox or a check mark. Both lists use it. A screen reader hears the same in both. No effect in click mode. |
 | `mode` | `'check' \| 'click'` | `'check'` | What a click on a row does. `check` checks the row. `click` Transfers it at once. See [Click mode](#click-mode). |
 | `chosenCheckable` | `boolean` | `false` | In click mode, gives each row of the Chosen List a checkbox. See [Checks in the Chosen List](#checks-in-the-chosen-list). No effect in `check` mode. |
@@ -338,6 +341,9 @@ on it.
   target label, for example "Move Email to Chosen". The keyboard and a screen reader reach the
   same action through `Space` and the Transfer buttons.
 - A polite live region announces each Transfer, for example "3 items moved to Chosen".
+- While the focus is in a list, its header or its search field, a second region announces how many rows
+  the search matches, for example "3 results", or the empty text when the list has no rows. It waits
+  until the user stops typing.
 - In click mode, a list has no `aria-multiselectable`, and its rows have no `aria-selected`. The
   list and the search field have an `aria-describedby` hint, "Press Enter to move an item to"
   the target label. With `chosenCheckable`, the Chosen List has `aria-multiselectable` and
@@ -366,7 +372,8 @@ TransferList a height, for example `class="h-[32rem]"`, and the lists grow to fi
 | `data-slot="transfer-list-empty"` | The content of a list with no rows. |
 | `data-slot="transfer-list-to-chosen"` | The button that Transfers to the Chosen List. |
 | `data-slot="transfer-list-to-available"` | The button that Transfers to the Available List. |
-| `data-slot="transfer-list-announcement"` | The live region. |
+| `data-slot="transfer-list-announcement"` | The live region of a Transfer and a Reorder. |
+| `data-slot="list-status"` | The live region of the search, one in each list. |
 
 ## Gotchas
 

@@ -8,6 +8,8 @@ export interface ReorderMenuTarget {
   label: string
   /** The position of the row in the list now, from 0, or -1 when the list no longer has the row. */
   index: number
+  /** The number of rows in the list now. */
+  count: number
   /** The handle of the row. The menu shows beside it. */
   anchor: HTMLElement
 }
@@ -111,8 +113,9 @@ export function useListboxReorder<T>(options: UseListboxReorderOptions<T>) {
   /** `null` until the first open, and the menu mounts then. It stays after a close. */
   const menuTarget = computed<ReorderMenuTarget | null>(() => {
     const row = menuRow.value
-    // The Items can change while the menu is open, so the index is not part of the copy.
-    return row && { label: row.label, anchor: row.anchor, index: allOptions.value.findIndex(option => option.key === row.key) }
+    const all = allOptions.value
+    // The Items can change while the menu is open, so the index and the count are not part of the copy.
+    return row && { label: row.label, anchor: row.anchor, count: all.length, index: all.findIndex(option => option.key === row.key) }
   })
   watch(() => menuTarget.value?.index === -1, (isGone) => {
     if (isGone) menuOpen.value = false

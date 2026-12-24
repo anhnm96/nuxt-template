@@ -33,12 +33,6 @@ const emit = defineEmits<{
   reorder: [key: Key, to: number]
 }>()
 
-if (isDev) {
-  watch(() => props.group.label, (label) => {
-    if (label) console.warn('[ListboxReorderRows] A Group with a label cannot reorder.')
-  }, { immediate: true })
-}
-
 /**
  * The Options in the order that DragList shows them. DragList moves the dragged Option inside
  * this array during the drag, and `group` keeps the old order until the drop.

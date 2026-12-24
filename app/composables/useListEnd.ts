@@ -6,7 +6,7 @@ export interface UseListEndOptions {
    * Loads the next page into `items`. A promise keeps the list in the "loading more" state
    * until it settles. Omit it for a list that has no more pages.
    */
-  loadMore: MaybeRefOrGetter<(() => unknown) | undefined>
+  loadMore?: MaybeRefOrGetter<(() => unknown) | undefined>
   list: Pick<UseOptionListReturn<unknown>, 'visibleOptions' | 'activeIndex' | 'lastReachableIndex'>
   /** The text that narrows the Options. A new Query starts a new list, which can load again. */
   query: MaybeRefOrGetter<string>

@@ -22,12 +22,12 @@ const props = defineProps<{
   reorderable?: boolean
 }>()
 
-const { activeKey, isSelected: isOptionSelected, setActiveIndex, onOptionSelect, checkedState, isUnselectable: isUnselectableOption, onOptionPress } = injectListboxContext()
+const { activeKey, isSelected: isOptionSelected, setActiveIndex, onOptionSelect, checkedState, isDisabled, onOptionPress } = injectListboxContext()
 
 const checked = computed(() => checkedState?.(props.option))
 const isSelected = computed(() => checked.value === undefined ? isOptionSelected(props.option) : checked.value === true)
 const isActive = computed(() => activeKey.value === props.option.key)
-const isUnselectable = computed(() => props.option.disabled || !!isUnselectableOption?.(props.option))
+const isUnselectable = computed(() => props.option.disabled || !!isDisabled?.())
 
 const checkEl = useTemplateRef('checkEl')
 

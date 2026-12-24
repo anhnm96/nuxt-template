@@ -147,8 +147,8 @@ export interface UseOptionListOptions<T> {
   /** Printable characters jump the cursor. Off wherever a text field owns them. */
   typeahead?: MaybeRefOrGetter<boolean | undefined>
   /**
-   * The Active Option skips a disabled Option. `false` in a `Listbox`, where it is content that the
-   * user must be able to reach. The host must then refuse to select it. @defaultValue true
+   * The Active Option skips a disabled Option. `false` in a `Listbox` and in a `TransferList`, where it is
+   * content that the user must be able to reach. The host must then refuse to select it. @defaultValue true
    */
   skipDisabled?: MaybeRefOrGetter<boolean | undefined>
   /** Names the host in dev warnings, e.g. `'Select'`. */

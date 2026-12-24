@@ -111,8 +111,6 @@
   },
   "messages": {
     "no_select_item": "There are no items selected.",
-    "no_search_data": "No search results found.",
-    "no_search_result": "No search results found.",
     "delete": "Do you want to delete?",
     "delete_all": "Do you want to delete all?",
     "create": "Would you like to register?",

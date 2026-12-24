@@ -76,7 +76,7 @@ describe('autocompletePopup — the view freezes while closing', () => {
     autocomplete.close()
     autocomplete.abandon()
     await nextTick()
-    expect(autocomplete.query.value).toBe('Alpha Strike')
+    expect(autocomplete.fieldText.value).toBe('Alpha Strike')
 
     expect(wrapper.text()).toContain('No results')
     expect(optionLabels(wrapper)).toHaveLength(0)

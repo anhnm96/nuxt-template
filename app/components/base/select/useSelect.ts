@@ -1,4 +1,5 @@
 import type { MaybeRefOrGetter, Ref } from 'vue'
+import type { UseListEndOptions } from '~/composables/useListEnd'
 import type { ListOption, UseOptionListOptions } from '~/composables/useOptionList'
 import { selectAllRow, syntheticRow, useSelectAll } from '~/components/base/listbox/useSelectAll'
 
@@ -9,7 +10,8 @@ import { selectAllRow, syntheticRow, useSelectAll } from '~/components/base/list
  * See ADR-0012.
  */
 
-export interface UseSelectOptions<T> extends Pick<UseOptionListOptions<T>, 'items' | 'accessors' | 'id' | 'filterFn'> {
+export interface UseSelectOptions<T>
+  extends Pick<UseOptionListOptions<T>, 'items' | 'accessors' | 'id' | 'filterFn' | 'selectedValues'>, Pick<UseListEndOptions, 'loadMore'> {
   isOpen: Ref<boolean>
   searchable?: MaybeRefOrGetter<boolean | undefined>
   /** The parent narrows `items` itself (server-side search); render them untouched. */
@@ -17,11 +19,6 @@ export interface UseSelectOptions<T> extends Pick<UseOptionListOptions<T>, 'item
   disabled?: MaybeRefOrGetter<boolean | undefined>
   /** The options list is not yet authoritative. Blocks opening when there is nothing to show. */
   loading?: MaybeRefOrGetter<boolean | undefined>
-  /**
-   * Loads the next page into `items` when the user reaches the end of the list. See
-   * `useListEnd`.
-   */
-  loadMore?: MaybeRefOrGetter<(() => unknown) | undefined>
   /** Clears the selection. `Delete`/`Backspace` on the closed trigger calls it. */
   onClear?: () => void
   /** Whether there is anything to clear right now. */
@@ -38,8 +35,6 @@ export interface UseSelectOptions<T> extends Pick<UseOptionListOptions<T>, 'item
    * Label: the consumer draws its content. See DESIGN.md — "Action Row".
    */
   action?: MaybeRefOrGetter<{ disabled: boolean } | null | undefined>
-  /** The currently selected Values — zero or one in single mode, many when `multiple`. */
-  selectedValues: MaybeRefOrGetter<unknown[]>
   /** The component decides whether this replaces or toggles, and whether to close. */
   onSelect: (option: ListOption<T>) => void
   /** Whether several Options can be selected. `Alt`+`ArrowUp` then only closes. */
@@ -77,10 +72,10 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     accessors: options.accessors,
     id: options.id,
     query,
-    filterFn: () => toValue(options.filterFn),
+    filterFn: options.filterFn,
     // `externalFilter` means the parent owns narrowing; render `items` untouched.
-    skipFilter: () => toValue(options.externalFilter),
-    selectedValues: () => toValue(options.selectedValues),
+    skipFilter: options.externalFilter,
+    selectedValues: options.selectedValues,
     // Arrows clamp here where a Menu wraps. See DESIGN.md — "Clamp, not wrap".
     loop: false,
     // A Search field owns the printable keys wherever there is one.
@@ -173,9 +168,8 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
         return options.onClear?.()
     }
     if (!isPrintableKey(event)) return
-    // A refused open (disabled, or loading with nothing to show) must leave no trace:
-    // seeding the query anyway would survive until the *next* close and silently filter
-    // the list the first time the user genuinely opens it.
+    // A refused open (disabled, or loading with nothing to show) must leave no trace: the key
+    // keeps its default, and Typeahead does not move the Active Option of a closed list.
     if (!open('none')) return
     event.preventDefault()
     if (!searchable) return nav.typeahead(event.key)
@@ -254,8 +248,6 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     selectedKeys,
     isSelected,
     keyOfValue,
-    open,
-    close,
     setActiveIndex: hoverIndex,
     setScrollToIndex,
     handleKeydown,
