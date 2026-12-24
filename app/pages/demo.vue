@@ -1,13 +1,5 @@
 <script setup lang="ts">
 import type { ConfirmDialogProps } from '~/components/ConfirmDialog.vue'
-import Dropdown from '~/components/base/dropdown/Dropdown.vue'
-import Tooltip from '~/components/base/tooltip/Tooltip.client.vue'
-import Tab from '~/components/tab/Tab.vue'
-import TabIndicator from '~/components/tab/TabIndicator.vue'
-import TabList from '~/components/tab/TabList.vue'
-import TabPanel from '~/components/tab/TabPanel.vue'
-import TabPanels from '~/components/tab/TabPanels.vue'
-import Tabs from '~/components/tab/Tabs.vue'
 
 const dialogStore = useDialogStore()
 const { t } = useI18n()

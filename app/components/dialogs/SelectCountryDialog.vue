@@ -1,14 +1,4 @@
 <script lang="ts" setup>
-import AccordionContent from '~/components/base/accordion/AccordionContent.vue'
-import AccordionHeader from '~/components/base/accordion/AccordionHeader.vue'
-import AccordionPanel from '~/components/base/accordion/AccordionPanel.vue'
-import Checkbox from '~/components/Checkbox.vue'
-import Tab from '~/components/tab/Tab.vue'
-import TabIndicator from '~/components/tab/TabIndicator.vue'
-import TabList from '~/components/tab/TabList.vue'
-import TabPanel from '~/components/tab/TabPanel.vue'
-import TabPanels from '~/components/tab/TabPanels.vue'
-import Tabs from '~/components/tab/Tabs.vue'
 import Dialog from '../dialog/Dialog.vue'
 
 const props = withDefaults(defineProps<{

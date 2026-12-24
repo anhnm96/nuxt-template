@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TocItem } from '~/utils/docsToc'
-import InnerLoading from '~/components/InnerLoading'
+import InnerLoading from '~/components/base/InnerLoading'
 
 // One catch-all route. Do not add `pages/docs/components/...`: `pages:extend` in nuxt.config.ts
 // removes any page whose path contains "components".

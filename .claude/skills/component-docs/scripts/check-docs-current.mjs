@@ -49,7 +49,8 @@ function checkComponent(target) {
   const sections = new Map(parts.map(part => [part, []]))
   const blocks = readPage(page)
   for (const block of blocks) {
-    const part = parts.find(({ name }) => name === block.heading)
+    // A heading can be `Tabs` or `<Tabs>` in backticks.
+    const part = parts.find(({ name }) => name === block.heading.replace(/[`<>]/g, ''))
     if (part) [owner, ownerLevel] = [part, block.level]
     else if (block.level <= ownerLevel) [owner, ownerLevel] = [main, 0]
     if (owner) sections.get(owner).push(block)

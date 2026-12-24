@@ -112,6 +112,6 @@ passed. Bind both, or bind `v-model`.
 
 **An exclusive row is not this component.** Where exactly one of a set is on — a tool picker, a
 view switcher — the set has a single value, and each member reporting `aria-pressed`
-misdescribes it. Use a radio group or a [Tab](../../tab/Tab.vue).
+misdescribes it. Use a radio group or a [Tab](../tab/README.md).
 
 **`aria-pressed="mixed"` is not supported.** The model is a boolean.

@@ -77,7 +77,7 @@ That seam is what lets one implementation serve two focus models. `Menu` project
 appears in the composable.
 
 It exists because the listbox needs the same arithmetic, and so does
-`app/components/tab/TabList.vue`, which calls `move` and the two edges directly because its
+`app/components/base/tab/TabList.vue`, which calls `move` and the two edges directly because its
 arrow keys depend on the orientation.
 
 `calendar/utils.ts`'s `nextEnabledIndex` looks like a second copy and is not. It walks a 2D grid,

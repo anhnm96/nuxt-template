@@ -4,7 +4,7 @@ An on/off control whose change takes effect at once — show a form, enable noti
 turn a filter on.
 
 Do not use it for something a form submits later. That is a checkbox: it states an intention,
-it can be required, and it can be one of a set. See [Checkbox.vue](../../Checkbox.vue).
+it can be required, and it can be one of a set. See [Checkbox.vue](../Checkbox.vue).
 
 Terms in Title Case are defined in [CONTEXT.md](../../../../CONTEXT.md). For why the component
 is built this way, see [DESIGN.md](./DESIGN.md).
