@@ -270,6 +270,24 @@ describe('SegmentInput.vue', () => {
       expect(document.activeElement).toBe(segment(wrapper, 'dayPeriod'))
     })
 
+    // A dialog panel has `tabindex="-1"`. It is not a control in the field.
+    it('focuses a Segment in a parent that can take focus', async () => {
+      const panel = document.createElement('div')
+      panel.tabIndex = -1
+      document.body.append(panel)
+      const wrapper = mount(SegmentInput, {
+        props: { layout: LAYOUT, modelValue: { hour: 9, minute: 30, dayPeriod: 0 } },
+        attachTo: panel,
+      }) as VueWrapper
+      placeSegments(wrapper)
+      const mousedown = new MouseEvent('mousedown', { clientX: 150, bubbles: true, cancelable: true })
+      wrapper.element.dispatchEvent(mousedown)
+      // Without this, the browser moves focus to the panel.
+      expect(mousedown.defaultPrevented).toBe(true)
+      await clickAt(wrapper.element, 150)
+      expect(document.activeElement).toBe(segment(wrapper, 'hour'))
+    })
+
     it('starts the entry on a click on the suffix, but not on a control in it', async () => {
       const wrapper = mount(SegmentInput, {
         props: { layout: LAYOUT, modelValue: { hour: null, minute: null, dayPeriod: null } },

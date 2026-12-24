@@ -57,6 +57,20 @@ afterEach(() => {
 })
 
 describe('listbox, single', () => {
+  it('leaves the keys of a control in a row to the control', async () => {
+    const w = mountListbox({}, { option: ({ option }: any) => h('button', { 'data-control': option.key }) })
+    await focusList(w)
+    const button = w.get<HTMLElement>('[data-control="cherry"]')
+    for (const key of ['Enter', ' ', 'End', 'Escape']) {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      button.element.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(false)
+    }
+    await nextTick()
+    expect(updates(w)).toHaveLength(0)
+    expect(rows(w)[0]!.attributes('data-active')).toBeDefined()
+  })
+
   it('selects the clicked Option, and a second click keeps it', async () => {
     const w = mountListbox()
     await row(w, 'Cherry').trigger('click')

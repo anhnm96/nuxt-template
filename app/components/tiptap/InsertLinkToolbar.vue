@@ -137,7 +137,7 @@ const [DefineInsertLinkPopup, InsertLinkPopup] = createReusableTemplate()
       v-else
       v-click-outside="hideInlineEditLink"
       :hide="hideInlineEditLink"
-      @keydown.esc="hideInlineEditLink"
+      @keydown.esc.stop="hideInlineEditLink"
     />
   </BubbleMenu>
   <!-- insert link popup -->

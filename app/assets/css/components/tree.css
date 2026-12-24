@@ -71,6 +71,11 @@
   }
 }
 
+/* It replaces the icon of the Expander after a failed load. The next expansion loads again. */
+.tree-expander-failed {
+  @apply size-3.5 text-error;
+}
+
 .tree-expander-icon {
   @apply size-3.5;
   transition: rotate 150ms ease-out;

@@ -53,7 +53,10 @@ export interface UseTreeOptions<I> {
   items: MaybeRefOrGetter<I[]>
   /** Read on every rebuild, so an accessor that changes at runtime stays reactive. */
   accessors: MaybeRefOrGetter<TreeAccessors<I>>
-  /** The Keys of the Expanded Parent Nodes. The Tree writes a new array and never mutates it. */
+  /**
+   * The Keys of the Expanded Parent Nodes. The Tree writes a new array and never mutates it. A read
+   * must return the last write at once, as a model from `useSameTickModel` does.
+   */
   expanded: Ref<Key[] | undefined>
   /** The Values the model holds: zero or one for a single Tree, many for a multiple Tree. */
   selectedValues: MaybeRefOrGetter<unknown[]>
@@ -147,6 +150,12 @@ export function useTree<I>(options: UseTreeOptions<I>) {
   /** Every Node, in tree order. A collapsed Parent Node does not hide its children here. */
   const allNodes = computed(() => built.value.flat)
   const nodeByKey = computed(() => new Map(allNodes.value.map(node => [node.key, node])))
+
+  /** The Nodes of `keys` in the current build. A Key that left `items` gives no Node. */
+  function nodesOf(keys: Iterable<Key>) {
+    return [...keys].map(key => nodeByKey.value.get(key)).filter(isNotNullish)
+  }
+
   /** Built only when `itemKey` and `itemValue` are both given: only then does a lookup need it. */
   const keyByValue = computed(() => mapKeyByValue(allNodes.value))
 
@@ -287,10 +296,8 @@ export function useTree<I>(options: UseTreeOptions<I>) {
    * would then expand it again and load it again without a user action. See ADR-0020.
    */
   function collapseAfterFailedLoad(node: TreeNode<I>) {
-    // Without a search, `setExpanded` writes the model. A second write would emit
-    // `update:expanded` again, because the model updates only after the parent renders.
     setExpanded([node], false)
-    if (!isSearching.value) return
+    // Without a search, `setExpanded` already removed the Key from the model.
     const model = options.expanded.value ?? []
     if (model.includes(node.key)) options.expanded.value = model.filter(key => key !== node.key)
   }
@@ -549,6 +556,7 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     visibleNodes,
     visibleIndex,
     nodeByKey,
+    nodesOf,
     nearestVisible,
     query,
     isSearching,
@@ -565,6 +573,7 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     toggle,
     expandSiblings,
     keyOfValue,
+    selectedKeys,
     nextValues,
     selectionState,
     isSelected,

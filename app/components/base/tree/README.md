@@ -107,9 +107,10 @@ async function loadChildren(node: TreeNode<Folder>, { signal }: TreeLoadContext)
   does not cancel it.
 - The Node expands at once. Until the promise settles, the Expander shows a spinner, the row has
   `aria-busy="true"`, and the slots receive `loading: true`.
-- A rejection collapses the Node, and the next expansion loads again. Until then the row has
-  `[data-load-failed]` and the slots receive `loadFailed: true`. Report the error from
-  `loadChildren`, for example in a toast: the Tree shows no message.
+- A rejection collapses the Node, and the next expansion loads again. Until then the Expander shows
+  a warning icon, the row has `[data-load-failed]`, and the slots receive `loadFailed: true`. The
+  Tree announces that the load failed, but not why. Report the error from `loadChildren`, for
+  example in a toast.
 - `signal` aborts when the Tree unmounts or the Node leaves `items`. Pass it to `$fetch` or
   `fetch`. An aborted load does not collapse the Node and does not set `loadFailed`.
 - ArrowRight on an Expanded Node whose children load waits for them, then moves to the first
@@ -171,7 +172,8 @@ A gesture without Shift that changes the selection sets the Anchor Node: a click
 Space, or `toggleSelected`. Under `replace`, a key that moves the selection sets it too. Under
 `toggle`, a key that only moves focus does not. Shift never moves it. Without an Anchor Node,
 the Focused Node before the gesture is the Anchor Node. Without either, a Shift gesture works
-as the same gesture without Shift.
+as the same gesture without Shift. A change of `v-model` from outside, such as a "Clear" button,
+removes the Anchor Node.
 
 Use `replace` for a master–detail layout, where the detail follows the arrow keys. It writes
 `v-model` on each arrow key.
@@ -395,7 +397,7 @@ const tree = useTemplateRef<{ matchCount: number }>('tree')
 - **No Matching Nodes.** With no Visible Nodes, the Tree renders the `empty` slot, and the root
   takes `tabindex="0"`, so that Tab still reaches the Tree and its message. An empty `items`
   without a search does the same.
-- **Count.** The Tree announces nothing. `matchCount` on the component instance is the number
+- **Count.** The Tree does not announce the count. `matchCount` on the component instance is the number
   of Matching Nodes. Announce it in a polite live region, as above.
 - **Highlight.** A row that the search shows only because a Matching Node is below it has
   `[data-context-node]` and a muted label. The Tree does not mark the matched text, because a
@@ -456,7 +458,7 @@ example after `moveTreeItems`.
 | `draggable` | `boolean` | `false` | The user can move Nodes. See [Moves](#moves). |
 | `itemDraggable` | `keyof I \| (item) => boolean` | `true` | The Node can move. See [Moves](#moves). |
 | `canDrop` | `(nodes, target) => boolean` | — | Return `false` to refuse a Drop Target. The Tree calls it many times, also for each Drop Target that an arrow key passes, so keep it fast. `parentOf(target)` gives the new parent. |
-| `moveMessages` | `Partial<TreeMoveMessages<I>>` | English | The live-region text of a keyboard Move, and the drag image of several Nodes. Pass `$t()` output to translate. |
+| `moveMessages` | `Partial<TreeMoveMessages<I>>` | In the language of the app | Replaces the live-region texts of a keyboard Move, and the drag image of several Nodes. The defaults are in `i18n/locales`, under `tree`. |
 | `virtual` | `boolean \| { rowHeight?: number, overscan?: number }` | `false` | Renders only the rows in view. See [Virtual mode](#virtual-mode). |
 | `searchQuery` | `string` | — | Shows only the Matching Nodes and their ancestors. See [Search](#search). |
 | `filterFn` | `(item, query) => boolean` | Label contains, ignoring case, accents and the kana script | Matches an Item against the trimmed Search Query. See [Search](#search). |
@@ -486,7 +488,7 @@ Every row slot receives the same props:
 | `expanded` | `boolean` | The Node is an Expanded Parent Node. |
 | `selected` | `boolean` | The Node is a Selected Node. Under `cascade`, a Parent Node is selected when every enabled leaf below it is. |
 | `partlySelected` | `boolean` | The Node is a Partly Selected Node. Always `false` without `cascade`. |
-| `focused` | `boolean` | The Node has DOM focus. |
+| `focused` | `boolean` | The row, or a control in it, has DOM focus. |
 | `disabled` | `boolean` | The Node or the Tree is disabled. |
 | `loading` | `boolean` | `loadChildren` runs for the Node. |
 | `loadFailed` | `boolean` | The last load of the Node failed. The next load of the Node clears it. |
@@ -496,8 +498,8 @@ Every row slot receives the same props:
 | `toggleExpanded` | `() => void` | Expands or collapses the Node. |
 | `toggleSelected` | `() => void` | Adds or removes this one Node and keeps the others, under both Selection Behaviors. Under `cascade`, also the Nodes below it. Sets the Anchor Node. |
 
-Use the two actions from custom content in a row, such as a pin button. Stop the click in
-your handler, or the row receives it too.
+Use the two actions from custom content in a row, such as a pin button. See
+[Controls in a row](#controls-in-a-row).
 
 | Slot | Content |
 | --- | --- |
@@ -529,6 +531,48 @@ const items = [{ path: 'src', name: 'src', children: [{ path: 'src/main.ts', nam
 A worked file explorer, a `multiple` Tree and a Tree without selection are in
 `pages/playground/tree.vue`.
 
+### Controls in a row
+
+A row can hold a button, a link or a rename field. Its keys then belong to the control, and the
+Tree keeps only the ones that the control does not use:
+
+| Focus is on | The control gets | The Tree gets |
+| --- | --- | --- |
+| A text field, a `select`, a radio button, a range slider or an editable element | Every key | Nothing |
+| Any other control, such as a button or a checkbox | `Enter`, `Space` and the characters | The arrow keys, `Home` and `End` |
+
+```vue
+<script setup lang="ts">
+import Tree from '~/components/base/tree/Tree.vue'
+
+const items = [{ id: 'src', label: 'src' }, { id: 'readme', label: 'README.md' }]
+const pinned = ref<Key[]>([])
+</script>
+
+<template>
+  <Tree :items="items" item-key="id" aria-label="Files">
+    <template #item-trailing="{ node, focused }">
+      <button
+        type="button"
+        :tabindex="focused ? 0 : -1"
+        :aria-label="`Pin ${node.label}`"
+        @click.stop="pinned.push(node.key)"
+      >
+        <Icon name="ph:push-pin" />
+      </button>
+    </template>
+  </Tree>
+</template>
+```
+
+- **Stop the click** in your handler, or the row receives it too and selects the Node.
+- **Set `:tabindex="focused ? 0 : -1"`.** Tab then goes from the row to its own controls, and next
+  out of the Tree. Without it, every button of every row is a tab stop.
+- **Name the control after its Node.** A list of ten buttons with the name "Pin" does not tell a
+  screen reader user which is which.
+- **A control can use an arrow key itself.** Call `event.preventDefault()` in its `keydown`
+  handler, and the Tree ignores the key.
+
 ## Keyboard
 
 The keys act on the Focused Node and move over the Visible Nodes: the Nodes whose ancestors
@@ -557,7 +601,7 @@ In a multiple Tree, these keys also change the selection:
 | --- | --- | --- |
 | `Shift+Space` | Every Node of the Range takes the new state of the Focused Node. | Replaces the selection with the Range. |
 | `Ctrl+Space` / `Ctrl+Enter` | Toggles the Focused Node. | Toggles the Focused Node. |
-| `Shift+ArrowDown` / `Shift+ArrowUp` | Moves focus, and the new Focused Node takes the state of the Anchor Node. A move back does not clear Nodes. | Moves focus, and replaces the selection with the Range. |
+| `Shift+ArrowDown` / `Shift+ArrowUp` | Moves focus and selects the new Focused Node. When the last gesture left the Anchor Node not selected, it clears the new Focused Node instead. A move back does not undo this. | Moves focus, and replaces the selection with the Range. |
 | `Ctrl+ArrowDown` / `Ctrl+ArrowUp` | Moves focus only. | Moves focus only. |
 | `Shift+Home` / `Shift+End` | As `Shift+ArrowUp` or `Shift+ArrowDown`, to the first or last Visible Node. | Replaces the selection with the Range to the first or last Visible Node. |
 
@@ -582,10 +626,10 @@ and the keys choose a Drop Target:
 | `ArrowRight` / `ArrowLeft` | On an "on" target, expands or collapses that Parent Node. `ArrowLeft` does not collapse a Parent Node above a Moved Node. |
 | `Enter` / `Ctrl+V` | Drops. |
 | `Escape` | Cancels. |
-| `Tab`, or focus leaving the Tree | Cancels, and Tab moves focus as usual. |
+| `Tab`, or focus on a control in a row or outside the Tree | Cancels, and Tab moves focus as usual. |
 
 Every other key does nothing during a Move. A live region announces the start, each Drop Target
-and the result.
+and the result. `Escape` does not reach a Popover or a dialog around the Tree during a Move.
 
 ## Accessibility
 
@@ -616,8 +660,10 @@ and the result.
 - The checkbox is `aria-hidden` and takes no focus. `aria-selected` on the row carries its state,
   so a screen reader announces "selected" and not "checked".
 - **Moves.** APG defines no keys for a Move in a tree. The Tree keeps one tab stop and uses
-  `Ctrl+X`, then the arrow keys, as a file manager does. A polite live region after the root
-  states each step; `moveMessages` translates it.
+  `Ctrl+X`, then the arrow keys, as a file manager does. The live region announces each step.
+- **Live region.** A polite region after the root announces the steps of a keyboard Move, the loads
+  that still run after 500 ms, and the loads that failed. Its texts are in the language of the app.
+  A row whose load failed also has a hidden text, because its warning icon is `aria-hidden`.
 
 ## Styling
 
@@ -634,9 +680,10 @@ Expander stop under `prefers-reduced-motion: reduce`.
 | `data-slot="tree-group"` | A child list with its guide line. |
 | `[data-moving]` on a row | A Moved Node, during a Move. Its `li` dims, with the Nodes below it. In a virtual Tree, each `li` at or below a Moved Node has `[data-dimmed]`. |
 | `[data-drop-position]` on a row | `before`, `after` or `on`, on the row of the Drop Target. The Tree draws the line for before and after, and an outline for on. |
-| `[data-load-failed]` on a row | The last load of the Node failed. The next load of the Node clears it. |
+| `[data-load-failed]` on a row | The last load of the Node failed. The next load of the Node clears it. `.tree-expander-failed` is its warning icon. |
 | `[data-context-node]` on a row | The row of a Context Node: a search shows it only because a Matching Node is below it. Its label is muted. |
 | `data-slot="tree-empty"` | The `empty` slot, inside the root. |
+| `data-slot="tree-status"` | The live region, after the root. |
 | `.tree-drop-line` | The line of a before or after Drop Target in a virtual Tree. |
 | `.tree-drag-chip` | The drag image of several Moved Nodes. |
 

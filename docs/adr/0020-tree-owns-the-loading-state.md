@@ -34,7 +34,11 @@ In both options, `items` stays the only source of the data. The Tree never store
   until the promise settles, so the user and a screen reader know that something happens.
 - **A rejection collapses the Node.** It stays an Unloaded Parent Node, so the next expansion
   loads again. The Tree marks the Node as failed until then (`loadFailed`, `[data-load-failed]`),
-  and shows no message: the consumer reports the error from `loadChildren`.
+  with a warning icon in the row and a text in its live region.
+- **The Tree announces that a load failed, and the consumer reports why.** Only the Tree knows the
+  row, and only `loadChildren` knows the error. The consumer reports the error from there.
+- **The Tree announces a slow load too.** Its live region names the loads that still run after
+  500 ms, so that a fast load is not announced.
 - **The Tree aborts a load that has nothing to write into.** `loadChildren` receives an
   `AbortSignal`, which aborts when the Tree unmounts or the Node leaves `items`. A collapse does
   not abort it, because the children then show at the next expansion. An aborted load is not a

@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createSSRApp, defineComponent, h, nextTick, reactive, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { isApplePlatform, readModifiers } from '~/utils/modifiers'
+import { testI18n } from '../../../../tests/utils/i18n'
 import Tree from './Tree.vue'
 import { moveTreeItems } from './treeMove'
 
@@ -38,7 +39,11 @@ function makeItems(): Entry[] {
   ]
 }
 
-/** Roving focus lives in the DOM, so each test attaches its mount and unmounts it after. */
+/** The mount options of a Tree. Roving focus lives in the DOM, so each test attaches its mount. */
+function attach(locale?: 'en' | 'ja') {
+  return { attachTo: document.body, global: { plugins: [testI18n(locale)] } }
+}
+
 const mounted: { unmount: () => void }[] = []
 
 afterEach(() => {
@@ -78,7 +83,7 @@ function mountTree(options: HostOptions = {}) {
       }),
       ...options.props,
     }, options.slots),
-  }), { attachTo: document.body })
+  }), attach())
   mounted.push(wrapper)
   return { wrapper, model, expanded }
 }
@@ -104,13 +109,18 @@ function focusedLabel() {
     : undefined
 }
 
-async function press(key: string) {
-  ;(document.activeElement as HTMLElement).dispatchEvent(
-    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
-  )
+async function pressWith(key: string, init: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+  document.activeElement!.dispatchEvent(event)
   await nextTick()
   await nextTick()
+  return event
 }
+
+const press = (key: string) => pressWith(key)
+
+/** The text of the live region. */
+const announcement = () => document.querySelector('[role="status"]')!.textContent!.trim()
 
 async function focusRow(label: string) {
   row(label).focus()
@@ -451,14 +461,6 @@ async function click(target: string | HTMLElement, init: MouseEventInit = {}) {
   await nextTick()
 }
 
-async function pressWith(key: string, init: KeyboardEventInit) {
-  ;(document.activeElement as HTMLElement).dispatchEvent(
-    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
-  )
-  await nextTick()
-  await nextTick()
-}
-
 function ids(model: { value: unknown }) {
   return (model.value as Entry[]).map(e => e.id).toSorted()
 }
@@ -720,6 +722,156 @@ describe('Tree — slot actions', () => {
     actionOf('music').click()
     await nextTick()
     expect(expanded.value).toEqual(['music'])
+  })
+
+  it('expands both Nodes of two actions in one tick', async () => {
+    const { expanded } = mountTree({ slots: actionButton('toggleExpanded') })
+    actionOf('movies').click()
+    actionOf('music').click()
+    await nextTick()
+    expect(expanded.value).toEqual(['movies', 'music'])
+  })
+
+  it('selects both Nodes of two actions in one tick', async () => {
+    const { model } = mountTree({ model: [], props: { multiple: true }, slots: actionButton('toggleSelected') })
+    actionOf('music').click()
+    actionOf('passwords').click()
+    await nextTick()
+    expect(ids(model)).toEqual(['music', 'passwords'])
+  })
+
+  it('returns to the start after two toggles of one Node in one tick', async () => {
+    const { expanded } = mountTree({ slots: actionButton('toggleExpanded') })
+    actionOf('music').click()
+    actionOf('music').click()
+    await nextTick()
+    expect(expanded.value).toEqual([])
+  })
+})
+
+describe('Tree — controls in a row', () => {
+  /** A control in every row, found by the Key of its Node. */
+  function control(tag: string, attrs: Record<string, any> = {}) {
+    return { 'item-trailing': ({ node, focused }: any) => h(tag, { 'data-control': node.key, 'data-focused': focused, ...attrs }) }
+  }
+
+  function controlOf(key: string) {
+    return document.querySelector<HTMLElement>(`[data-control="${key}"]`)!
+  }
+
+  it('leaves Enter, Space and the characters to a button', async () => {
+    const { model } = mountTree({ model: [], props: { multiple: true, draggable: true }, slots: control('button') })
+    const button = controlOf('music')
+    button.focus()
+    for (const key of ['Enter', ' ', 'p', '*']) expect((await pressWith(key)).defaultPrevented).toBe(false)
+    expect((await pressWith('x', primaryKey())).defaultPrevented).toBe(false)
+    expect(ids(model)).toEqual([])
+    expect(document.activeElement).toBe(button)
+    expect(document.querySelector('[data-moving]')).toBeNull()
+  })
+
+  it('moves with the arrow keys from the row of the button that has focus', async () => {
+    mountTree({ slots: control('button') })
+    await focusRow('Movies')
+    controlOf('music').focus()
+    expect((await pressWith('ArrowDown')).defaultPrevented).toBe(true)
+    expect(focusedLabel()).toBe('passwords.txt')
+  })
+
+  it.each([
+    ['input', {}],
+    ['textarea', {}],
+    ['select', {}],
+    ['div', { contenteditable: 'true', tabindex: 0 }],
+  ])('leaves every key to a %s', async (tag, attrs) => {
+    const { model, expanded } = mountTree({ model: [], props: { multiple: true, draggable: true }, slots: control(tag, attrs) })
+    const field = controlOf('music')
+    field.focus()
+    for (const key of ['p', ' ', 'Enter', 'ArrowDown', 'ArrowRight', 'Home', 'End']) expect((await pressWith(key)).defaultPrevented).toBe(false)
+    expect((await pressWith('x', primaryKey())).defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(field)
+    expect(ids(model)).toEqual([])
+    expect(expanded.value).toEqual([])
+  })
+
+  it('leaves the arrow keys to the Tree on a checkbox', async () => {
+    mountTree({ slots: control('input', { type: 'checkbox' }) })
+    controlOf('movies').focus()
+    expect((await pressWith(' ')).defaultPrevented).toBe(false)
+    expect((await pressWith('ArrowDown')).defaultPrevented).toBe(true)
+    expect(focusedLabel()).toBe('Music')
+  })
+
+  it('ignores a key that the control already handled', async () => {
+    mountTree({ slots: control('button', { onKeydown: (event: Event) => event.preventDefault() }) })
+    controlOf('movies').focus()
+    await pressWith('ArrowDown')
+    expect(document.activeElement).toBe(controlOf('movies'))
+  })
+
+  it('makes the row of the control the Focused Node and the tab stop', async () => {
+    mountTree({ slots: control('button') })
+    controlOf('music').focus()
+    await nextTick()
+    expect(controlOf('music').dataset.focused).toBe('true')
+    expect(controlOf('movies').dataset.focused).toBe('false')
+    expect(rows().filter(el => el.tabIndex === 0)).toEqual([row('Music')])
+  })
+
+  it('cancels a keyboard Move when a control takes focus', async () => {
+    mountTree({ props: { draggable: true }, slots: control('input') })
+    await focusRow('passwords.txt')
+    await pressWith('x', primaryKey())
+    expect(row('passwords.txt').dataset.moving).toBe('true')
+    controlOf('music').focus()
+    await nextTick()
+    expect(document.querySelector('[data-moving]')).toBeNull()
+  })
+})
+
+describe('Tree — an outside change of the selection', () => {
+  it('starts the next Range at the Focused Node', async () => {
+    const { model } = mountTree({ model: [], props: { multiple: true } })
+    await click('Movies')
+    model.value = []
+    await nextTick()
+    await focusRow('Music')
+    await pressWith('ArrowDown', { shiftKey: true })
+    // With Movies as the Anchor Node, the walk would copy its empty state.
+    expect(ids(model)).toEqual(['passwords'])
+  })
+
+  it('selects on a walk from an ancestor that stands for a hidden Anchor Node', async () => {
+    const { model } = mountTree({ model: [{ id: 'passwords' }], props: { multiple: true }, expanded: ['movies'] })
+    await focusRow('Action')
+    await press(' ')
+    // The first key moves to Movies, and the second one collapses it.
+    await press('ArrowLeft')
+    await press('ArrowLeft')
+    await pressWith('ArrowDown', { shiftKey: true })
+    expect(ids(model)).toEqual(['action', 'music', 'passwords'])
+    await pressWith('ArrowDown', { shiftKey: true })
+    expect(ids(model)).toEqual(['action', 'music', 'passwords'])
+  })
+
+  it('forgets the Anchor Node after a change inside the array', async () => {
+    const { model } = mountTree({ model: [], props: { multiple: true, selectionBehavior: 'replace' } })
+    await click('Movies')
+    ;(model.value as Entry[]).splice(0)
+    await nextTick()
+    await focusRow('Music')
+    await click('passwords.txt', { shiftKey: true })
+    expect(ids(model)).toEqual(['music', 'passwords'])
+  })
+
+  it('keeps the Anchor Node when the parent answers with other objects of the same Keys', async () => {
+    const { model } = mountTree({ model: [], props: { 'multiple': true, 'selectionBehavior': 'replace', 'expandOnClick': false, 'onUpdate:modelValue': (value: Entry[]) => {
+      model.value = value.map(item => ({ ...item }))
+    } } })
+    await click('Movies')
+    await focusRow('Music')
+    await click('passwords.txt', { shiftKey: true })
+    expect(ids(model)).toEqual(['movies', 'music', 'passwords'])
   })
 })
 
@@ -1183,7 +1335,7 @@ describe('Tree — Unloaded Parent Nodes', () => {
       loads.at(-1)!.reject(new Error('offline'))
       await flushPromises()
     }
-    return { ...mounted, items, searchQuery, loadChildren, finish, fail }
+    return { ...mounted, items, searchQuery, loads, loadChildren, finish, fail }
   }
 
   function expander(label: string) {
@@ -1479,6 +1631,129 @@ describe('Tree — Unloaded Parent Nodes', () => {
     expect(focusedLabel()).toBe('Remote')
   })
 
+  it('collapses both Nodes when two loads fail in one tick', async () => {
+    const { expanded, loads } = mountRemote()
+    await click(expander('Remote'))
+    await click(expander('Remote 2'))
+    for (const load of loads) load.reject(new Error('offline'))
+    await flushPromises()
+    expect(expanded.value).toEqual([])
+    expect(row('Remote').dataset.loadFailed).toBe('true')
+    expect(row('Remote 2').dataset.loadFailed).toBe('true')
+  })
+
+  it('does not load when the parent refuses the expansion', async () => {
+    const { loadChildren } = mountRemote({ props: { 'expanded': [], 'onUpdate:expanded': () => {} } })
+    await click(expander('Remote'))
+    expect(row('Remote').getAttribute('aria-expanded')).toBe('false')
+    expect(loadChildren).not.toHaveBeenCalled()
+  })
+
+  describe('status', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('announces a failed load in a region that was already in the document', async () => {
+      const { loads } = mountRemote()
+      const region = document.querySelector('[role="status"]')!
+      expect(region.textContent!.trim()).toBe('')
+      await click(expander('Remote'))
+      loads[0]!.reject(new Error('offline'))
+      await vi.advanceTimersByTimeAsync(100)
+      expect(document.querySelector('[role="status"]')).toBe(region)
+      expect(announcement()).toBe('Could not load Remote.')
+    })
+
+    it('names the loads that fail together in one text', async () => {
+      const { loads } = mountRemote({ expanded: ['remote', 'remote-2'] })
+      loads[0]!.reject(new Error('offline'))
+      await vi.advanceTimersByTimeAsync(50)
+      expect(announcement()).toBe('')
+      loads[1]!.reject(new Error('offline'))
+      await vi.advanceTimersByTimeAsync(50)
+      expect(announcement()).toBe('Could not load 2 items.')
+    })
+
+    it('marks the row with an icon and a text until the next load', async () => {
+      const { loads } = mountRemote()
+      await click(expander('Remote'))
+      loads[0]!.reject(new Error('offline'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(expander('Remote').querySelector('.tree-expander-failed')).not.toBeNull()
+      expect(row('Remote').querySelector('.sr-only')!.textContent).toBe('Could not load')
+      await click(expander('Remote'))
+      expect(expander('Remote').querySelector('.tree-expander-failed')).toBeNull()
+      expect(row('Remote').querySelector('.sr-only')).toBeNull()
+    })
+
+    it('announces a load only when it is slow, and removes the text after it', async () => {
+      const { items, loads } = mountRemote()
+      await click(expander('Remote'))
+      await vi.advanceTimersByTimeAsync(499)
+      expect(announcement()).toBe('')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(announcement()).toBe('Loading Remote…')
+      items.value[0]!.children = []
+      loads[0]!.resolve()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(announcement()).toBe('')
+
+      await click(expander('Remote 2'))
+      items.value[2]!.children = []
+      loads[1]!.resolve()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(announcement()).toBe('')
+    })
+
+    it('announces a slow load while other loads start and end', async () => {
+      const { items, loads, expanded } = mountRemote()
+      expanded.value = ['remote']
+      await vi.advanceTimersByTimeAsync(400)
+      expanded.value = ['remote', 'remote-2']
+      await vi.advanceTimersByTimeAsync(50)
+      items.value[2]!.children = []
+      loads[1]!.resolve()
+      await vi.advanceTimersByTimeAsync(50)
+      expect(announcement()).toBe('Loading Remote…')
+    })
+
+    it('does not announce a load again after another one fails', async () => {
+      const { loads } = mountRemote({ expanded: ['remote', 'remote-2'] })
+      await vi.advanceTimersByTimeAsync(500)
+      expect(announcement()).toBe('Loading 2 items…')
+      loads[0]!.reject(new Error('offline'))
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(announcement()).toBe('Could not load Remote.')
+    })
+
+    it('leaves time for the text of a failure before it announces a new load', async () => {
+      const { loads, expanded } = mountRemote({ expanded: ['remote'] })
+      expanded.value = ['remote', 'remote-2']
+      await vi.advanceTimersByTimeAsync(300)
+      loads[0]!.reject(new Error('offline'))
+      await vi.advanceTimersByTimeAsync(100)
+      expect(announcement()).toBe('Could not load Remote.')
+      await vi.advanceTimersByTimeAsync(499)
+      expect(announcement()).toBe('Could not load Remote.')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(announcement()).toBe('Loading Remote 2…')
+    })
+
+    it('keeps the text of a failure after a slow load', async () => {
+      const { loads } = mountRemote()
+      await click(expander('Remote'))
+      await vi.advanceTimersByTimeAsync(500)
+      loads[0]!.reject(new Error('offline'))
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(announcement()).toBe('Could not load Remote.')
+    })
+  })
+
   it('does not load during a server render', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const loadChildren = vi.fn(() => Promise.resolve())
@@ -1490,6 +1765,7 @@ describe('Tree — Unloaded Parent Nodes', () => {
       'loadChildren': loadChildren,
       'expanded': ['remote'],
     }))
+    app.use(testI18n())
     const html = await renderToString(app)
     expect(loadChildren).not.toHaveBeenCalled()
     expect(html).toContain('aria-expanded="true"')
@@ -1499,7 +1775,7 @@ describe('Tree — Unloaded Parent Nodes', () => {
 
 describe('Tree — Move', () => {
   /** A Tree whose `move` handler changes `items`, as the README shows. */
-  function mountMovable(options: { model?: unknown, expanded?: Key[], props?: Record<string, any>, slots?: Record<string, (props: any) => any> } = {}) {
+  function mountMovable(options: { locale?: 'en' | 'ja', model?: unknown, expanded?: Key[], props?: Record<string, any>, slots?: Record<string, (props: any) => any> } = {}) {
     const items = reactive(makeItems())
     const model = ref(options.model)
     const expanded = ref<Key[]>(options.expanded ?? ['movies', 'music'])
@@ -1525,21 +1801,12 @@ describe('Tree — Move', () => {
         onMove,
         ...options.props,
       }, options.slots),
-    }), { attachTo: document.body })
+    }), attach(options.locale))
     mounted.push(wrapper)
     return { items, model, expanded, onMove }
   }
 
-  async function pressWith(key: string, init: KeyboardEventInit = {}) {
-    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
-    ;(document.activeElement as HTMLElement).dispatchEvent(event)
-    await nextTick()
-    await nextTick()
-    return event
-  }
-
-  const cut = () => pressWith('x', isApplePlatform() ? { metaKey: true } : { ctrlKey: true })
-  const announcement = () => document.querySelector('[role="status"]')?.textContent?.trim()
+  const cut = () => pressWith('x', primaryKey())
   const moving = () => rows().filter(el => el.dataset.moving).map(el => el.textContent?.trim())
   const dropPositions = () => rows()
     .filter(el => el.dataset.dropPosition)
@@ -1731,7 +1998,7 @@ describe('Tree — Move', () => {
       const event = await cut()
       expect(event.defaultPrevented).toBe(false)
       expect(moving()).toEqual([])
-      expect(document.querySelector('[role="status"]')).toBeNull()
+      expect(announcement()).toBe('')
     })
 
     it('steps from the nearest Visible ancestor when a collapse hides the Focused Node', async () => {
@@ -1769,13 +2036,38 @@ describe('Tree — Move', () => {
       expect(dropPositions()).toEqual(['after Movies'])
     })
 
+    it('keeps Escape during a Move from a Popover or a dialog around the Tree', async () => {
+      mountMovable()
+      const onKeydown = vi.fn()
+      document.body.addEventListener('keydown', onKeydown)
+      onTestFinished(() => document.body.removeEventListener('keydown', onKeydown))
+      await focusRow('Rock')
+      await cut()
+      onKeydown.mockClear()
+      await pressWith('Escape')
+      expect(onKeydown).not.toHaveBeenCalled()
+      // Without a Move, the key belongs to whatever is around the Tree.
+      await pressWith('Escape')
+      expect(onKeydown).toHaveBeenCalledOnce()
+    })
+
+    it('speaks the language of the app, with `moveMessages` as the override', async () => {
+      mountMovable({ locale: 'ja', props: { moveMessages: { cancel: () => 'custom' } } })
+      await focusRow('Rock')
+      await cut()
+      expect(announcement()).toMatch(/^Rockを移動します。/)
+      await pressWith('ArrowDown')
+      expect(announcement()).toBe('Musicの後、レベル1。')
+      await pressWith('Escape')
+      expect(announcement()).toBe('custom')
+    })
+
     it('cancels when a Moved Node leaves `items`', async () => {
       const { items } = mountMovable()
       await focusRow('Rock')
       await cut()
       items[1]!.children = []
-      await nextTick()
-      await nextTick()
+      await flushPromises()
       expect(announcement()).toBe('Move cancelled.')
       expect(dropPositions()).toEqual([])
     })
@@ -2093,7 +2385,7 @@ describe('Tree — virtual', () => {
     const items = Array.from({ length: 50 }, (_, index) => ({ id: `n${index}`, label: `Node ${index}` }))
     const wrapper = mount(defineComponent({
       render: () => h(Tree as any, { 'aria-label': 'Long', items, 'itemKey': 'id', 'virtual': true, ...props }),
-    }), { attachTo: document.body })
+    }), attach())
     mounted.push(wrapper)
     return document.querySelector<HTMLElement>('[role="tree"]')!
   }
@@ -2431,7 +2723,7 @@ describe('Tree — search', () => {
     const props = reactive({ searchQuery: '' })
     mounted.push(mount(defineComponent({
       render: () => h(Tree as any, { 'aria-label': 'Long', items, 'itemKey': 'id', 'virtual': true, ...props }),
-    }), { attachTo: document.body }))
+    }), attach()))
     const tree = document.querySelector<HTMLElement>('[role="tree"]')!
     tree.scrollTop = 25 * 28
     tree.dispatchEvent(new Event('scroll'))

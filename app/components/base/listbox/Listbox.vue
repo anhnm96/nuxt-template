@@ -178,6 +178,8 @@ const reorder = useListboxReorder<Item>({
 const { canReorder, reorderTo, openMenu } = reorder
 
 function onKeydown(event: KeyboardEvent) {
+  // The key belongs to a control in a row. The list itself keeps the focus while the user moves in it.
+  if (event.target !== event.currentTarget) return
   if (!reorder.handleKeydown(event)) onListKeydown(event)
 }
 

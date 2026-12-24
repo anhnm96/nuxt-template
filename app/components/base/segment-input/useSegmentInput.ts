@@ -320,7 +320,9 @@ export function useSegmentInput(options: UseSegmentInputOptions) {
    */
   function segmentForClick(event: MouseEvent) {
     const target = event.target as HTMLElement
-    if (!editable() || target.closest(focusableSelector)) return null
+    // `closest` can also find a parent of the field, such as a dialog panel with `tabindex="-1"`.
+    const isControl = isNodeInside(root.value, target.closest(focusableSelector))
+    if (!editable() || isControl) return null
     const elements = specs.value.map(spec => elementOf(spec.key)).filter(el => el !== null)
     const [first] = elements
     if (!first) return null

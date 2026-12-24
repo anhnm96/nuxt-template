@@ -133,7 +133,7 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
       :data-load-failed="isLoadFailed || undefined"
       data-slot="tree-row"
       @click="ctx.onRowClick(node, $event)"
-      @focus="ctx.onRowFocus(node)"
+      @focusin="ctx.onRowFocus(node, $event)"
     >
       <!-- expander -->
       <span
@@ -146,6 +146,11 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
           v-if="isLoading"
           name="ph:spinner-gap"
           class="tree-expander-spinner"
+        />
+        <Icon
+          v-else-if="isLoadFailed"
+          name="ph:warning"
+          class="tree-expander-failed"
         />
         <Icon
           v-else-if="isParent(node)"
@@ -191,6 +196,9 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
           <SlotOutlet :render="ctx.slots['item-trailing']" :slot-props="slotProps" />
         </span>
       </template>
+
+      <!-- The Expander is hidden from a screen reader, so its warning icon needs a text. -->
+      <span v-if="isLoadFailed" class="sr-only">{{ $t('tree.load_failed_row') }}</span>
     </div>
 
     <!--

@@ -1,5 +1,6 @@
 import type { MaybeRefOrGetter } from 'vue'
 import type { TreeNode, useTree } from './useTree'
+import type { TreeLoadMessages } from './useTreeMessages'
 
 /** What `loadChildren` receives besides the Node. */
 export interface TreeLoadContext {
@@ -12,7 +13,15 @@ export type TreeLoadChildren<I> = (node: TreeNode<I>, context: TreeLoadContext) 
 export interface UseTreeLoadingOptions<I> {
   tree: ReturnType<typeof useTree<I>>
   loadChildren: MaybeRefOrGetter<TreeLoadChildren<I> | undefined>
+  messages: TreeLoadMessages<I>
+  /** The live region of the Tree. */
+  status: ReturnType<typeof useAnnouncement>
 }
+
+/** A load that settles sooner is not announced. */
+const SLOW_LOAD_TIME = 500
+/** Loads that fail within this time make one text. Without a network, every load of a level fails. */
+const FAILURE_BATCH_TIME = 100
 
 /**
  * Loads the children of an Unloaded Parent Node when it becomes Expanded, and keeps the Keys
@@ -51,6 +60,7 @@ export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
     const { signal } = controller
     loads.set(node.key, controller)
     failedKeys.delete(node.key)
+    announceStart(node)
     try {
       await loadChildren(node, { signal })
       if (import.meta.dev) {
@@ -67,6 +77,7 @@ export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
       if (!signal.aborted) {
         failedKeys.add(node.key)
         tree.collapseAfterFailedLoad(node)
+        announceFailure(node)
       }
     } finally {
       if (loads.get(node.key) === controller) loads.delete(node.key)
@@ -94,9 +105,7 @@ export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
    * no retry: the Key enters the list while the load runs, and the guard on `loads`
    * skips it.
    */
-  const expandedUnloaded = computed(() => [...tree.expandedKeys.value]
-    .map(key => tree.nodeByKey.value.get(key))
-    .filter((node): node is TreeNode<I> => !!node?.unloaded))
+  const expandedUnloaded = computed(() => tree.nodesOf(tree.expandedKeys.value).filter(node => node.unloaded))
 
   // After mount, so that a server render does not call `loadChildren`, and the first client
   // render matches the server HTML. The watch stops when the component unmounts.
@@ -115,6 +124,47 @@ export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
       }
     }, { immediate: true })
   })
+
+  // ------------------------------------------------------------------ status
+
+  /** The Keys of the loads whose start is not announced yet. */
+  const startedKeys = new Set<Key>()
+  let loadingText = ''
+
+  // The wait begins at the first load and does not begin again at the next one, so that a row of
+  // short loads cannot silence a slow load.
+  const { start: waitForSlowLoads } = useTimeoutFn(() => {
+    const nodes = tree.nodesOf([...startedKeys].filter(key => loads.has(key)))
+    startedKeys.clear()
+    if (!nodes.length) return
+    loadingText = options.messages.loading(nodes)
+    options.status.announce(loadingText)
+  }, SLOW_LOAD_TIME, { immediate: false })
+
+  function announceStart(node: TreeNode<I>) {
+    startedKeys.add(node.key)
+    if (startedKeys.size === 1) waitForSlowLoads()
+  }
+
+  // The end of the last load removes only the text of the loads. A failure or a Move can have
+  // written another text since then.
+  watch(() => loads.size, (size) => {
+    if (!size && options.status.announcement.value === loadingText) options.status.announce('')
+  })
+
+  /** The failures that are not announced yet. A text for each would replace the one before it. */
+  let failedNodes: TreeNode<I>[] = []
+  const { start: waitForFailures } = useTimeoutFn(() => {
+    options.status.announce(options.messages.failed(failedNodes))
+    failedNodes = []
+    // A loading text right after this one would replace it.
+    if (startedKeys.size) waitForSlowLoads()
+  }, FAILURE_BATCH_TIME, { immediate: false })
+
+  function announceFailure(node: TreeNode<I>) {
+    failedNodes.push(node)
+    if (failedNodes.length === 1) waitForFailures()
+  }
 
   function isLoading(node: TreeNode<I>) {
     return loads.has(node.key)

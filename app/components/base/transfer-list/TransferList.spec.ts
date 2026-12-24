@@ -69,6 +69,17 @@ describe('transferList', () => {
   // A list loads its draggable rows on the first use. `ListboxReorderRows.spec.ts` covers the time before.
   beforeAll(loadReorderRows)
 
+  it('leaves the keys of a control in a row to the control', async () => {
+    const w = mountList({ modelValue: ['email', 'role'] }, { 'chosen-item': ({ item }: any) => h('button', { 'data-control': item.id }) })
+    for (const key of ['Enter', ' ', 'ArrowDown', 'Escape']) {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      w.get('[data-control="role"]').element.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(false)
+    }
+    await nextTick()
+    expect(chosen(w).findAll('input:checked')).toHaveLength(0)
+  })
+
   it('shows every Item that is not Chosen in the Available List, in items order', () => {
     const w = mountList({ modelValue: ['role'] })
     expect(labels(available(w))).toEqual(['Name', 'Email', 'Company', 'Plan'])

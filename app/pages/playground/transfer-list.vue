@@ -286,10 +286,10 @@ function hashColor(str: string) {
                 <span class="flex items-center gap-2">
                   <span class="min-w-0 flex-1 truncate font-medium">{{ label }}</span>
                   <!--
-              The wrapper stops the events, so a press on the Select does not check the row or move
+              The wrapper stops a press, so a press on the Select does not check the row or move
               the focus to the list. See the Gotchas in the TransferList README.
             -->
-                  <span class="shrink-0" @mousedown.stop @click.stop @keydown.stop>
+                  <span class="shrink-0" @mousedown.stop @click.stop>
                     <Select
                       :model-value="permissionOf(item.id)"
                       :items="permissionOptions"
@@ -350,10 +350,10 @@ function hashColor(str: string) {
           <span class="flex items-center gap-2">
             <span class="min-w-0 flex-1 truncate font-medium">{{ label }}</span>
             <!--
-              The wrapper stops the events, so a press on the Select does not check the row or move
+              The wrapper stops a press, so a press on the Select does not check the row or move
               the focus to the list. See the Gotchas in the TransferList README.
             -->
-            <span class="shrink-0" @mousedown.stop @click.stop @keydown.stop>
+            <span class="shrink-0" @mousedown.stop @click.stop>
               <Select
                 :model-value="permissionOf(item.id)"
                 :items="permissionOptions"

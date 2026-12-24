@@ -91,6 +91,23 @@ describe('useTreeSelection — activate', () => {
     expect(selected()).toEqual(['a', 'b', 'b2', 'd'])
   })
 
+  it('keeps the Anchor Node when the parent sorts the Values', () => {
+    const { node, selection, selected, model } = setup({ behavior: 'replace' })
+    selection.activate(node('d'), plain, null)
+    selection.activate(node('a'), ctrl, null)
+    model.value = ['a', 'd']
+    selection.activate(node('b'), shift, null)
+    expect(selected()).toEqual(['a', 'b'])
+  })
+
+  it('forgets the Anchor Node when the parent changes the Values to others', () => {
+    const { node, selection, selected, model } = setup({ behavior: 'replace' })
+    selection.activate(node('a'), plain, null)
+    model.value = ['d']
+    selection.activate(node('b1'), shift, node('b'))
+    expect(selected()).toEqual(['b', 'b1'])
+  })
+
   it('uses `origin` as the Anchor Node when there is none', () => {
     const { node, selection, selected } = setup()
     selection.activate(node('b1'), shift, node('a'))
@@ -124,6 +141,35 @@ describe('useTreeSelection — followFocus', () => {
     selection.followFocus(node('a'), node('b'), shift)
     selection.followFocus(node('b'), node('b1'), shift)
     expect(selected()).toEqual(['a', 'b', 'b1'])
+  })
+
+  it('under toggle, selects on a walk from a Node that no gesture chose', () => {
+    const { node, selection, selected } = setup({ selected: ['b'] })
+    selection.followFocus(node('a'), node('b'), shift)
+    selection.followFocus(node('b'), node('b1'), shift)
+    expect(selected()).toEqual(['b', 'b1'])
+  })
+
+  it('under toggle, clears on a walk from a Node that the user cleared', () => {
+    const { node, selection, selected } = setup({ selected: ['a', 'b', 'b1'] })
+    selection.activate(node('a'), plain, null)
+    selection.followFocus(node('a'), node('b'), shift)
+    expect(selected()).toEqual(['b1'])
+  })
+
+  it('under toggle, clears on a walk after a Range that cleared the Anchor Node', () => {
+    const { node, selection, selected } = setup({ selected: ['a', 'b', 'b1', 'b2', 'd'] })
+    selection.activate(node('b'), shift, node('a'))
+    selection.followFocus(node('b'), node('b1'), shift)
+    expect(selected()).toEqual(['b2', 'd'])
+  })
+
+  it('under toggle, selects a start that no gesture chose when the walk comes back to it', () => {
+    const { node, selection, selected } = setup()
+    selection.followFocus(node('a'), node('b'), shift)
+    expect(selected()).toEqual(['b'])
+    selection.followFocus(node('b'), node('a'), shift)
+    expect(selected()).toEqual(['a', 'b'])
   })
 
   it('under toggle, selects on a walk from an Anchor Node that cannot be selected', () => {

@@ -121,6 +121,10 @@ onScopeDispose(() => {
   if (open.value) unlockScroll()
 })
 
+useEscapeLayer(open, () => {
+  if (props.closeOnEscape) setClose()
+})
+
 provideDialogRootContext({
   open,
   setOpen: () => {

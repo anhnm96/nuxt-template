@@ -18,8 +18,23 @@ export interface UseTreeSelectionOptions<I> {
   behavior: MaybeRefOrGetter<TreeSelectionBehavior>
   /** The Values the model holds, as `useTree` reads them. */
   selectedValues: MaybeRefOrGetter<unknown[]>
-  /** Writes the model: an array for a multiple Tree, a Value or `null` for a single Tree. */
+  /**
+   * Writes the model: an array for a multiple Tree, a Value or `null` for a single Tree.
+   * `selectedValues` must return the write at once, as a model from `useSameTickModel` does.
+   */
   write: (value: unknown) => void
+}
+
+interface Anchor<I> {
+  /**
+   * The Node object and not its Key, so that it resolves to its nearest Visible ancestor when
+   * it is hidden or its Item leaves `items`. The same pattern as `focusedNode` in `Tree.vue`.
+   */
+  node: TreeNode<I>
+  /** A gesture gave the Node its state. Otherwise the Node only had focus. */
+  isChosen: boolean
+  /** The Values of the model after the last gesture. A copy, because the parent can change the array in place. */
+  values: unknown[]
 }
 
 export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
@@ -27,27 +42,57 @@ export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
   const isMultiple = () => toValue(options.multiple)
   const isReplace = () => toValue(options.behavior) === 'replace'
 
+  /** The Anchor Node. See CONTEXT.md. */
+  let anchor: Anchor<I> | null = null
+
+  /** Raw, because a read of each Value through a proxy is slow in a large selection. */
+  const currentValues = () => toRaw(toValue(options.selectedValues))
+
+  function setAnchor(node: TreeNode<I>, isChosen: boolean) {
+    anchor = { node, isChosen, values: [...currentValues()] }
+  }
+
+  function write(value: unknown) {
+    options.write(value)
+    if (anchor) anchor.values = [...currentValues()]
+  }
+
   /**
-   * The Node object and not its Key, so that it resolves to its nearest Visible ancestor when
-   * it is hidden or its Item leaves `items`. The same pattern as `focusedNode` in `Tree.vue`.
+   * The model changed outside the Tree since the last gesture, for example with a "Clear" button.
+   * Only a Shift gesture asks, so a selection change costs no comparison.
    */
-  let anchorNode: TreeNode<I> | null = null
+  function isChangedOutside(known: unknown[]) {
+    const values = currentValues()
+    if (values.length !== known.length) return true
+    if (values.every((value, index) => value === known[index])) return false
+    // The parent can answer with copies of the Items, or in another order.
+    const keys = tree.selectedKeys.value
+    return known.some((value) => {
+      const key = tree.keyOfValue(value)
+      return key !== null && !keys.has(key)
+    })
+  }
 
   /**
    * The Anchor Node resolved to a Visible Node. Without one, `fallback` becomes the Anchor
    * Node. `fallback` is the Node that had focus before the gesture.
    */
-  function resolveAnchor(fallback: TreeNode<I> | null | undefined): TreeNode<I> | undefined {
-    // After a new build, the Anchor Node moves to the Node with the same Key, so that it does
-    // not keep the old build in memory. A removed Node keeps its old object, so that it still
-    // resolves to its nearest Visible ancestor.
-    if (anchorNode) anchorNode = tree.nodeByKey.value.get(anchorNode.key) ?? anchorNode
-    const resolved = anchorNode ? tree.nearestVisible(anchorNode) : undefined
-    if (resolved) return resolved
-    if (!fallback) return undefined
-    const visible = tree.nearestVisible(fallback)
-    anchorNode = visible ?? null
-    return visible
+  function resolveAnchor(fallback: TreeNode<I> | null | undefined): Pick<Anchor<I>, 'node' | 'isChosen'> | undefined {
+    // The user cannot see an Anchor Node of an old selection, so its Range would look random.
+    if (anchor && isChangedOutside(anchor.values)) anchor = null
+    if (anchor) {
+      // After a new build, the Anchor Node moves to the Node with the same Key, so that it does
+      // not keep the old build in memory. A removed Node keeps its old object, so that it still
+      // resolves to its nearest Visible ancestor.
+      anchor.node = tree.nodeByKey.value.get(anchor.node.key) ?? anchor.node
+      const node = tree.nearestVisible(anchor.node)
+      // An ancestor only stands for the hidden Anchor Node, and no gesture gave it its state.
+      if (node) return { node, isChosen: anchor.isChosen && node.key === anchor.node.key }
+    }
+    const node = fallback ? tree.nearestVisible(fallback) : undefined
+    if (!node) return undefined
+    setAnchor(node, false)
+    return { node, isChosen: false }
   }
 
   /** The Range from `a` to `b`, both included, in the order of the Visible Nodes. */
@@ -72,7 +117,7 @@ export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
     const current = toValue(options.selectedValues)
     const next = tree.nextValues(targets, selected)
     // Under a Cascade, a target with only disabled leaves below it changes nothing.
-    if (next.length !== current.length || next.some((value, i) => value !== current[i])) options.write(next)
+    if (next.length !== current.length || next.some((value, i) => value !== current[i])) write(next)
   }
 
   /**
@@ -84,7 +129,7 @@ export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
     if (!targets.length) return
     const current = toValue(options.selectedValues)
     const unchanged = current.length === targets.length && targets.every(tree.isSelected)
-    if (!unchanged) options.write(targets.map(node => node.value))
+    if (!unchanged) write(targets.map(node => node.value))
   }
 
   /**
@@ -93,9 +138,9 @@ export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
    */
   function replaceWith(node: TreeNode<I>) {
     if (!tree.canSelect(node)) return
-    anchorNode = node
+    setAnchor(node, true)
     if (isMultiple()) selectOnly([node])
-    else if (!tree.isSelected(node)) options.write(node.value)
+    else if (!tree.isSelected(node)) write(node.value)
   }
 
   // ------------------------------------------------------------------ operations
@@ -106,9 +151,9 @@ export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
    */
   function toggleSelected(node: TreeNode<I>) {
     if (!tree.canSelect(node)) return
-    anchorNode = node
+    setAnchor(node, true)
     if (isMultiple()) setNodes([node], !tree.isSelected(node))
-    else options.write(tree.isSelected(node) ? null : node.value)
+    else write(tree.isSelected(node) ? null : node.value)
   }
 
   /**
@@ -127,12 +172,14 @@ export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
 
     // Without an Anchor Node and a Focused Node, a Range has no fixed end, and a Shift
     // gesture acts as the same gesture without Shift.
-    const anchor = mods.shift ? resolveAnchor(origin) : undefined
-    if (anchor) {
-      const nodes = range(anchor, node)
+    const start = mods.shift ? resolveAnchor(origin) : undefined
+    if (start) {
+      const nodes = range(start.node, node)
       if (!isReplace()) setNodes(nodes, !tree.isSelected(node))
       else if (mods.primary) setNodes(nodes, true)
       else selectOnly(nodes)
+      // The Range gave the Anchor Node its state too, unless an ancestor stands for it.
+      if (anchor?.node.key === start.node.key) anchor.isChosen = true
     } else if (isReplace() && !mods.primary) {
       replaceWith(node)
     } else {
@@ -157,24 +204,24 @@ export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
       return
     }
 
-    const anchor = mods.shift ? resolveAnchor(from) : undefined
+    const start = mods.shift ? resolveAnchor(from) : undefined
 
     if (isReplace()) {
       // Ctrl+Shift adds the Range, as Ctrl+Shift+click does.
-      if (anchor && mods.primary) setNodes(range(anchor, to), true)
-      else if (anchor) selectOnly(range(anchor, to))
+      if (start && mods.primary) setNodes(range(start.node, to), true)
+      else if (start) selectOnly(range(start.node, to))
       // A Node that cannot be selected takes focus only, and the selection stays.
       else if (!mods.primary) replaceWith(to)
       return
     }
 
-    if (!anchor) return
+    if (!start) return
     // The Nodes passed over take the state of the Anchor Node. `from` is already done, so a
-    // move back towards the Anchor Node changes nothing and the run does not shrink.
+    // move back towards the Anchor Node undoes nothing and the run does not shrink.
     const nodes = range(from, to).filter(node => node.key !== from.key)
-    // An Anchor Node that cannot be selected is only a fallback, and its state is not a choice
-    // of the user, so the walk selects.
-    setNodes(nodes, tree.canSelect(anchor) ? tree.isSelected(anchor) : true)
+    // The state of an Anchor Node that no gesture chose is not a choice of the user, so the walk
+    // selects. The same holds for one that cannot be selected.
+    setNodes(nodes, start.isChosen && tree.canSelect(start.node) ? tree.isSelected(start.node) : true)
   }
 
   return { activate, followFocus, toggleSelected }

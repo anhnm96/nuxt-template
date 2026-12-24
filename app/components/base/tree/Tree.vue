@@ -3,7 +3,7 @@ import type { TreeSlots } from './context'
 import type { TreeDropTarget, TreeMoveEvent } from './treeMove'
 import type { TreeAccessors, TreeNode } from './useTree'
 import type { TreeLoadChildren } from './useTreeLoading'
-import type { TreeMoveMessages } from './useTreeMove'
+import type { TreeMoveMessages } from './useTreeMessages'
 import type { TreeSelectionBehavior } from './useTreeSelection'
 import type { TreeVirtualProp } from './useVirtualTreeRows'
 import type { OptionAccessor, OptionValueOf } from '~/composables/useOptionList'
@@ -16,7 +16,8 @@ import { documentRowLayout } from './rowLayout'
 import TreeRow from './TreeRow.vue'
 import { isParent, useTree } from './useTree'
 import { useTreeLoading } from './useTreeLoading'
-import { defaultTreeMoveMessages, useTreeMove } from './useTreeMove'
+import { useTreeMessages } from './useTreeMessages'
+import { useTreeMove } from './useTreeMove'
 import { useTreeSelection } from './useTreeSelection'
 import { toRowHeight, useVirtualTreeRows } from './useVirtualTreeRows'
 
@@ -24,7 +25,7 @@ export type { TreeSlotProps } from './context'
 export type { TreeDropPosition, TreeDropTarget, TreeMoveEvent } from './treeMove'
 export { moveTreeItems, parentOf } from './treeMove'
 export type { TreeLoadChildren, TreeLoadContext } from './useTreeLoading'
-export type { TreeMoveMessages } from './useTreeMove'
+export type { TreeMoveMessages } from './useTreeMessages'
 export type { TreeSelectionBehavior } from './useTreeSelection'
 export type { TreeVirtualProp } from './useVirtualTreeRows'
 
@@ -139,7 +140,10 @@ export interface TreeProps<
    * - The function must be fast.
    */
   canDrop?: (nodes: TreeNode<I>[], target: TreeDropTarget<I>) => boolean
-  /** The live-region text of a keyboard Move, and the drag image of several Nodes. */
+  /**
+   * Replaces the live-region texts of a keyboard Move, and the drag image of several Nodes. The
+   * defaults are in the language of the app.
+   */
   moveMessages?: Partial<TreeMoveMessages<I>>
   /**
    * Renders only the rows in view, for a Tree with many Visible Nodes. See CONTEXT.md — Virtual
@@ -193,9 +197,13 @@ const emit = defineEmits<{
 const slots = defineSlots<TreeSlots<I>>()
 
 /** No default: the two modes need different empty values. See `Select.vue`. */
-const modelValue = defineModel<TreeModel<I, VK, M>>()
+const boundModelValue = defineModel<TreeModel<I, VK, M>>()
 /** The Keys of the Expanded Parent Nodes. Unbound, the Tree keeps its own and starts collapsed. */
-const expanded = defineModel<Key[]>('expanded', { default: () => [] })
+const boundExpanded = defineModel<Key[]>('expanded', { default: () => [] })
+
+// One handler can call two slot actions, and two loads can fail in one tick.
+const modelValue = useSameTickModel(boundModelValue)
+const expanded = useSameTickModel(boundExpanded)
 
 /**
  * A Tree with no model has no Selected Node and is only navigable. `defineModel` keeps a
@@ -248,9 +256,14 @@ function isNodeDisabled(node: TreeNode<I>) {
   return props.disabled || node.disabled
 }
 
+const messages = useTreeMessages<I>()
+const status = useAnnouncement()
+
 const loading = useTreeLoading<I>({
   tree,
   loadChildren: () => props.loadChildren,
+  messages: messages.load,
+  status,
 })
 
 /** The checkbox shows only where it agrees with a click. See ADR-0018. */
@@ -297,13 +310,14 @@ function unregisterRow(key: Key, el: HTMLElement) {
 }
 
 /**
- * The Node that had DOM focus last, while focus is in the Tree; `null` while focus is outside.
+ * The Node whose row had DOM focus last, while focus is in the Tree; `null` while focus is outside.
+ * A control in the row counts as the row.
  * It is the Node object and not its Key, so that its ancestors are still known after the Node
  * leaves the Visible Nodes or its Item leaves `items`. Read `focused` instead: this can be hidden.
  */
 const focusedNode = shallowRef<TreeNode<I> | null>(null)
 /**
- * The Key of the row that has DOM focus. It differs from the Focused Node only while focus moves
+ * The Key of the row that holds DOM focus. It differs from the Focused Node only while focus moves
  * to a row that is not rendered yet; a virtual Tree keeps both rows until the move ends.
  */
 const focusHolderKey = shallowRef<Key | null>(null)
@@ -439,7 +453,28 @@ function logicalKey(event: KeyboardEvent) {
   return key === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight'
 }
 
+/** The controls that use the arrow keys, Home and End themselves. */
+const KEYBOARD_CONTROL = [
+  'input:not([type="checkbox"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="file"], [type="color"])',
+  'textarea',
+  'select',
+  '[contenteditable]:not([contenteditable="false"])',
+].join()
+
+/**
+ * The key belongs to a control in a row, such as a button or a rename field, and not to the Tree.
+ * A button keeps Enter, Space and the characters. A field keeps every key. See README, "Controls in
+ * a row".
+ */
+function isKeyOfControl(event: KeyboardEvent) {
+  const target = event.target as HTMLElement
+  if (target === rootRef.value || keyByRow.has(target)) return false
+  return target.matches(KEYBOARD_CONTROL) || !/^(?:Arrow|Home$|End$)/.test(event.key)
+}
+
 function onKeydown(event: KeyboardEvent) {
+  // A control in a row or the consumer already used the key.
+  if (event.defaultPrevented || isKeyOfControl(event)) return
   if (props.disabled || event.altKey) return
   const key = logicalKey(event)
   if (move.onKeydown(event, focused.value, key)) return
@@ -584,7 +619,8 @@ const move = useTreeMove<I>({
   enabled: () => !!props.draggable && !props.disabled && !tree.isSearching.value,
   canMove: node => !!readAccessor(node.item, props.itemDraggable, true),
   canDrop: () => props.canDrop,
-  messages: () => ({ ...defaultTreeMoveMessages, ...props.moveMessages }),
+  messages: () => ({ ...messages.move, ...props.moveMessages }),
+  announce: status.announce,
   root: rootRef,
   layout: () => isVirtual.value ? virtualRows.layout : documentRows,
   keyOfRow: el => keyByRow.get(el),
@@ -674,9 +710,11 @@ provideTreeContext({
   toggleSelected: (node) => {
     if (!props.disabled) selection.toggleSelected(node)
   },
-  onRowFocus: (node) => {
+  onRowFocus: (node, event) => {
     focusedNode.value = node
     focusHolderKey.value = node.key
+    // A control in the row owns its keys, so Escape and Enter no longer reach a keyboard Move.
+    if (!keyByRow.has(event.target as Element)) move.onFocusLeave()
   },
   registerRow,
   unregisterRow,
@@ -736,8 +774,8 @@ if (import.meta.dev) {
       <slot name="empty" :query="tree.query.value" />
     </li>
   </ul>
-  <!-- live region -->
-  <div v-if="draggable" role="status" aria-live="polite" class="sr-only">
-    {{ move.announcement.value }}
+  <!-- Always in the document: a screen reader may not read a region that arrives with its text. -->
+  <div role="status" class="sr-only" data-slot="tree-status">
+    {{ status.announcement.value }}
   </div>
 </template>

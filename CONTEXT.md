@@ -563,10 +563,10 @@ either: the user expanded that Matching Node to see it.
 _Avoid_: Search context, match ancestor
 
 **Focused Node**:
-The Node where the keyboard is. A Tree roves `tabindex`, so its row holds real DOM focus. There
-is no Active Node and no `aria-activedescendant`. In a virtual Tree a key can move the Focused
-Node to a row that is not rendered yet; until that row mounts, DOM focus stays on the row of the
-previous Focused Node.
+The Node where the keyboard is. A Tree roves `tabindex`, so its row, or a control in that row,
+holds real DOM focus. There is no Active Node and no `aria-activedescendant`. In a virtual Tree a
+key can move the Focused Node to a row that is not rendered yet; until that row mounts, DOM focus
+stays on the row of the previous Focused Node.
 _Avoid_: Active node, highlighted node, current node
 
 **Kept Row**:
@@ -593,7 +593,8 @@ _Avoid_: Selection mode (that is single or multiple), select style
 **Anchor Node**:
 The fixed end of a Range. An action without Shift that changes the selection or, under
 replace, moves the selection sets it. An action with Shift extends a Range from it and never
-moves it. Distinct from the Focused Node, which is the moving end.
+moves it. A change of the model from outside removes it. Distinct from the Focused Node, which is
+the moving end.
 _Avoid_: Pivot, origin, last selected node
 
 **Range**:

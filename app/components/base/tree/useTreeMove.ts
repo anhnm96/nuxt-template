@@ -2,38 +2,11 @@ import type { Ref } from 'vue'
 import type { TreeRowLayout } from './rowLayout'
 import type { TreeDropPosition, TreeDropTarget, TreeMoveEvent } from './treeMove'
 import type { TreeNode, useTree } from './useTree'
-import { upperFirst } from 'lodash-es'
+import type { TreeMoveMessages } from './useTreeMessages'
 import { closestElement, dragLeaveTarget, suspendScrollAnchoring } from '~/components/base/dnd/context'
 import { readModifiers } from '~/utils/modifiers'
 import { dropTargetSequence, isAtOrBelow, isPossibleTarget, levelAt, ON_EDGE, placementOf, pointerTarget, topmostNodes } from './treeMove'
 import { isParent } from './useTree'
-
-/** The text of the live region during a keyboard Move. Pass `$t()` output to translate. */
-export interface TreeMoveMessages<I> {
-  /** A keyboard Move starts. */
-  start: (nodes: TreeNode<I>[]) => string
-  /** A key chooses a new Drop Target. `level` is the level of the Moved Nodes after a drop there. */
-  target: (target: TreeDropTarget<I>, level: number) => string
-  drop: (nodes: TreeNode<I>[], target: TreeDropTarget<I>) => string
-  /** Also after a drop that changes nothing. */
-  cancel: () => string
-  /** The drag image of a pointer Move of more than one Node. */
-  dragImage: (nodes: TreeNode<I>[]) => string
-}
-
-function movedNodesText(nodes: TreeNode<unknown>[]) {
-  return nodes.length === 1 ? nodes[0]!.label : `${nodes.length} items`
-}
-
-const positionText: Record<TreeDropPosition, string> = { before: 'before', after: 'after', on: 'into' }
-
-export const defaultTreeMoveMessages: TreeMoveMessages<any> = {
-  start: nodes => `Moving ${movedNodesText(nodes)}. Press the arrow keys to choose a place, Enter to drop, Escape to cancel.`,
-  target: (target, level) => `${upperFirst(positionText[target.position])} ${target.node.label}, level ${level}.`,
-  drop: (nodes, target) => `Moved ${movedNodesText(nodes)} ${positionText[target.position]} ${target.node.label}.`,
-  cancel: () => 'Move cancelled.',
-  dragImage: movedNodesText,
-}
 
 export interface UseTreeMoveOptions<I> {
   tree: ReturnType<typeof useTree<I>>
@@ -43,6 +16,8 @@ export interface UseTreeMoveOptions<I> {
   canMove: (node: TreeNode<I>) => boolean
   canDrop: () => ((nodes: TreeNode<I>[], target: TreeDropTarget<I>) => boolean) | undefined
   messages: () => TreeMoveMessages<I>
+  /** Writes to the live region of the Tree. */
+  announce: (text: string) => void
   root: Readonly<Ref<HTMLElement | null>>
   /** Read at each use, because the `virtual` prop can change. */
   layout: () => TreeRowLayout<I>
@@ -70,20 +45,20 @@ const HOVER_EXPAND_MS = 800
  * changes `items`. See ADR-0021.
  */
 export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
-  const { tree } = options
+  const { tree, announce } = options
 
   const activeMove = shallowRef<{ keys: Key[], mode: 'pointer' | 'keyboard' } | null>(null)
   const target = shallowRef<DropTargetRef | null>(null)
   /** A primitive, so that a row whose Key it is not re-renders only when the Key changes. */
   const dropTargetKey = computed(() => target.value?.key)
-  const announcement = ref('')
+  const isKeyboardMove = computed(() => activeMove.value?.mode === 'keyboard')
 
   const movedKeys = computed(() => new Set(activeMove.value?.keys))
   /** The Node whose row started a pointer Move. A virtual Tree keeps its row: see CONTEXT.md — Kept Row. */
   const dragSourceKey = shallowRef<Key | null>(null)
 
   function movedNodes() {
-    return (activeMove.value?.keys ?? []).map(key => tree.nodeByKey.value.get(key)).filter(isNotNullish)
+    return tree.nodesOf(activeMove.value?.keys ?? [])
   }
 
   function resolvedTarget(): TreeDropTarget<I> | null {
@@ -162,7 +137,7 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
   }
 
   function cancel() {
-    if (activeMove.value?.mode === 'keyboard') announcement.value = options.messages().cancel()
+    if (isKeyboardMove.value) announce(options.messages().cancel())
     end()
   }
 
@@ -175,17 +150,14 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
   function commit() {
     const nodes = movedNodes()
     const dropTarget = resolvedTarget()
-    const isKeyboard = activeMove.value?.mode === 'keyboard'
     // `canDrop` can read state that changed after the user chose the Drop Target.
     const placement = dropTarget && isAllowed(dropTarget) && placementOf(nodes, dropTarget, tree.roots.value)
+    if (!dropTarget || !placement) return cancel()
+    const isKeyboard = isKeyboardMove.value
     end()
-    if (!dropTarget || !placement) {
-      if (isKeyboard) announcement.value = options.messages().cancel()
-      return
-    }
     options.onMove({ nodes, target: dropTarget, ...placement })
     if (dropTarget.position === 'on') tree.setExpanded([dropTarget.node], true)
-    if (isKeyboard) announcement.value = options.messages().drop(nodes, dropTarget)
+    if (isKeyboard) announce(options.messages().drop(nodes, dropTarget))
     // The consumer changes `items` in the handler, and the rows render at the next tick.
     const key = nodes[0]!.key
     nextTick(() => {
@@ -209,7 +181,7 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
 
   // During a keyboard Move, a collapse or a new build can take the Drop Target out of the list
   // that the arrow keys step through. Its row would still show it, and Enter would drop there.
-  watch(() => activeMove.value?.mode === 'keyboard' && tree.visibleNodes.value, (visible) => {
+  watch(() => isKeyboardMove.value && tree.visibleNodes.value, (visible) => {
     if (!visible || !target.value) return
     const list = dropTargetSequence(visible, tree.isExpanded)
     if (list.some(candidate => isSameTarget(target.value, candidate))) return
@@ -363,7 +335,7 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
 
   function chooseTarget(next: TreeDropTarget<I>) {
     setTarget(next)
-    announcement.value = options.messages().target(next, levelAt(next))
+    announce(options.messages().target(next, levelAt(next)))
     options.layout().scrollToNode(next.node)
   }
 
@@ -388,7 +360,7 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
   function startKeyboard(focused: TreeNode<I>) {
     if (!begin(focused, 'keyboard')) return
     stepAnchor = focused.key
-    announcement.value = options.messages().start(movedNodes())
+    announce(options.messages().start(movedNodes()))
   }
 
   /**
@@ -428,7 +400,7 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
     const below = new Set([dropTarget.node.key])
     if (!expand && movedNodes().some(node => isAtOrBelow(node, below))) return
     tree.setExpanded([dropTarget.node], expand)
-    announcement.value = options.messages().target(dropTarget, levelAt(dropTarget))
+    announce(options.messages().target(dropTarget, levelAt(dropTarget)))
   }
 
   /**
@@ -446,7 +418,7 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
       event.preventDefault()
       return true
     }
-    if (activeMove.value.mode !== 'keyboard') return false
+    if (!isKeyboardMove.value) return false
 
     switch (key) {
       case 'tab':
@@ -454,6 +426,8 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
         return false
       case 'escape':
         cancel()
+        // A Popover or a dialog around the Tree would close on it.
+        event.stopPropagation()
         break
       case 'enter':
         commit()
@@ -476,8 +450,9 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
     return true
   }
 
+  /** Focus is no longer on a row: it is on a control in a row, or outside the Tree. */
   function onFocusLeave() {
-    if (activeMove.value?.mode === 'keyboard') cancel()
+    if (isKeyboardMove.value) cancel()
   }
 
   // ------------------------------------------------------------------- rows
@@ -496,7 +471,6 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
   }
 
   return {
-    announcement,
     dropTarget: readonly(target),
     dragSourceKey: readonly(dragSourceKey),
     canDrag,

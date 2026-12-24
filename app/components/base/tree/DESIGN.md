@@ -27,6 +27,24 @@ differ while the Tree has focus, a watcher moves focus to `focused`. Without thi
 On `focusout` to outside the Tree, `focusedNode` is cleared. Focus that returns to the Tree
 then enters at the Selected Node, as APG specifies, and not at the last Node the user left.
 
+### Who owns a key
+
+The root listens to `keydown`, so it also sees the keys of a control in a row. A Tree that takes
+them all breaks the control: Enter on a "Pin" button would select the Node, because the canceled
+`keydown` never becomes a click, and a rename field would start a Typeahead. So a key from a row or
+from the root belongs to the Tree, and a key from any other element goes through `isKeyOfControl`.
+
+- **A button keeps Enter, Space and the characters.** It has no use for the arrow keys, Home and
+  End, so they still move over the Nodes. Typeahead does not start from a button, because Space is
+  part of Typeahead and must press the button.
+- **A field keeps every key,** because the arrow keys move its caret or its value.
+- **A canceled key is already used.** A control with its own arrow keys, such as a `Select`,
+  cancels them, so the Tree needs no list of widgets.
+
+The row listens to `focusin` and not to `focus`, so that a control in a row makes that row the
+Focused Node. An arrow key then starts from the row that the user sees. A control that takes focus
+ends a keyboard Move, because Escape and Enter no longer belong to the Move there.
+
 In a right-to-left Tree, the indentation goes to the left, so `Tree.vue` swaps ArrowRight and
 ArrowLeft before any rule reads them (`logicalKey`). The keyboard Move receives the swapped key
 too. `useTreeMove` already reads the direction for the pointer.
@@ -59,6 +77,17 @@ model is `useTree.ts`, and it does not know about focus or the DOM.
 show a selection that the consumer cannot read. The Tree reads its vnode props one time, at
 setup, and selects only when `modelValue` or `onUpdate:modelValue` is bound. A template does
 not add a `v-model` at runtime, so one read is enough.
+
+## Two writes in one tick
+
+`defineModel` returns the old value until the parent renders. A gesture reads the model, changes a
+copy and writes it, so a second write in the same tick started from the old value and lost the
+first. A consumer button that calls two slot actions met this, and so did two loads that failed
+together: one Node stayed Expanded with no children.
+
+`useSameTickModel` returns the last write until the parent answers. The parent still decides: when
+it refuses a write, the model wins again before the watchers of the Tree run, so a refused
+expansion starts no load. A store of its own would give the Tree a second source of the state.
 
 ## Enter and Space toggle a Node that cannot be selected
 
@@ -102,6 +131,13 @@ with the same Key. Only a removed Node keeps its old object. A watcher on the bu
 release the old build sooner, but it would build the Key map on every `items` change, also in
 a Tree that never selects.
 
+**A change of the model from outside removes the Anchor Node.** The user cannot see it. After a
+page clears the selection, a Range from the old Anchor Node would look random. Each gesture keeps a
+copy of the Values, and the next Shift gesture compares it with the model. No watcher does this: it
+would compare the whole selection on each change, also in a Tree that never makes a Range. When the
+Values differ, the Keys decide, because a parent can answer with copies of the Items. A change of
+`items` alone does not count.
+
 **A click reads focus at `pointerdown`.** The browser moves focus to the row before `click`, so
 at `click` the Focused Node is always the clicked row. The Tree stores the Key of the Focused Node at
 `pointerdown`, and a Shift+click without an Anchor Node uses it.
@@ -109,14 +145,16 @@ at `click` the Focused Node is always the clicked row. The Tree stores the Key o
 **Under toggle, a Range follows its target, not APG.** APG says Shift+Space "selects" a
 contiguous run. Here every Node of the Range takes the new state of the target, as in Gmail,
 so a Shift+click can also clear a run. Shift+Arrow is a walk: the new Focused Node takes the
-state of the Anchor Node. A Range that takes the new state of the target on each step would
-flip the whole run on every key. A walk back towards the Anchor Node changes nothing, so the
-run does not shrink. Under replace, each Shift+Arrow computes the Range again, and it does
-shrink.
+state that the last gesture gave the Anchor Node. A Range that takes the new state of the target on
+each step would flip the whole run on every key. A walk back towards the Anchor Node undoes
+nothing, so the run does not shrink. Under replace, each Shift+Arrow computes the Range again, and
+it does shrink.
 
-**A walk from a Node that cannot be selected selects.** The fallback Anchor Node can be a
-disabled Node, or a Parent Node under `selectParents: false`. The user did not choose its
-state, so a walk that copied it would clear Nodes for no visible reason.
+**A walk from a Node that no gesture chose selects.** Without an Anchor Node, the Focused Node is
+the fallback. The user did not choose its state, so a walk that copied it would clear Nodes for no
+visible reason. `Listbox` selects on Shift+Arrow too, and in both, a walk back to the start selects
+the start. The same rule holds for an Anchor Node that cannot be selected, and for an ancestor that
+stands for a hidden Anchor Node.
 
 **A walk from a Partly Selected Anchor Node clears.** The walk copies whether the Anchor Node
 is selected, and a Partly Selected Node is not. After a gesture on the Anchor Node, it is
@@ -244,9 +282,20 @@ holds for a load whose Node leaves `items`. A rebuild that keeps the Key keeps t
 start before the old promise settles. Each load keeps its `AbortController`, and the `finally`
 of the old load leaves the new entry alone.
 
-**The failed state lasts until the next load.** The Node collapses after a failure, so the
-mark is the only sign on the row of why. The next load clears it, and so does a rebuild in which
-the Node is no longer an Unloaded Parent Node.
+**The failed state lasts until the next load.** The Node collapses after a failure, so without a
+mark the user sees a Parent Node that expands and collapses again. A warning icon replaces the icon
+of the Expander. The next load clears it, and so does a rebuild in which the Node is no longer an
+Unloaded Parent Node.
+
+**The live region announces the loads.** Only the Tree knows the row, so the consumer cannot say
+which one failed. The region is always in the document: a screen reader may not read a region that
+arrives together with its text. A new text replaces the one before it, so the Tree makes few texts:
+
+- **A slow load.** 500 ms after a load starts, one text names every new load that still runs. The
+  wait does not begin again when another load starts or ends, so short loads cannot silence a slow
+  one. A load is announced one time. The text leaves the region after the last load.
+- **A failed load.** Loads that fail within 100 ms make one text, because without a network every
+  load of a level fails. A new load waits another 500 ms after this text.
 
 **ArrowRight waits for the children of a loading Node.** The Node is Expanded with no children
 yet, so a second ArrowRight finds no first child. `Tree.vue` keeps the step in `pendingStep`,
@@ -300,6 +349,12 @@ under the pointer.
 make the Drop Target the Focused Node, and the Tree would leave the Move on the next arrow key.
 The live region tells a screen reader where the Nodes go. `Ctrl+X` does nothing in a browser
 when no text is selected or edited, and it is the cut of a file manager.
+
+**The Tree stops the Escape that cancels a Move.** A Popover or a dialog around the Tree listens in
+the bubble phase, and would close on the same key.
+
+**The texts are whole sentences in the locale files.** A sentence that the code builds from parts
+fixes the word order, and Japanese puts the position after the Node.
 
 **A keyboard Move starts at the place of the Nodes.** There is no Drop Target until an arrow
 key chooses one, so `Ctrl+X` and then Enter changes nothing, as react-aria and a file manager

@@ -307,7 +307,7 @@ defineExpose({ expand, collapse })
       :aria-label="hasCaption ? undefined : (alt || dialogLabel)"
       :aria-labelledby="hasCaption ? labelId : undefined"
       @cancel.prevent="collapse"
-      @keydown.esc.prevent="collapse"
+      @keydown.esc.stop.prevent="collapse"
       @click="onDialogClick"
       @wheel.passive="closeOnScroll && collapse()"
       @touchmove.passive="closeOnScroll && collapse()"

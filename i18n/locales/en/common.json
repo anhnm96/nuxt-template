@@ -258,6 +258,20 @@
     "click_check_hint": "Press Enter to move an item to {list}, or Space to check it",
     "moved": "{count} item moved to {list} | {count} items moved to {list}"
   },
+  "tree": {
+    "items": "{count} item | {count} items",
+    "loading": "Loading {items}…",
+    "load_failed": "Could not load {items}.",
+    "load_failed_row": "Could not load",
+    "move_start": "Moving {items}. Press the arrow keys to choose a place, Enter to drop, Escape to cancel.",
+    "move_before": "Before {target}, level {level}.",
+    "move_after": "After {target}, level {level}.",
+    "move_on": "Into {target}, level {level}.",
+    "moved_before": "Moved {items} before {target}.",
+    "moved_after": "Moved {items} after {target}.",
+    "moved_on": "Moved {items} into {target}.",
+    "move_cancelled": "Move cancelled."
+  },
   "file_download": {
     "title": "Download Excel",
     "download_reason": "Reason for download",

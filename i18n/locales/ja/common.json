@@ -242,6 +242,20 @@
     "click_check_hint": "Enterキーで{list}へ移動、Spaceキーでチェック",
     "moved": "{count}件を{list}へ移動しました"
   },
+  "tree": {
+    "items": "{count}件",
+    "loading": "{items}を読み込み中…",
+    "load_failed": "{items}を読み込めませんでした。",
+    "load_failed_row": "読み込み失敗",
+    "move_start": "{items}を移動します。矢印キーで場所を選択し、Enterキーで確定、Escapeキーでキャンセルします。",
+    "move_before": "{target}の前、レベル{level}。",
+    "move_after": "{target}の後、レベル{level}。",
+    "move_on": "{target}の中、レベル{level}。",
+    "moved_before": "{items}を{target}の前に移動しました。",
+    "moved_after": "{items}を{target}の後に移動しました。",
+    "moved_on": "{items}を{target}の中に移動しました。",
+    "move_cancelled": "移動をキャンセルしました。"
+  },
   "file_download": {
     "title": "Excelダウンロード",
     "download_reason": "ダウンロード理由",

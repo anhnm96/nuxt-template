@@ -383,10 +383,12 @@ TransferList a height, for example `class="h-[32rem]"`, and the lists grow to fi
   `virtual`.
 - **A Virtual List cuts a row that is higher than `optionHeight`.** When the two lists have rows
   of different heights, give `optionHeight` for each list. See [Virtual List](#virtual-list).
-- **A row can hold a Select, in a wrapper that stops events.** Each row is a `role="option"`,
-  so the list reads a press and a key on any of its children. Put the Select in an element with
-  `@mousedown.stop @click.stop @keydown.stop`. Without the wrapper, a press on the Select checks
-  the row and moves the focus to the list, and the keys of the list act on the Select. Also:
+- **A row can hold a Select, in a wrapper that stops a press.** Each row is a `role="option"`,
+  so the list reads a press on any of its children. Put the Select in an element with
+  `@mousedown.stop @click.stop`. Without the wrapper, a press on the Select checks the row and moves
+  the focus to the list. Also:
+  - The list ignores the keys of the Select. Do not stop them: `Escape` on a closed Select must reach
+    a dialog around the list.
   - `Tab` stops at the Select of each row, after the list. With `virtual`, only rows in the
     document have a stop.
   - Give each Select an `aria-label` that names its row. An option hides the role of its
