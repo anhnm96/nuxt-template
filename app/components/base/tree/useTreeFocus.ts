@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
 import type { TreeRowLayout } from './rowLayout'
-import type { TreeNode, useTree } from './useTree'
-import { pathOf } from './useTree'
+import type { KeyPath, TreeNode, useTree } from './useTree'
+import { keyPathOf, pathOf } from './useTree'
 
 export interface UseTreeFocusOptions<I> {
   tree: ReturnType<typeof useTree<I>>
@@ -58,10 +58,9 @@ export function useTreeFocus<I>(options: UseTreeFocusOptions<I>) {
   /**
    * The Node whose row had DOM focus last, while focus is in the Tree; `null` while focus is outside.
    * A control in the row counts as the row.
-   * It is the Node object and not its Key, so that its ancestors are still known after the Node
-   * leaves the Visible Nodes or its Item leaves `items`. Read `focused` instead: this can be hidden.
+   * Read `focused` instead: this Node can be hidden, or its Item can be gone from `items`.
    */
-  const focusedNode = shallowRef<TreeNode<I> | null>(null)
+  const focusedPath = shallowRef<KeyPath | null>(null)
   /**
    * The Key of the row that holds DOM focus. It differs from the Focused Node only while focus moves
    * to a row that is not rendered yet; a virtual Tree keeps both rows until the move ends.
@@ -69,17 +68,13 @@ export function useTreeFocus<I>(options: UseTreeFocusOptions<I>) {
   const focusHolderKey = shallowRef<Key | null>(null)
 
   /**
-   * `focusedNode` resolved to a Visible Node of the current build: itself, or its nearest ancestor
+   * `focusedPath` resolved to a Visible Node of the current build: the Node, or its nearest ancestor
    * that is a Visible Node.
    */
-  const focused = computed(() => focusedNode.value && tree.nearestVisible(focusedNode.value))
+  const focused = computed(() => focusedPath.value && tree.nearestVisibleOnPath(focusedPath.value))
 
-  /**
-   * The Keys of the last Focused Node and its ancestors, while focus is outside the Tree. Keys and
-   * not Nodes, because focus can stay outside for a long time, and a Node keeps its whole build in
-   * memory.
-   */
-  const lastFocusedPath = shallowRef<Key[]>([])
+  /** `focusedPath` from before focus left the Tree. */
+  const lastFocusedPath = shallowRef<KeyPath | null>(null)
 
   /** The Node of the one row with `tabindex="0"`. See README, "Accessibility". */
   const tabStopNode = computed<TreeNode<I> | undefined>(() => {
@@ -87,12 +82,14 @@ export function useTreeFocus<I>(options: UseTreeFocusOptions<I>) {
     if (focused.value) return focused.value
     const selected = tree.firstSelected.value
     // A search can hide the Selected Node and all its ancestors.
-    return (selected && tree.nearestVisible(selected)) ?? tree.nearestVisibleOnPath(lastFocusedPath.value) ?? tree.visibleNodes.value[0]
+    return (selected && tree.nearestVisible(selected))
+      ?? (lastFocusedPath.value && tree.nearestVisibleOnPath(lastFocusedPath.value))
+      ?? tree.visibleNodes.value[0]
   })
   const tabStopKey = computed(() => tabStopNode.value?.key)
 
   function focusNode(node: TreeNode<I>) {
-    focusedNode.value = node
+    focusedPath.value = keyPathOf(node)
     // `focus()` scrolls a row that is in the document.
     if (options.isVirtual()) options.layout().scrollToNode(node)
     // A row that is not rendered yet takes focus when it mounts: a virtual Tree renders the row of
@@ -111,13 +108,13 @@ export function useTreeFocus<I>(options: UseTreeFocusOptions<I>) {
    */
   function dropFailedFocus() {
     if (focusHolderKey.value !== null) return
-    focusedNode.value = null
+    focusedPath.value = null
     pendingFocusKey = null
   }
 
   /** The row of `node`, or a control in it, takes focus. */
   function onRowFocus(node: TreeNode<I>, event: FocusEvent) {
-    focusedNode.value = node
+    focusedPath.value = keyPathOf(node)
     focusHolderKey.value = node.key
     // A control in the row owns its keys, so Escape and Enter no longer reach a keyboard Move.
     if (keyOfRow(event.target as Element) === undefined) options.onRowLeave()
@@ -136,10 +133,10 @@ export function useTreeFocus<I>(options: UseTreeFocusOptions<I>) {
 
   function leave() {
     options.onRowLeave()
-    if (focusedNode.value) lastFocusedPath.value = pathOf(focusedNode.value).map(node => node.key)
+    if (focusedPath.value) lastFocusedPath.value = focusedPath.value
     // Focus that returns to the Tree enters at the Selected Node, as APG specifies. Without one, it
     // enters at `lastFocusedPath`.
-    focusedNode.value = null
+    focusedPath.value = null
     focusHolderKey.value = null
     pendingFocusKey = null
   }
@@ -158,13 +155,16 @@ export function useTreeFocus<I>(options: UseTreeFocusOptions<I>) {
    *
    * After the render, so that the row of the target exists. Focus inside the row stays where it is,
    * so that a control in a row slot keeps focus when `items` changes.
+   *
+   * Each change of `items` runs it, because the Focused Node can stay the same object while an
+   * ancestor moves. The Focused Node then has other ancestors. Its row can also lose focus, because
+   * the browser removes a nested row from its old place.
    */
-  watch([focused, isEmpty], ([node]) => {
-    const stored = focusedNode.value
-    if (!stored && document.activeElement !== root.value) return
-    // A new build of the same Node. The old one would keep the old Nodes in memory.
-    if (stored && node?.key === stored.key && node !== stored) focusedNode.value = node
-    const target = node ?? (stored ? tree.visibleNodes.value[0] : tabStopNode.value)
+  watch([focused, isEmpty, tree.roots], ([node]) => {
+    const path = focusedPath.value
+    if (!path && document.activeElement !== root.value) return
+    if (path) focusedPath.value = tree.currentPath(path)
+    const target = node ?? (path ? tree.visibleNodes.value[0] : tabStopNode.value)
     if (!target) root.value?.focus()
     else if (!rows.get(target.key)?.contains(document.activeElement)) focusNode(target)
   }, { flush: 'post' })

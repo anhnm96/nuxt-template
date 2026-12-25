@@ -192,6 +192,22 @@ describe('moveTreeItems', () => {
     expect(items.map(i => i.id)).toEqual(['b', 'c', 'a', 'd'])
   })
 
+  it('reads the place of every Moved Node before the first change', () => {
+    const { items, node, roots } = setup()
+    const move = moveOf([node('a1'), node('c')], { node: node('b'), position: 'on' }, roots)
+    // A read of `parent` after a change would run the build of a reactive `items` again.
+    const lengths: number[] = []
+    Object.defineProperty(move.nodes[1]!, 'parent', {
+      get: () => {
+        lengths.push(items[0]!.children!.length)
+        return null
+      },
+    })
+    moveTreeItems(items, move)
+    expect(lengths).toEqual([2])
+    expect(items[1]!.children!.map(i => i.id)).toEqual(['a1', 'c'])
+  })
+
   it('throws when the new parent has no children array', () => {
     const { items, node } = setup()
     expect(() => moveTreeItems(items, { nodes: [node('c')], target: { node: node('d'), position: 'on' }, parent: node('d'), index: 0 }))

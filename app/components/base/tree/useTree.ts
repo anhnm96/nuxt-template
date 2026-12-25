@@ -24,7 +24,11 @@ export type TreeAccessors<I> = Pick<OptionAccessors<I>, 'itemLabel' | 'itemValue
   itemHasChildren?: OptionAccessor<I, boolean>
 }
 
-/** The normalised view of an Item. See CONTEXT.md — Node. */
+/**
+ * The normalised view of an Item. See CONTEXT.md — Node. A Node of a reactive Item stays the same
+ * object until one of its fields changes or it gets another parent. A change in the parent itself does
+ * not count. See DESIGN.md, "A Node stays the same object".
+ */
 export interface TreeNode<I> {
   item: I
   /** Primitive, stable identity. Never compared against Value. */
@@ -40,7 +44,11 @@ export interface TreeNode<I> {
   children: TreeNode<I>[] | null
   /** See CONTEXT.md — Unloaded Parent Node. Its `children` is an empty array. */
   unloaded: boolean
-  parent: TreeNode<I> | null
+  /**
+   * `null` for a root Node. On a Node that a change of `items` replaced or removed, this is the parent
+   * that the Node had, as it is now or as it last was.
+   */
+  readonly parent: TreeNode<I> | null
   /** 1 for a root Node, as `aria-level` counts. */
   level: number
   /** 1-based position among the siblings, as `aria-posinset` counts. */
@@ -103,17 +111,91 @@ export function pathOf<I>(node: TreeNode<I>): TreeNode<I>[] {
   return path
 }
 
+/**
+ * The Key of a Node, then the Keys of its ancestors from the nearest one up. A stored one still resolves
+ * after the Node leaves `items`, and keeps no Node in memory. See `nearestVisibleOnPath`.
+ */
+export type KeyPath = [node: Key, ...ancestors: Key[]]
+
+export function keyPathOf<I>(node: TreeNode<I>): KeyPath {
+  return pathOf(node).map(current => current.key) as KeyPath
+}
+
+/**
+ * The parent that siblings share. Every change below a Node makes that Node again, and the children that
+ * stay the same object then find the new parent here. One object for all siblings, because a write to each
+ * child makes the first build of a large Tree much slower.
+ */
+interface ParentRef<I> {
+  node: BuiltNode<I> | null
+}
+
+/**
+ * A class, because an object literal with a getter takes about 30 times as long to make. Compare a new
+ * field in `build` too: without that, a row keeps the old value.
+ */
+class BuiltNode<I> implements TreeNode<I> {
+  // No `#private` field: a consumer can put the Node in a `ref`, and a proxy cannot read one.
+  constructor(
+    public item: I,
+    public key: Key,
+    public value: unknown,
+    public label: string,
+    public disabled: boolean,
+    public children: BuiltNode<I>[] | null,
+    public unloaded: boolean,
+    public parentRef: ParentRef<I>,
+    public level: number,
+    public position: number,
+    public setSize: number,
+    public readBuild: () => unknown,
+  ) {}
+
+  get parent(): TreeNode<I> | null {
+    this.readBuild()
+    return this.parentRef.node
+  }
+}
+
+/** `previous` when `next` holds the same Nodes, so that the owner of the list has no change. */
+function keepList<I>(previous: BuiltNode<I>[] | null | undefined, next: BuiltNode<I>[]) {
+  return previous?.length === next.length && next.every((node, index) => node === previous[index]) ? previous : next
+}
+
+/** Outside the computed that calls it: a function made there would keep the previous build in memory. */
+function createBuild<I>(roots: BuiltNode<I>[], flat: BuiltNode<I>[], hasReactiveItem: boolean) {
+  let nodeByKey: Map<Key, BuiltNode<I>> | undefined
+  return {
+    roots,
+    flat,
+    /** Without one, no Node can stay the same object. */
+    hasReactiveItem,
+    /** Built at the first call, because not every Tree needs it. */
+    nodeByKey: () => nodeByKey ??= new Map(flat.map(node => [node.key, node])),
+  }
+}
+
 export function useTree<I>(options: UseTreeOptions<I>) {
   const accessors = () => toValue(options.accessors)
+  const noParent: ParentRef<I> = { node: null }
 
-  const built = computed(() => {
+  const built = computed<ReturnType<typeof createBuild<I>>>((last) => {
+    // `undefined` when the last build has no Node to keep, because reading its Nodes costs time.
+    const previous = last?.hasReactiveItem ? last : undefined
+    let hasReactiveItem = false
     const acc = accessors()
-    const flat: TreeNode<I>[] = []
+    const flat: BuiltNode<I>[] = []
     const seen = new Set<Key>()
     const warn = createWarnOnce()
 
-    function build(items: I[], parent: TreeNode<I> | null): TreeNode<I>[] {
-      return items.map((item, index) => {
+    /** `previousSiblings` are the children that the parent had in the previous build. */
+    function build(items: I[], parentRef: ParentRef<I>, level: number, previousSiblings: BuiltNode<I>[] | null | undefined): BuiltNode<I>[] {
+      const setSize = items.length
+      // A reactive list gives each Item as a proxy, so a comparison with the raw list replaces most
+      // calls of `isReactive`, which is slow on a proxy.
+      const wrapsItems = isReactive(items)
+      const rawItems = toRaw(items)
+      const nodes = items.map((item, index) => {
         const key = readKey(item, acc)
         if (import.meta.dev) {
           const message = objectKeyWarning('Tree', key)
@@ -121,42 +203,68 @@ export function useTree<I>(options: UseTreeOptions<I>) {
           else if (seen.has(key)) warn(`[Tree] Two Items have the Key ${String(key)}. Keys must be unique in the whole Tree.`, item)
           seen.add(key)
         }
-        const node: TreeNode<I> = {
-          item,
-          key,
-          // Omitting `itemValue` makes the whole Item the Value.
-          value: readAccessor<I, any>(item, acc.itemValue, item),
-          label: String(readAccessor<I, any>(item, acc.itemLabel ?? ('label' as keyof I), '')),
-          disabled: !!readAccessor(item, acc.itemDisabled, false),
-          children: null,
-          unloaded: false,
-          parent,
-          level: parent ? parent.level + 1 : 1,
-          position: index + 1,
-          setSize: items.length,
-        }
-        flat.push(node)
-        const children = readAccessor<I, I[] | null | undefined>(item, acc.itemChildren ?? ('children' as keyof I), undefined)
-        // Children are built after the push, so `flat` is in tree order.
-        if (Array.isArray(children)) {
-          node.children = build(children, node)
-        } else if (readAccessor<I, any>(item, acc.itemHasChildren, false)) {
+        const isReactiveItem = (wrapsItems && rawItems[index] !== item) || isReactive(item)
+        hasReactiveItem ||= isReactiveItem
+        const samePlace = previousSiblings?.[index]
+        // Before the children are built, so that `flat` is in tree order.
+        const flatIndex = flat.push(samePlace!) - 1
+
+        // Omitting `itemValue` makes the whole Item the Value.
+        const value = readAccessor<I, any>(item, acc.itemValue, item)
+        const label = String(readAccessor<I, any>(item, acc.itemLabel ?? ('label' as keyof I), ''))
+        const disabled = !!readAccessor(item, acc.itemDisabled, false)
+        let childItems = readAccessor<I, I[] | null | undefined>(item, acc.itemChildren ?? ('children' as keyof I), undefined)
+        let unloaded = false
+        if (!Array.isArray(childItems)) {
           // An Unloaded Parent Node is a Parent Node with no children until they load. A Cascade
           // then counts it as a leaf, as it counts an empty Parent Node.
-          node.children = []
-          node.unloaded = true
+          unloaded = !!readAccessor<I, any>(item, acc.itemHasChildren, false)
+          childItems = unloaded ? [] : null
         }
+        let children: BuiltNode<I>[] | null = null
+        let childrenParent: ParentRef<I> | undefined
+        if (childItems) {
+          // A Node in another place is a new object, but the Nodes below it can stay the same.
+          const previousChildren = (samePlace?.key === key ? samePlace : previous?.nodeByKey().get(key))?.children
+          childrenParent = previousChildren?.[0]?.parentRef ?? { node: null }
+          children = build(childItems, childrenParent, level + 1, previousChildren)
+        }
+
+        // Only a Node of a reactive Item can stay the same object. In any other Item, a field that only
+        // a slot reads can change with no sign, and only a new Node renders the row again. `samePlace`
+        // has the same parent and position. Compared before a new Node is made, because in a large
+        // Tree most Nodes stay the same.
+        if (isReactiveItem && samePlace && samePlace.item === item && samePlace.key === key
+          && samePlace.value === value && samePlace.label === label && samePlace.disabled === disabled
+          && samePlace.children === children && samePlace.unloaded === unloaded
+          && samePlace.level === level && samePlace.setSize === setSize) {
+          return samePlace
+        }
+        const node = new BuiltNode(item, key, value, label, disabled, children, unloaded, parentRef, level, index + 1, setSize, readBuild)
+        if (childrenParent) childrenParent.node = node
+        flat[flatIndex] = node
         return node
       })
+      return keepList(previousSiblings, nodes)
     }
 
-    return { roots: build(toValue(options.items) ?? [], null), flat }
+    const roots = build(toValue(options.items) ?? [], noParent, 1, previous?.roots)
+    // A change of a Node changes its ancestors, so the same roots mean that nothing changed.
+    return roots === previous?.roots ? previous : createBuild(roots, flat, hasReactiveItem)
   })
 
-  const roots = computed(() => built.value.roots)
+  const roots = computed<TreeNode<I>[]>(() => built.value.roots)
   /** Every Node, in tree order. A collapsed Parent Node does not hide its children here. */
-  const allNodes = computed(() => built.value.flat)
-  const nodeByKey = computed(() => new Map(allNodes.value.map(node => [node.key, node])))
+  const allNodes = computed<TreeNode<I>[]>(() => built.value.flat)
+  const nodeByKey = computed<Map<Key, TreeNode<I>>>(() => built.value.nodeByKey())
+
+  /**
+   * A build gives a Node its parent, so a read of `parent` needs the current build. The read is then
+   * reactive too: a row whose slot reads `node.parent` renders again after each change of `items`.
+   */
+  function readBuild() {
+    return built.value
+  }
 
   /** The Nodes of `keys` in the current build. A Key that left `items` gives no Node. */
   function nodesOf(keys: Iterable<Key>) {
@@ -358,25 +466,30 @@ export function useTree<I>(options: UseTreeOptions<I>) {
   const visibleIndex = computed(() => new Map(visibleNodes.value.map((node, index) => [node.key, index])))
 
   /**
-   * The nearest Visible Node on `path`: the Keys of a Node and its ancestors, from the Node up.
+   * The nearest Visible Node on `path`.
    *
    * `path` can come from an earlier build. The first Key that still has a Node counts, with the
    * ancestors that this Node has now. A Node that changed its parent then resolves at its new place,
    * and a removed Node at its old one. This is what lets focus survive an `items` change.
    */
-  function nearestVisibleOnPath(path: Key[]): TreeNode<I> | undefined {
+  function nearestVisibleOnPath(path: KeyPath): TreeNode<I> | undefined {
     const node = nodesOf(path)[0]
-    return node && pathOf(node).find(current => visibleIndex.value.has(current.key))
+    return node && nearestVisible(node)
+  }
+
+  /** `path` with the ancestors that its Node has now. The path of a Node that left `items` stays as it is. */
+  function currentPath(path: KeyPath): KeyPath {
+    const node = nodeByKey.value.get(path[0])
+    return node ? keyPathOf(node) : path
   }
 
   /**
    * `node` when it is a Visible Node, else its nearest ancestor that is one. Without a search, a
-   * root Node is always visible, so this returns a Node for every Node of the current Tree. A
-   * search can hide all the ancestors, and this then returns `undefined`. `node` can come from an
-   * earlier build.
+   * root Node is always visible, so this always returns a Node. A search can hide all the
+   * ancestors, and this then returns `undefined`. `node` must come from the current build.
    */
   function nearestVisible(node: TreeNode<I>) {
-    return nearestVisibleOnPath(pathOf(node).map(current => current.key))
+    return pathOf(node).find(current => visibleIndex.value.has(current.key))
   }
 
   // ------------------------------------------------------------------ selection
@@ -592,6 +705,7 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     nodeByKey,
     nodesOf,
     nearestVisibleOnPath,
+    currentPath,
     nearestVisible,
     query,
     isSearching,

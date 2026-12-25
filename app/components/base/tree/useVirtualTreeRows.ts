@@ -1,6 +1,7 @@
 import type { Ref } from 'vue'
 import type { TreeRowLayout } from './rowLayout'
 import type { TreeNode, useTree } from './useTree'
+import { LEVEL_INDENT } from './rowLayout'
 
 /**
  * The Rendered Rows of a virtual Tree. Terms in Title Case are defined in CONTEXT.md. DESIGN.md,
@@ -9,8 +10,6 @@ import type { TreeNode, useTree } from './useTree'
 
 /** The height of a one-line row in `tree.css`: `py-1` and a 20px line. */
 const DEFAULT_ROW_HEIGHT = 28
-/** `--tree-indent` in `tree.css`. A pointer Move reads the level of a row from it. */
-const LEVEL_INDENT = 16.5
 /** Used until the Tree has a height. */
 const FALLBACK_VIEW_HEIGHT = 384
 
@@ -33,8 +32,9 @@ interface RenderedRow<I> {
 }
 
 /**
- * The Rendered Rows, and the layout of all rows for a Move. In a Tree that is not virtual,
- * `rendered` is empty, the layout finds no row and no scroller, and it does not scroll.
+ * The Rendered Rows, the style of the root, and the layout of all rows for a Move. In a Tree that is not
+ * virtual, `rendered` is empty, `rootStyle` is `undefined`, the layout finds no row and no scroller,
+ * and it does not scroll.
  */
 export function useVirtualTreeRows<I>(options: {
   tree: ReturnType<typeof useTree<I>>
@@ -80,6 +80,11 @@ export function useVirtualTreeRows<I>(options: {
     return indexes.map(index => ({ node: visible[index]!, index }))
   })
 
+  /** The heights that `tree.css` places the flat rows with. */
+  const rootStyle = computed(() => rowHeight()
+    ? { '--tree-height': `${total.value}px`, '--tree-row-height': `${rowHeight()}px` }
+    : undefined)
+
   /** The root and the row height; `undefined` in a Tree that is not virtual or not mounted. */
   function measures() {
     const el = options.root.value
@@ -119,5 +124,5 @@ export function useVirtualTreeRows<I>(options: {
 
   const layout: TreeRowLayout<I> = { scroller: () => measures()?.el ?? null, rowRect, nodeAtY, scrollToNode }
 
-  return { total, rendered, layout }
+  return { rootStyle, rendered, layout }
 }

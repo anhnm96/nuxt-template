@@ -13,7 +13,7 @@ import { camelize } from 'vue'
 import { readAccessor } from '~/composables/useOptionList'
 import { readModifiers } from '~/utils/modifiers'
 import { provideTreeContext } from './context'
-import { documentRowLayout } from './rowLayout'
+import { documentRowLayout, LEVEL_INDENT } from './rowLayout'
 import TreeRow from './TreeRow.vue'
 import { useTree } from './useTree'
 import { useTreeFocus } from './useTreeFocus'
@@ -369,7 +369,7 @@ function activate(node: TreeNode<I>, event: MouseEvent | KeyboardEvent) {
 /**
  * The Key of the Focused Node when a pointer goes down, before the click moves focus to the
  * row. A Shift+click without an Anchor Node uses it as the Anchor Node. A Key and not a Node,
- * so that a pointerdown without a click does not keep an old build in memory.
+ * because `items` can change before the click.
  */
 let pointerOriginKey: Key | undefined
 
@@ -478,9 +478,7 @@ function rowLayout(): TreeRowLayout<I> {
   return isVirtual.value ? virtualRows.layout : documentRows
 }
 
-const rootStyle = computed(() => isVirtual.value
-  ? { '--tree-height': `${virtualRows.total.value}px`, '--tree-row-height': `${rowHeight.value}px` }
-  : undefined)
+const rootStyle = computed(() => ({ '--tree-indent': `${LEVEL_INDENT}px`, ...virtualRows.rootStyle.value }))
 
 /**
  * The line of a "before" or "after" Drop Target in a virtual Tree. The rows are flat, so the line

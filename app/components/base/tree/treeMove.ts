@@ -190,9 +190,10 @@ export function moveTreeItems<I>(
     return list
   }
 
-  for (const node of move.nodes) {
-    const list = listOf(node.parent)
-    const index = list.indexOf(node.item)
+  // Before the first change: a read of `parent` after a change runs the build of a reactive `items` again.
+  const sources = move.nodes.map(node => ({ item: node.item, list: listOf(node.parent) }))
+  for (const { item, list } of sources) {
+    const index = list.indexOf(item)
     if (index !== -1) list.splice(index, 1)
   }
   listOf(move.parent).splice(move.index, 0, ...move.nodes.map(node => node.item))

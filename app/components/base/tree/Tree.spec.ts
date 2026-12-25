@@ -1,4 +1,5 @@
 import type { VueWrapper } from '@vue/test-utils'
+import type { Ref } from 'vue'
 import type { TreeDropTargetByKey, TreeExposed } from './Tree.vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createSSRApp, defineComponent, h, nextTick, reactive, ref, shallowRef } from 'vue'
@@ -65,7 +66,7 @@ function mountTree(options: HostOptions = {}) {
   const model = ref(options.model)
   const expanded = ref<Key[]>(options.expanded ?? [])
   const hasModel = 'model' in options
-  // One array for every render, as the README asks: a new array builds every Node again.
+  // One array for every render: a new array of Items that are not reactive makes every Node again.
   const items = makeItems()
   const wrapper = mount(defineComponent({
     render: () => h(Tree as any, {
@@ -137,6 +138,34 @@ function exposed() {
 
 /** The text of the live region. */
 const announcement = () => document.querySelector('[role="status"]')!.textContent!.trim()
+
+/** Two updates: the parent answers a write, and the Tree renders the answer. */
+async function settle() {
+  await nextTick()
+  await nextTick()
+}
+
+function dataTransfer() {
+  return { effectAllowed: '', dropEffect: '', setData: vi.fn(), setDragImage: vi.fn() }
+}
+
+function drag(type: string, target: Element, point: { x?: number, y?: number } = {}, transfer = dataTransfer()) {
+  const event = new Event(type, { bubbles: true, cancelable: true }) as DragEvent
+  Object.defineProperties(event, {
+    clientX: { value: point.x ?? 100 },
+    clientY: { value: point.y ?? 0 },
+    dataTransfer: { value: transfer },
+  })
+  target.dispatchEvent(event)
+  return event
+}
+
+/** Each row with a Drop Target, as `after Rock`. */
+function dropPositions() {
+  return rows()
+    .filter(el => el.dataset.dropPosition)
+    .map(el => `${el.dataset.dropPosition} ${el.querySelector('[data-slot="tree-label"]')!.textContent!.trim()}`)
+}
 
 async function focusRow(label: string) {
   row(label).focus()
@@ -500,6 +529,68 @@ describe('Tree — a Node that changes its parent', () => {
     await moveAction()
     expect(tabStops()).toEqual([row('Music')])
   })
+
+  /** `Gladiator` keeps its level and its direct parent, so it stays the same Node. */
+  async function mountWithMovedAncestor(options: HostOptions = {}) {
+    const items = ref(makeItems())
+    const [movies, music] = items.value
+    const host = mountTree({
+      expanded: ['movies', 'action', 'action-2000s', 'music'],
+      ...options,
+      props: { ...options.props, items: items.value },
+    })
+    await focusRow('Gladiator')
+    // With `v-model`, `Gladiator` is the Anchor Node too.
+    await click('Gladiator')
+    const [action] = movies!.children!.splice(0, 1)
+    music!.children!.push(action!)
+    await settle()
+    async function removeAction() {
+      music!.children!.pop()
+      await settle()
+    }
+    return { ...host, removeAction }
+  }
+
+  it('keeps focus when an ancestor above its parent moves', async () => {
+    await mountWithMovedAncestor()
+    expect(labels()).toEqual(['Movies', 'Comedy', 'Music', 'Rock', 'Action', '2000s', 'Gladiator', '2010s', 'passwords.txt'])
+    expect(focusedLabel()).toBe('Gladiator')
+  })
+
+  it('knows the new ancestors of the Focused Node when its row keeps focus', async () => {
+    // In a virtual Tree, the row of `Music` moves up and the row of `Gladiator` stays.
+    const { removeAction } = await mountWithMovedAncestor({ props: { virtual: true } })
+    expect(focusedLabel()).toBe('Gladiator')
+    // `Gladiator` leaves with its ancestors up to `Action`. The nearest one that stays is the new one.
+    await removeAction()
+    expect(focusedLabel()).toBe('Music')
+  })
+
+  it('knows the new ancestors of the Anchor Node after a Range', async () => {
+    const { model, removeAction } = await mountWithMovedAncestor({ model: [], props: { multiple: true, itemValue: 'id' } })
+    await click('2010s', { shiftKey: true })
+    expect(model.value).toEqual(['gladiator', 'action-2010s'])
+    await removeAction()
+    // The Range starts at `Music`, and not at `Movies`.
+    await click('Rock', { shiftKey: true })
+    expect(model.value).toEqual(['gladiator', 'action-2010s', 'music', 'rock'])
+  })
+
+  it('starts a Range at the nearest ancestor that stays when the Anchor Node leaves `items`', async () => {
+    const items = ref(makeItems())
+    const { model } = mountTree({
+      model: [],
+      expanded: ['movies', 'action', 'action-2000s', 'music'],
+      props: { items: items.value, multiple: true, itemValue: 'id' },
+    })
+    await click('Gladiator')
+    items.value[0]!.children![0]!.children!.splice(0, 1)
+    await nextTick()
+    await click('Rock', { shiftKey: true })
+    // `Comedy` is disabled. `gladiator` has no Node, and its Value stays.
+    expect(model.value).toEqual(['gladiator', 'action', 'action-2010s', 'music', 'rock'])
+  })
 })
 
 describe('Tree — exposed methods', () => {
@@ -692,6 +783,75 @@ describe('Tree — rendering', () => {
     calls.length = 0
     await press('Enter')
     expect(calls).toEqual(['Rock'])
+  })
+
+  /** 40 Expanded Parent Nodes with 50 children each. `items` can be a `ref` or a `shallowRef`. */
+  function mountMany(items: Ref<Entry[]>, label = (node: any) => node.label) {
+    const calls: string[] = []
+    mountTree({
+      expanded: items.value.map(item => item.id),
+      props: {
+        get items() {
+          return items.value
+        },
+      },
+      slots: {
+        'item-label': ({ node }: any) => {
+          calls.push(node.key)
+          return label(node)
+        },
+      },
+    })
+    return calls
+  }
+
+  function manyItems(): Entry[] {
+    return Array.from({ length: 40 }, (_, parent) => ({
+      id: `p${parent}`,
+      label: `Parent ${parent}`,
+      children: Array.from({ length: 50 }, (_, child) => ({ id: `p${parent}c${child}`, label: `Child ${parent}.${child}` })),
+    }))
+  }
+
+  it('re-renders only the rows that a change of `items` touches', async () => {
+    const items = ref(manyItems())
+    const calls = mountMany(items)
+    expect(calls).toHaveLength(2040)
+
+    calls.length = 0
+    items.value[3]!.children!.push({ id: 'new', label: 'New' })
+    await nextTick()
+    // The new row, its 50 siblings, whose `aria-setsize` changes, and the row of the Parent Node.
+    expect(calls).toHaveLength(52)
+
+    calls.length = 0
+    items.value[5]!.children![7]!.label = 'Renamed'
+    await nextTick()
+    expect(calls.toSorted()).toEqual(['p5', 'p5c7'])
+    expect(row('Renamed')).toBeDefined()
+
+    calls.length = 0
+    items.value.unshift({ id: 'first', label: 'First' })
+    await nextTick()
+    // Only the root rows change their position.
+    expect(calls).toHaveLength(41)
+  })
+
+  it('shows a change that only a slot reads in an Item that is not reactive', async () => {
+    const items = shallowRef<(Entry & { size?: number })[]>(makeItems())
+    mountMany(items, node => `${node.label} ${node.item.size ?? ''}`)
+    items.value[2]!.size = 5
+    items.value = [...items.value]
+    await nextTick()
+    expect(row('passwords.txt 5')).toBeDefined()
+  })
+
+  it('shows a change of the Parent Node in a row that reads `node.parent`', async () => {
+    const items = ref(makeItems())
+    mountMany(items, node => `${node.label} in ${node.parent?.label ?? 'nothing'}`)
+    items.value[1]!.label = 'Audio'
+    await nextTick()
+    expect(labels()).toContain('Rock in Audio')
   })
 })
 
@@ -2118,9 +2278,6 @@ describe('Tree — Move', () => {
 
   const cut = () => pressWith('x', primaryKey())
   const moving = () => rows().filter(el => el.dataset.moving).map(el => el.textContent?.trim())
-  const dropPositions = () => rows()
-    .filter(el => el.dataset.dropPosition)
-    .map(el => `${el.dataset.dropPosition} ${el.querySelector('[data-slot="tree-label"]')!.textContent!.trim()}`)
 
   describe('keyboard', () => {
     it('cancels a keyboard Move when a search starts', async () => {
@@ -2551,21 +2708,6 @@ describe('Tree — Move', () => {
       })
     }
 
-    function dataTransfer() {
-      return { effectAllowed: '', dropEffect: '', setData: vi.fn(), setDragImage: vi.fn() }
-    }
-
-    function drag(type: string, target: Element, point: { x?: number, y?: number } = {}, transfer = dataTransfer()) {
-      const event = new Event(type, { bubbles: true, cancelable: true }) as DragEvent
-      Object.defineProperties(event, {
-        clientX: { value: point.x ?? 100 },
-        clientY: { value: point.y ?? 0 },
-        dataTransfer: { value: transfer },
-      })
-      target.dispatchEvent(event)
-      return event
-    }
-
     /** The pointer at `fraction` of the height of the row of `label`. */
     function over(label: string, fraction: number, x = 200) {
       const rect = row(label).getBoundingClientRect()
@@ -2920,15 +3062,37 @@ describe('Tree — virtual', () => {
   it('keeps the row that started a drag', async () => {
     const tree = mountLong({ draggable: true })
     await nextTick()
-    const event = new Event('dragstart', { bubbles: true, cancelable: true })
-    Object.defineProperty(event, 'dataTransfer', { value: { setData: vi.fn(), setDragImage: vi.fn() } })
     // Not Node 0, which is kept as the row that Tab enters.
-    row('Node 1').dispatchEvent(event)
+    drag('dragstart', row('Node 1'))
     await scrollTo(tree, 25 * ROW)
     expect(labels().slice(0, 2)).toEqual(['Node 0', 'Node 1'])
     row('Node 1').dispatchEvent(new Event('dragend', { bubbles: true }))
     await nextTick()
     expect(labels().slice(0, 2)).toEqual(['Node 0', 'Node 21'])
+  })
+
+  it('gives the rows the indentation that a pointer Move reads the level from', async () => {
+    const tree = mountLong({ items: makeItems(), expanded: ['music'], draggable: true })
+    await nextTick()
+    const indent = Number.parseFloat(tree.style.getPropertyValue('--tree-indent'))
+    expect(indent).toBeGreaterThan(0)
+    // `Rock` is the last child of `Music`, at index 2 and level 2. Its row starts at one indentation.
+    const y = 2.9 * ROW
+    drag('dragstart', row('Movies'))
+    drag('dragover', row('Rock'), { x: indent - 1, y })
+    await nextTick()
+    expect(dropPositions()).toEqual(['after Music'])
+    drag('dragover', row('Rock'), { x: indent, y })
+    await nextTick()
+    expect(dropPositions()).toEqual(['after Rock'])
+  })
+
+  it('gives a nested Tree the same indentation', async () => {
+    const indentOf = (tree: HTMLElement) => tree.style.getPropertyValue('--tree-indent')
+    const virtual = indentOf(mountLong())
+    expect(virtual).not.toBe('')
+    mounted.pop()!.unmount()
+    expect(indentOf(mountLong({ virtual: false }))).toBe(virtual)
   })
 
   it('renders flat rows with no nested group', async () => {
@@ -3004,11 +3168,6 @@ describe('Tree — search', () => {
   function mountSearch(searchQuery: string, options: HostOptions = {}) {
     const props = reactive<Record<string, any>>({ searchQuery, ...options.props })
     return { props, ...mountTree({ ...options, props }) }
-  }
-
-  async function settle() {
-    await nextTick()
-    await nextTick()
   }
 
   it('shows the Matching Nodes and their ancestors, Expanded, and does not write `expanded`', () => {

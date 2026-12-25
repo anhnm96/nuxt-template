@@ -7,13 +7,18 @@
  * has `px-1` and the Expander is `size-4`, so its centre is at 12px. The line is 1px wide.
  */
 .tree {
-  /* The offset of the border of a nested `tree-group`, which is the guide line of its level. */
+  /*
+   * The offset of the border of a nested `tree-group`, which is the guide line of its level. The
+   * Tree sets `--tree-indent`: see `LEVEL_INDENT` in `rowLayout.ts`.
+   */
   --tree-guide-start: 11.5px;
 }
 
 .tree-group {
-  @apply flex flex-col border-s border-elevated ps-1;
+  @apply flex flex-col border-s border-elevated;
   margin-inline-start: var(--tree-guide-start);
+  /* The rest of `--tree-indent`, the indentation of one level, after the guide line of 1px. */
+  padding-inline-start: calc(var(--tree-indent) - var(--tree-guide-start) - 1px);
 }
 
 .tree-row {
@@ -179,12 +184,10 @@
  * Virtual mode. The rows are flat and absolutely positioned at `--tree-index × --tree-row-height`;
  * the Tree sets `--tree-height` to the height of all rows, and the `::before` block gives the
  * scroll length. The padding of the Tree is ignored, because the rows are placed from its padding
- * edge. `--tree-indent` is the inline start of a nested `tree-group`: its margin, a 1px border and
- * `ps-1`. `LEVEL_INDENT` in `useVirtualTreeRows.ts` has the same value.
+ * edge.
  */
 .tree[data-virtual] {
   @apply relative overflow-x-hidden overflow-y-auto py-0;
-  --tree-indent: calc(var(--tree-guide-start) + 5px);
 
   &::before {
     @apply block shrink-0;

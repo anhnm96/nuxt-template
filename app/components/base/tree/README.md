@@ -350,6 +350,8 @@ The `move` payload:
 | `parent` | `TreeNode<I> \| null` | The new parent. `null` for the root. |
 | `index` | `number` | The index in the children of `parent`, counted after the Moved Nodes are removed. |
 
+`node.parent` of a Moved Node stays the parent from before the Move, also after you change `items`.
+
 For Items with another shape, such as flat rows with a `parentId`, write the handler from
 `parent` and `index`. With `itemChildren` as a function, give `moveTreeItems` its third argument,
 which returns the children array of an Item.
@@ -505,7 +507,8 @@ Typeahead, selection and Moves see every Visible Node.
 
 For a large `items`, keep it in a `shallowRef`, so that Vue does not make a proxy for each Item.
 A change inside a `shallowRef` does not render: replace the root array after the change, for
-example after `moveTreeItems`.
+example after `moveTreeItems`. Every rendered row then re-renders, which costs little here because
+only the rows in view are rendered.
 
 ## Props
 
@@ -815,12 +818,21 @@ Expander stop under `prefers-reduced-motion: reduce`.
   cannot be matched by identity, and a Value restored from JSON does not resolve.
 - **The Tree renders every Visible Node** unless `virtual` is set. A Tree with thousands of
   Expanded Nodes then renders thousands of rows. See [Virtual mode](#virtual-mode).
-- **Keep `items` the same array between renders.** A key press or a selection re-renders only
-  the rows it changes. A new `items` array, such as `:items="buildTree()"` in the template,
-  builds every Node again and re-renders every row.
+- **Keep the Items in a `ref`, and change them in place.** A change then re-renders only the rows
+  that it touches: a new child re-renders its siblings, its parent and the ancestors above. A row whose
+  slot reads `node.parent` re-renders after every change. For a large virtual Tree, a `shallowRef` is
+  better: see [Virtual mode](#virtual-mode).
+- **The Tree cannot see a change inside an Item that is not reactive,** such as one in a `shallowRef`. So
+  a new `items` array of such Items re-renders every row, and so do new Items, such as
+  `:items="buildTree()"` in the template. A key press or a selection still re-renders only the rows it
+  changes.
+- **Replace a `Date` or a `markRaw` object in an Item, and do not change it in place.** Vue does not track
+  a change inside such an object, also in a `ref`, so a slot that reads it keeps the old value.
 - **Define function accessors outside the template.** An inline `:item-label="(i) => i.name"`
-  is a new function on each render of the parent. The Tree then builds every Node again and
-  re-renders every row. Define the function in `<script setup>` and pass it by name.
+  is a new function on each render of the parent. The Tree then reads every Item again, and
+  re-renders every row when the Items are not reactive. Define the function in `<script setup>` and
+  pass it by name.
+- **A copy of a Node has no `parent`.** `{ ...node }` copies only own properties, and `parent` is not one.
 - **The Tree does not change `items` on a drop.** Without a `move` handler, a drop changes
   nothing. Bind a reactive `items`, so that the change in the handler renders.
 - **A Move stays inside one Tree.** A drag from another Tree, a `DragList` or the desktop is

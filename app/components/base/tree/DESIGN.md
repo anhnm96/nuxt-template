@@ -21,19 +21,19 @@ Left, `*`, Enter and Space are Tree keys, and `useTreeKeyboard` handles them bef
 `useTreeFocus.ts` holds the focus, and `useTreeKeyboard.ts` holds the keys. `Tree.vue` holds the
 clicks, and connects the parts.
 
-`focusedNode` holds the Node object and not its Key, so its ancestors stay known after its
-Parent Node collapses or its Item leaves `items`. One computed, `focused`, resolves it to the
+`focusedPath` holds the Keys of the Focused Node and of its ancestors, so the ancestors stay known
+after its Item leaves `items`. One computed, `focused`, resolves it to the
 current Visible Node or its nearest ancestor that is a Visible Node, and every reader uses that. A Node
 that still exists counts with the ancestors that it has now, because it can have another parent. When the two
 differ while the Tree has focus, a watcher moves focus to `focused`. Without this, focus goes to
-`<body>` when the row leaves the document.
+`<body>` when the row leaves the document. The watcher also runs on each change of `items`, because an
+ancestor can move while the Focused Node stays the same object.
 
-On `focusout` to outside the Tree, `focusedNode` is cleared. Focus that returns to the Tree
+On `focusout` to outside the Tree, `focusedPath` is cleared. Focus that returns to the Tree
 then enters at the Selected Node, as APG specifies, and not at the last Node the user left. APG says
 that focus enters at the first Node when none is selected. The Tree enters at the last Focused Node
 instead: in a long Tree without `v-model`, a user would otherwise lose the place on each visit to a
-toolbar. The Tree keeps the Keys of that Node and its ancestors, and not the Node object, because
-focus can stay outside for a long time and the object keeps its whole build in memory.
+toolbar. `lastFocusedPath` keeps the Keys for that.
 
 ### Who owns a key
 
@@ -138,8 +138,49 @@ The slots stay the slots of `Tree.vue`, typed by `defineSlots`. The context carr
 rows untyped, and `SlotOutlet` in `TreeRow.vue` calls them. `SlotOutlet` takes the slot props
 as a prop, so that Vue re-renders it when they change.
 
-This holds only while the Node objects stay the same. A new `items` array builds every Node
-again, and every row then re-renders. The README tells consumers to keep `items` stable.
+### A Node stays the same object
+
+`node` is a prop of `TreeRow`, so a new Node object renders its row again and calls its slots. The Tree
+builds from all of `items` on each change. When every change made every Node again, one new child in a
+Tree of 2,040 rows called the label slot 2,041 times. So the build compares each Item with the Node that
+had its Key at the same place, and keeps that Node when nothing in it changed. One new child among 50
+now calls the slot 52 times: the child, its 50 siblings, whose `setSize` changes, and the parent.
+
+**Siblings share a reference to their parent.** A Node that held its parent object would change with every
+ancestor, and each ancestor changes with every Node below it: one change would again change the whole Tree.
+So a Node holds a `ParentRef` that all its siblings share, and `parent` is a getter that reads it. When a
+change makes a Parent Node again, the build writes the new Node into the reference of its children. The
+getter reads the build first, so it is reactive: a slot that shows `node.parent.label` renders a new label.
+Such a slot renders again after every change of `items`.
+
+Two simpler forms do not work:
+
+- **A lookup of the parent by its Key.** When a Key repeats on an ancestor, the lookup finds the Node itself,
+  and each walk to the root never ends. A duplicate Key is a mistake of the consumer, but it must not stop
+  the page.
+- **A field on each child that the build writes.** The children exist before their parent, and a write to
+  each of 101,000 Nodes made the first build about 30 ms longer.
+
+A Node from before a change, such as one in a `move` payload, keeps the reference to the parent that it
+had. The Focused Node and the Anchor Node are not stored as Nodes, but as a list of Keys (`KeyPath`). An
+old Node would keep other old Nodes in memory, and `currentPath` gives a list the ancestors of today.
+
+**Only a Node of a reactive Item stays the same.** A slot reads the Item itself. When it reads a field
+of a reactive Item, Vue renders the slot again after a change of the field. In a `shallowRef`, the
+consumer can change `item.size` in place and replace the root array, as the README says. The Node has no
+`size` to compare, so its row would show the old value with no error. So such a Tree makes every Node
+again on each change. A large one is virtual, and renders only a few rows.
+
+**What it costs.** With 101,000 Nodes in a production build, the first build of reactive Items takes about
+130 ms, and a later change about 90 ms. That is 10% and 15% less than a build that makes every Node again.
+For other Items, the build takes 5 to 11 ms, and there is no difference. Four rules keep it fast:
+
+- `BuiltNode` is a class. An object literal with a getter takes about 30 times as long to make.
+- The build compares the fields before it makes a Node, so a Node that stays the same costs no new object.
+- Only a Node at the same place among its siblings can stay the same, so the build compares with that one
+  Node. It needs the map of all the Keys only for a Parent Node that is new or has another place.
+- `isReactive` is slow on a proxy. A reactive list gives each Item as a proxy, so the build compares the
+  Item with the raw list instead. After a build with no reactive Item, it does not read the last Nodes.
 
 ## Selection gestures
 
@@ -147,12 +188,11 @@ again, and every row then re-renders. The README tells consumers to keep `items`
 `useTree.ts`, it does not read focus. Each gesture gives it the Node that had focus before the
 gesture, so the rules can be tested without the DOM.
 
-**The Anchor Node is a Node object.** It resolves through `nearestVisible`, as `focusedNode`
-does. A hidden Anchor Node becomes its nearest Visible ancestor, and it comes back when its
-Parent Node expands again. When a gesture reads it after a new build, it moves to the Node
-with the same Key. Only a removed Node keeps its old object. A watcher on the build would
-release the old build sooner, but it would build the Key map on every `items` change, also in
-a Tree that never selects.
+**The Anchor Node is a list of Keys,** as `focusedPath` is. A hidden Anchor Node becomes its nearest
+Visible ancestor, and it comes back when its Parent Node expands again. When a gesture reads it after a
+change of `items`, it takes the ancestors that the Node has now. A removed Node keeps the last ones. A
+watcher on the build would see each change of the ancestors, but it would build the Key map on
+every `items` change, also in a Tree that never selects.
 
 **A change of the model from outside removes the Anchor Node.** The user cannot see it. After a
 page clears the selection, a Range from the old Anchor Node would look random. Each gesture keeps a
@@ -536,7 +576,8 @@ Rendered Rows. Terms in Title Case are defined in CONTEXT.md.
 A nested `ul role="group"` cannot render a slice of the Visible Nodes: the rows of one slice
 belong to many groups, each inside the `li` of its parent. So a virtual Tree renders the Visible
 Nodes as one flat list, and `TreeRow` does not render children. The indentation and the guide
-lines come from `--tree-level` on the `li`, with the same offsets as a nested `tree-group`.
+lines come from `--tree-level` on the `li`, with the same offsets as a nested `tree-group`: both read
+`--tree-indent`.
 
 The cost is the expand animation, which needs the children inside one element. A Tree without
 `virtual` keeps the nested markup and the animation, so a small Tree loses nothing.
@@ -589,8 +630,9 @@ The line of a Drop Target is on the `li` in a nested Tree, so that "after" an Ex
 Node is below its children. Flat rows have no such `li`. A virtual Tree draws one
 `.tree-drop-line` below the last descendant of the Node that is a Visible Node, at its level. The rows and the
 line get only `--tree-index` and `--tree-level`; `tree.css` computes their places from
-`--tree-row-height` and `--tree-indent`. Each row at or below a Moved Node dims on its own
-(`data-dimmed`), because no `li` holds the rows of a subtree.
+`--tree-row-height` and `--tree-indent`. The Tree sets both. `LEVEL_INDENT` gives `--tree-indent` and
+the boxes that a pointer Move reads, so that the Move reads the level that the user sees. Each row at or
+below a Moved Node dims on its own (`data-dimmed`), because no `li` holds the rows of a subtree.
 
 ### Shared with ListboxView
 
@@ -603,8 +645,9 @@ not build the Rendered Rows again.
 
 ### The model is not incremental
 
-`useTree` builds a Node for every Item when `items` changes, and walks the Visible Nodes when a
-Node expands. In the playground, with 101,000 Nodes in headless Chromium, the build and the
+`useTree` reads every Item when `items` changes, and walks the Visible Nodes when a
+Node expands. It keeps the Nodes that did not change (see "A Node stays the same object"), but it still
+visits all of them. In the playground, with 101,000 Nodes in headless Chromium, the build and the
 first render take about 400 ms, expanding every Parent Node takes about 25 ms, and a jump to any
 scroll position renders in the next frame with about 22 rows in the document. The DOM was the
 cost, so the model stays simple.

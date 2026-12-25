@@ -2,6 +2,9 @@ import type { Ref } from 'vue'
 import type { TreeNode, useTree } from './useTree'
 import { scrollerOf } from '~/components/base/dnd/context'
 
+/** The indentation of one level, in px. `tree.css` reads it in both modes, and a pointer Move in virtual mode. */
+export const LEVEL_INDENT = 16.5
+
 /**
  * Where the rows of the Visible Nodes are, for a Move and for a scroll to a Node. A nested Tree reads its rows from the
  * document. A virtual Tree computes them from its layout, because a row can be one that is not
