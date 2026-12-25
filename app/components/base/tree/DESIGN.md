@@ -4,6 +4,36 @@ Why this component is built the way it is. For how to *use* it (props, slots, ke
 [README.md](./README.md). Terms in Title Case are in [CONTEXT.md](../../../../CONTEXT.md),
 section Tree.
 
+## Before you change the Tree
+
+Several defects of this component gave no error while all specs passed. Find your change here first.
+
+| You change | What breaks with no error | Read |
+| --- | --- | --- |
+| A field of `TreeNode` | A row keeps the old value if `build` in `useTree.ts` does not compare the field | [A Node stays the same object](#a-node-stays-the-same-object) |
+| How `useTree` reads an Item, an accessor or a parent | A row of a Tree with a `shallowRef` keeps an old value. A repeated Key can stop the page. The build can take much longer | [A Node stays the same object](#a-node-stays-the-same-object) |
+| When the Tree moves focus | Focus leaves a control in a row, or a field in the `empty` slot. An effect that calls `focus` takes focus back from the user | The JSDoc in `useTreeFocus.ts` |
+| A state that rows read | Each arrow key renders every row if a row reads the state without a boolean computed of its own | [A row is a component](#a-row-is-a-component) |
+| A write to `modelValue` or `expanded` | The first of two writes in one tick is lost | [Two writes in one tick](#two-writes-in-one-tick) |
+| What a key does | A button or a field in a row does not work. A spec that sends only `click` does not show it | [Who owns a key](#who-owns-a-key) |
+| The markup or the indentation of a row | Only one of the two modes is correct, because a nested Tree and a virtual Tree have different markup. A pointer Move finds another level if the indentation does not come from `LEVEL_INDENT` | [Virtual mode](#virtual-mode) |
+| An expansion that the Tree must scroll to | The expand animation moves the row out of view | [Methods for the page](#methods-for-the-page) |
+
+Then check the change:
+
+- **A change of focus or of the build:** compare it with the old version on random input, because the cases that
+  broke had no spec. [tests/README.md](../../../../tests/README.md#compare-a-refactor-with-the-old-version) has the
+  steps, with a Tree as the example.
+- **A key, a drag, a scroll or an animation:** run it in a browser. The page is `/playground/tree`, and the e2e
+  specs are `tree-move` and `tree-virtual`.
+- **A change of a shared composable:** also run the specs of the other components that use it:
+  - `useOptionList.ts`: `Select`, `Listbox`, `Autocomplete` and `TransferList`
+  - `useOptionSelection`: `Select` and `Listbox`
+  - `useVirtualListScroll`: the same components as `useOptionList.ts`
+  - `useListNavigation`: `Menu` and `TabList`
+- **A change of `useTree` or `TreeRow`:** run `tests/bench.mjs` with a virtual Tree of 100,000 Nodes. Measure one
+  time with a `ref` and one time with a `shallowRef`.
+
 ## The Tree roves real DOM focus
 
 The Tree has no text input. The reason that made `Select` use `aria-activedescendant`
@@ -665,6 +695,11 @@ cost, so the model stays simple.
 - **A virtual Tree has a maximum length.** Browsers limit the height of an element; Firefox
   limits it to about 17.9 million pixels, which is about 640,000 rows of 28px.
 - **A search does not load children.** Only loaded Nodes can be Matching Nodes.
+- **The first letter of a search is slow in a very large Tree.** With 101,000 Nodes, it takes about 100 ms in a
+  production build without layout. A later letter takes about 35 ms. `foldText` empties its cache when it holds
+  more than 50,000 texts. A Tree with more Labels folds many of them again in each search.
+- **Forced colors have no rule.** The colors of the user replace the background and the text color of a Selected
+  Node, so only its font weight shows the selection. No component of the app has such a rule.
 - **A collapse does not abort a load.** Only an unmount, or a Node that leaves `items`, aborts
   it. See "Children on demand".
 - **Touch is not tested.** A pointer Move uses the native drag of the browser, which some mobile

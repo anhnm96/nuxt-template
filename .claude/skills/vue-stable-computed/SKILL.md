@@ -1,6 +1,6 @@
 ---
 name: vue-stable-computed
-description: Decide whether a Vue `computed` that returns an object or array causes more downstream work than necessary, and whether a fix is worth its cost. Use when its identity triggers expensive downstream work, a child receives fresh object or array props on parent renders, or watchers and child effects run despite unchanged fields. Also use when a computed that builds a list reads per-interaction state (roving focus, active option, hover), so each arrow key or pointer move runs the whole build or calls a consumer predicate for every item. Covers primitive computeds, hoisted constants, the previous-value form `computed(previous => …)`, `shallowRef` with a manual write, moving per-interaction state into a key that each item compares, and counting calls with spies.
+description: Decide whether a Vue `computed` that returns an object or array causes more downstream work than necessary, and whether a fix is worth its cost. Use when its identity triggers expensive downstream work, a child receives fresh object or array props on parent renders, or watchers and child effects run despite unchanged fields. Also use when a computed that builds a list reads per-interaction state (roving focus, active option, hover), so each arrow key or pointer move runs the whole build or calls a consumer predicate for every item. Also use when one changed item renders every row, when a write of an equal array triggers every reader, or when a build reads `props` for each item. Covers primitive computeds, hoisted constants, the previous-value form `computed(previous => …)`, `shallowRef` with a manual write, moving per-interaction state into a key that each item compares, and counting calls with spies.
 ---
 
 # Stable Computed Values in Vue
@@ -26,6 +26,15 @@ The guide covers two causes. The first is a new identity for equal content; most
 guide is about it. The second is a list build that reads per-interaction state; see
 [A related cause](#a-related-cause-the-list-build-reads-per-interaction-state). Each cause
 has its own test.
+
+Three more sections cover related problems:
+
+- [Keep each item that did not change](#keep-each-item-that-did-not-change): the first cause, for
+  each item of a list.
+- [A ref that receives equal content](#a-ref-that-receives-equal-content): the first cause, for a
+  ref.
+- [A build that reads `props` for each item](#a-build-that-reads-props-for-each-item): a build that
+  is slow for another reason.
 
 ## The test for a new identity: both conditions must hold
 
@@ -239,11 +248,65 @@ measure their cost. The split was one function, one computed, one slot copy and 
 type, so it was preferred to a documented limit. A spec counts the calls, so the build
 cannot read the focus again without a failing test.
 
+## Keep each item that did not change
+
+Some builds map every source item to a new object. When that object is a prop of the row, one change renders every
+row again. Option 3 also works for each item: compare the new fields with the object from the previous build, and
+return that object when they are equal.
+
+The `Tree` in this repo does this. One new child in a Tree of 2,040 rows called the label slot 2,041 times
+before, and 52 times after. This needs much code, so check both conditions of the test first. Before you copy it,
+read "A Node stays the same object" in `app/components/base/tree/DESIGN.md`. These are the traps:
+
+- **Only an item of a reactive source can stay the same.** With a `shallowRef`, a consumer can change
+  `item.size` in place and replace the array. No compared field changed, so the row keeps the old size, with no
+  error. Give such a source a new object for each item.
+- **A reference to the parent spreads the change.** If each child holds its parent object, one change makes the
+  whole tree again. Do not find the parent by key: a repeated key can make an item its own parent. A walk to the
+  root then never ends. In the Tree, siblings share one small object that holds the parent.
+- **An old item can keep the previous build in memory.** Store the key of the focused item, and not the item.
+- **A new field must also be in the comparison.** Say so in a comment beside the type.
+
+## A ref that receives equal content
+
+A write of a new array with the same content triggers every reader of a `ref` or `shallowRef`. In the `Tree`, one
+arrow key wrote the same path three times, and each write made every row compare its state again. When a count shows
+this, compare in the setter of a `customRef`, and trigger only for a real change.
+
+Do not compare outside the setter, as in `if (!isSame(path.value, next)) path.value = next`. That code reads the
+ref. If a consumer calls it in an effect, the effect depends on the ref. An exposed `focus()` in a `watchEffect`
+then ran again after each arrow key, and moved the focus back. The setter compares with a plain variable, so it
+tracks nothing. `focusedPath` in `app/components/base/tree/useTreeFocus.ts` is an example.
+
+## A build that reads `props` for each item
+
+`props` is a proxy, and `props.itemLabel` in a loop goes through it for each item. In the `Tree`, a build of
+101,000 items that are not reactive took about five times as long as with a plain object. For reactive items, the
+difference was only 1.3 to 1.4 times, because their own proxies cost more.
+
+```ts
+// Reads the proxy one time for each change of an accessor, and stays reactive.
+const accessors = computed(() => {
+  const { itemLabel, itemValue } = toValue(options.accessors)
+  return { itemLabel, itemValue }
+})
+```
+
+- Copy only the fields that the build reads. `{ ...props }` also reads `items` and the model, so each selection
+  builds the list again.
+- Copy in a `computed`. A copy at setup does not see a later change of an accessor.
+- For 1,000 items, the difference was about 0.5 ms. `useOptionList` keeps the direct read for that reason; see
+  "Known limitations" in `app/components/base/listbox/DESIGN.md`.
+
 ## How to check
 
 Count getter evaluations and downstream effect runs to find which interactions create a new
 identity or run a list build. Then measure the time of the downstream work for one trigger,
 and compare it with one frame (about 16 ms). A high count of cheap runs is not a problem.
+
+Measure the time in a production build, because the development build of Vue has other costs. Measure the whole
+component, because a composable that gets a plain object does not show the cost of `props`. `node tests/bench.mjs`
+runs a production build and compares the result with a commit. See `tests/README.md`, "Measure speed".
 
 There is one exception to "measure the time". When the repeated work is a consumer
 function, such as a predicate prop, the component cannot measure it, because each consumer

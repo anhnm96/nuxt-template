@@ -297,6 +297,10 @@ SFC and a ```` ```ts ```` fence as a module, so fragments fail: a top-level
 component, show the whole function — or tag the fence `html` when it is plain markup. Run
 `npx eslint <path>` on the docs before finishing.
 
+**`defineExpose<Type>({ … })` hides the members.** The scripts do not find the object after a type argument, so
+`check-docs-current.mjs` reports each documented member as stale. To check the type, write
+`defineExpose({ … } satisfies …)`, as `Tree.vue` does.
+
 **Moving a doc breaks its links.** Depth changes invalidate every `../`. Run the link checker.
 
 **Stale cross-references outlive renames.** When a component is retired, references to it
