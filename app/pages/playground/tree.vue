@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TreeDropTarget, TreeMoveEvent } from '~/components/base/tree/Tree.vue'
+import type { TreeDropTarget, TreeExposed, TreeMoveEvent } from '~/components/base/tree/Tree.vue'
 import type { TreeNode } from '~/components/base/tree/useTree'
 import Tree, { moveTreeItems, parentOf } from '~/components/base/tree/Tree.vue'
 
@@ -109,7 +109,7 @@ const selectedIds = ref<string[]>(['dark-knight'])
 
 const checkedIds = ref<string[]>([])
 const explorerIds = ref<string[]>([])
-const lastRowClick = ref('')
+const lastActivated = ref('')
 
 // --- Cascade ---------------------------------------------------------------------
 // `action-2000s` in the model selects every enabled leaf below it. `Gladiator.mp4` is disabled
@@ -199,6 +199,15 @@ function onProjectMove(event: TreeMoveEvent<ProjectEntry>) {
   moveTreeItems(project.value, event)
 }
 
+const projectTree = useTemplateRef<TreeExposed>('projectTree')
+
+/** The menu of a row does what a drag does, for a user who has no keyboard and cannot drag. */
+function moveEntry(node: TreeNode<ProjectEntry>, step: 1 | -1) {
+  const siblings = node.parent?.item.children ?? project.value
+  const sibling = siblings[node.position - 1 + step]
+  if (sibling) projectTree.value?.moveNodes([node.key], { key: sibling.id, position: step === 1 ? 'after' : 'before' })
+}
+
 async function loadArchive(node: TreeNode<ProjectEntry>) {
   await new Promise(resolve => setTimeout(resolve, 1000))
   node.item.children = [{ id: 'archive/old.txt', label: 'old.txt' }]
@@ -231,7 +240,7 @@ const bigExpanded = ref<Key[]>([])
 const bigSelected = ref<string[]>([])
 const bigTimings = ref<string[]>([])
 const bigQuery = ref('')
-const bigTree = useTemplateRef<{ matchCount: number }>('bigTree')
+const bigTree = useTemplateRef<TreeExposed>('bigTree')
 
 /**
  * The Label in parts, so that the template marks each part that matches the query. The Tree
@@ -265,16 +274,12 @@ function highlight(label: string, matched: boolean) {
 }
 
 /** The time from `run` to the next frame after the render, in milliseconds. */
-async function measure(label: string, run: () => void) {
+async function measure(label: string, run: () => unknown) {
   const start = performance.now()
-  run()
+  await run()
   await nextTick()
   await new Promise(resolve => requestAnimationFrame(resolve))
   bigTimings.value = [...bigTimings.value, `${label}: ${Math.round(performance.now() - start)} ms`]
-}
-
-function bigParentKeys() {
-  return bigItems.value.flatMap(root => [root.id, ...root.children!.map(folder => folder.id)])
 }
 
 function onBigMove(event: TreeMoveEvent<BigEntry>) {
@@ -423,10 +428,10 @@ function onOrgMove(event: TreeMoveEvent<Department>) {
         :expand-on-click="false"
         aria-label="Library, replace"
         class="w-64 rounded-md border border-elevated p-1"
-        @row-click="({ node }) => lastRowClick = node.label"
+        @activate="({ node }) => lastActivated = node.label"
       />
       <code class="text-xs">v-model: {{ explorerIds }}</code>
-      <code class="text-xs">last row-click: {{ lastRowClick }}</code>
+      <code class="text-xs">last activated: {{ lastActivated }}</code>
     </section>
 
     <section class="flex flex-col gap-2">
@@ -456,9 +461,11 @@ function onOrgMove(event: TreeMoveEvent<Department>) {
         Move
       </h2>
       <p class="text-xs text-muted">
-        Drag a row, or press Ctrl+X on a row, choose a place with the arrow keys, and press Enter.
+        Drag a row, or use the menu of a row. On the keyboard, press Ctrl+X on a row, choose a place
+        with the arrow keys, and press Enter.
       </p>
       <Tree
+        ref="projectTree"
         v-model="projectSelected"
         v-model:expanded="projectExpanded"
         :items="project"
@@ -477,8 +484,24 @@ function onOrgMove(event: TreeMoveEvent<Department>) {
         <template #item-leading="{ item, expanded }">
           <Icon :name="item.children || item.hasChildren ? (expanded ? 'catppuccin:folder-open' : 'catppuccin:folder') : 'catppuccin:file'" class="shrink-0" />
         </template>
-        <template #item-trailing="{ item }">
+        <template #item-trailing="{ item, node, focused }">
           <Icon v-if="item.locked" name="ph:lock-simple" class="text-muted" />
+          <Dropdown v-else placement="bottom-end">
+            <button
+              type="button"
+              :tabindex="focused ? 0 : -1"
+              :aria-label="`Move ${node.label}`"
+              @click.stop
+            >
+              <Icon name="ph:dots-three" />
+            </button>
+            <template #popover>
+              <Menu :label="`Move ${node.label}`">
+                <MenuItem label="Move up" :disabled="node.position === 1" @select="moveEntry(node, -1)" />
+                <MenuItem label="Move down" :disabled="node.position === node.setSize" @select="moveEntry(node, 1)" />
+              </Menu>
+            </template>
+          </Dropdown>
         </template>
       </Tree>
       <code class="text-xs">last move: {{ lastMove }}</code>
@@ -497,8 +520,9 @@ function onOrgMove(event: TreeMoveEvent<Department>) {
         aria-controls="big-tree"
       >
       <div class="flex gap-2">
-        <Button class="btn-outline btn-sm" label="Expand all" @click="measure('expand all', () => { bigExpanded = bigParentKeys() })" />
-        <Button class="btn-outline btn-sm" label="Collapse all" @click="measure('collapse all', () => { bigExpanded = [] })" />
+        <Button class="btn-outline btn-sm" label="Expand all" @click="measure('expand all', () => bigTree?.expandAll())" />
+        <Button class="btn-outline btn-sm" label="Collapse all" @click="measure('collapse all', () => bigTree?.collapseAll())" />
+        <Button class="btn-outline btn-sm" label="Reveal the last file" @click="measure('reveal', () => bigTree?.reveal('r99/f9/n99'))" />
       </div>
       <Tree
         id="big-tree"

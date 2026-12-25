@@ -58,3 +58,13 @@ test('the row that started a drag stays while the Tree scrolls', async ({ page, 
   await expect(treeRow(tree, 'Folder 1')).toHaveCount(0)
   await page.mouse.up()
 })
+
+test('`reveal` shows and focuses a Node inside collapsed Parent Nodes', async ({ page, goto }) => {
+  await goto('/playground/tree', { waitUntil: 'hydration' })
+  const tree = await largeTree(page)
+  await expect(treeRow(tree, 'File 99.9.99.txt')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Reveal the last file' }).click()
+  await expect(treeRow(tree, 'File 99.9.99.txt')).toBeFocused()
+  await expect(treeRow(tree, 'File 99.9.99.txt')).toBeInViewport({ ratio: 1 })
+})

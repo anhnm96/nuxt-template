@@ -569,6 +569,18 @@ key can move the Focused Node to a row that is not rendered yet; until that row 
 stays on the row of the previous Focused Node.
 _Avoid_: Active node, highlighted node, current node
 
+**Activation**:
+The user does the main thing with a Node: a plain click on its row, or `Enter` on the Focused Node.
+The Tree reports it, and the consumer can cancel what the Tree does next. Space, a click on the
+checkbox and a gesture with a modifier key change the selection and are not an Activation. A disabled
+Node has no Activation.
+_Avoid_: Row click (that is only the pointer), action, open
+
+**Reveal**:
+To expand the ancestors of a Node and scroll to it, so that the user sees it. Not possible for a Node
+that is not loaded or that a search hides.
+_Avoid_: Show, jump to, scroll into view (that is only the last step)
+
 **Kept Row**:
 A Rendered Row of a virtual Tree that stays in the document outside the view because the user
 is still using it: the row of the Focused Node, the row that holds DOM focus while focus moves,
@@ -625,7 +637,8 @@ _Avoid_: Indeterminate node (that is the checkbox picture), partial checked, mix
 the ARIA value), half-selected
 
 **Move**:
-A change of place of one or more Nodes inside one Tree, made with the pointer or the keyboard.
+A change of place of one or more Nodes inside one Tree, made with the pointer, the keyboard or a
+control of the page, such as a menu in the row.
 The Tree only says where the Nodes go. The consumer changes the Items. No Move starts or ends
 during a search, because a Drop Position can be next to a hidden Node.
 _Avoid_: Reorder (a Move can also change the parent), sort, transfer

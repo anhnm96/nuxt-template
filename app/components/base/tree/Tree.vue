@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { TreeSlots } from './context'
-import type { TreeDropTarget, TreeMoveEvent } from './treeMove'
+import type { TreeRowLayout } from './rowLayout'
+import type { TreeDropTarget, TreeDropTargetByKey, TreeMoveEvent } from './treeMove'
 import type { TreeAccessors, TreeNode } from './useTree'
 import type { TreeLoadChildren } from './useTreeLoading'
 import type { TreeMoveMessages } from './useTreeMessages'
@@ -14,7 +15,9 @@ import { readModifiers } from '~/utils/modifiers'
 import { provideTreeContext } from './context'
 import { documentRowLayout } from './rowLayout'
 import TreeRow from './TreeRow.vue'
-import { isParent, useTree } from './useTree'
+import { useTree } from './useTree'
+import { useTreeFocus } from './useTreeFocus'
+import { useTreeKeyboard } from './useTreeKeyboard'
 import { useTreeLoading } from './useTreeLoading'
 import { useTreeMessages } from './useTreeMessages'
 import { useTreeMove } from './useTreeMove'
@@ -22,17 +25,62 @@ import { useTreeSelection } from './useTreeSelection'
 import { toRowHeight, useVirtualTreeRows } from './useVirtualTreeRows'
 
 export type { TreeSlotProps } from './context'
-export type { TreeDropPosition, TreeDropTarget, TreeMoveEvent } from './treeMove'
+export type { TreeDropPosition, TreeDropTarget, TreeDropTargetByKey, TreeMoveEvent } from './treeMove'
 export { moveTreeItems, parentOf } from './treeMove'
 export type { TreeLoadChildren, TreeLoadContext } from './useTreeLoading'
 export type { TreeMoveMessages } from './useTreeMessages'
 export type { TreeSelectionBehavior } from './useTreeSelection'
 export type { TreeVirtualProp } from './useVirtualTreeRows'
 
-/** The payload of `row-click` and `expander-click`. Call `event.preventDefault()` to cancel the default. */
+/** The payload of `activate`. Call `event.preventDefault()` to cancel the default. */
+export interface TreeActivatePayload<I> {
+  node: TreeNode<I>
+  event: MouseEvent | KeyboardEvent
+}
+
+/** The payload of `expander-click`. Call `event.preventDefault()` to cancel the default. */
 export interface TreeClickPayload<I> {
   node: TreeNode<I>
   event: MouseEvent
+}
+
+/**
+ * What a template ref of a Tree gives. A generic component has no useful instance type, so write
+ * `useTemplateRef<TreeExposed>('tree')`.
+ */
+export interface TreeExposed {
+  /** The number of Matching Nodes. 0 without a search. */
+  matchCount: number
+  /**
+   * Focuses the row of the Node, or of its nearest ancestor that is a Visible Node. Without a Key,
+   * focuses the row that Tab enters. Does nothing in a disabled Tree.
+   */
+  focus: (key?: Key) => void
+  /**
+   * Expands the ancestors of the Node, scrolls to it and focuses it. With `focus: false`, focus
+   * stays where it is.
+   *
+   * Resolves to `false` when the Tree cannot reveal the Node: it is not loaded, a search hides it, or
+   * the parent does not accept the change of `expanded` by the next render.
+   */
+  reveal: (key: Key, options?: { focus?: boolean }) => Promise<boolean>
+  /** Expands every Parent Node, except the Unloaded Parent Nodes. */
+  expandAll: () => void
+  collapseAll: () => void
+  /**
+   * Moves the Nodes as a drop does: with the same rules, the same `move` event, and focus on the
+   * first Moved Node. A Node below another one of `keys` goes with it. Requires `draggable`.
+   *
+   * Returns `false` and moves nothing in each of these cases:
+   *
+   * - `keys` is empty, or a Key has no Node.
+   * - `itemDraggable` refuses one of the Nodes. A Node that goes with another one is not asked.
+   * - The Tree or `canDrop` refuses the target.
+   * - Every Node is already at that place.
+   * - The Tree is disabled, a search runs, or the user runs a Move.
+   * - The Tree does not have the `items` of the last Move yet. Wait for `nextTick()` between two calls.
+   */
+  moveNodes: (keys: Key[], target: TreeDropTargetByKey) => boolean
 }
 
 export type TreeModel<I, VK, M extends boolean>
@@ -61,7 +109,7 @@ export interface TreeProps<
   itemValue?: VK
   /** Identity. Defaults to `itemValue`. Keys must be unique in the whole Tree. */
   itemKey?: OptionAccessor<I, Key>
-  /** A disabled Node stays focusable and expandable. It cannot be selected. */
+  /** A disabled Node stays focusable and expandable. It cannot be selected, and it emits no `activate`. */
   itemDisabled?: OptionAccessor<I, boolean>
   /**
    * The Item has children that are not loaded yet. Read only when `itemChildren` gives no
@@ -74,7 +122,8 @@ export interface TreeProps<
    * - The function must write the children into the Item in `items`.
    * - When the Node has no children, the function must write `[]`.
    * - The Tree calls the function when the Node becomes Expanded. A click, a key,
-   *   `toggleExpanded` and `v-model:expanded` all expand a Node.
+   *   `toggleExpanded` and `v-model:expanded` all expand a Node. The `*` key and `expandAll` skip
+   *   an Unloaded Parent Node.
    * - The Tree shows that the Node loads until the promise settles.
    * - When the promise rejects, the Tree collapses the Node and sets `loadFailed` on it. The
    *   next expansion calls the function again.
@@ -141,8 +190,8 @@ export interface TreeProps<
    */
   canDrop?: (nodes: TreeNode<I>[], target: TreeDropTarget<I>) => boolean
   /**
-   * Replaces the live-region texts of a keyboard Move, and the drag image of several Nodes. The
-   * defaults are in the language of the app.
+   * Replaces the texts of a Move: the hint, the live region, and the drag image of several Nodes.
+   * The defaults are in the language of the app.
    */
   moveMessages?: Partial<TreeMoveMessages<I>>
   /**
@@ -183,13 +232,18 @@ const props = withDefaults(defineProps<TreeProps<I, VK, M>>(), {
 })
 
 const emit = defineEmits<{
-  /** Before the default. `event.preventDefault()` cancels the selection and the expansion. */
-  rowClick: [payload: TreeClickPayload<I>]
+  /**
+   * A plain click on a row, or `Enter` on the Focused Node. It fires before the default, and
+   * `event.preventDefault()` cancels the selection and the expansion. It does not fire for a disabled
+   * Node, `Space`, a click on the checkbox, or a gesture with Ctrl or Shift: these only change the
+   * selection or the expansion.
+   */
+  activate: [payload: TreeActivatePayload<I>]
   /** Before the default. `event.preventDefault()` cancels the expansion. */
   expanderClick: [payload: TreeClickPayload<I>]
   /**
-   * A drop that changes the place of the Moved Nodes. Change `items` in the handler, for example
-   * with `moveTreeItems`. See ADR-0021.
+   * A drop or `moveNodes` changes the place of the Moved Nodes. Change `items` in the handler, for
+   * example with `moveTreeItems`. See ADR-0021.
    */
   move: [event: TreeMoveEvent<I>]
 }>()
@@ -285,272 +339,29 @@ const rootRef = useTemplateRef<HTMLElement>('root')
 /** `undefined` in a Tree that is not virtual. */
 const rowHeight = computed(() => toRowHeight(props.virtual))
 const isVirtual = computed(() => rowHeight.value !== undefined)
-const rows = new Map<Key, HTMLElement>()
-/** A drag event gives an element, and a Move needs its Node. */
-const keyByRow = new WeakMap<Element, Key>()
 
-/** The Key of a Node that `focusNode` focuses when its row mounts. Only a virtual Tree sets it. */
-let pendingFocusKey: Key | null = null
-
-function registerRow(key: Key, el: HTMLElement) {
-  rows.set(key, el)
-  keyByRow.set(el, key)
-  if (key === pendingFocusKey) {
-    pendingFocusKey = null
-    el.focus()
-  }
-}
-
-/**
- * Only removes its own element. A row that moves to another parent mounts its new instance
- * before the old one unmounts, and both have the same Key.
- */
-function unregisterRow(key: Key, el: HTMLElement) {
-  if (rows.get(key) === el) rows.delete(key)
-}
-
-/**
- * The Node whose row had DOM focus last, while focus is in the Tree; `null` while focus is outside.
- * A control in the row counts as the row.
- * It is the Node object and not its Key, so that its ancestors are still known after the Node
- * leaves the Visible Nodes or its Item leaves `items`. Read `focused` instead: this can be hidden.
- */
-const focusedNode = shallowRef<TreeNode<I> | null>(null)
-/**
- * The Key of the row that holds DOM focus. It differs from the Focused Node only while focus moves
- * to a row that is not rendered yet; a virtual Tree keeps both rows until the move ends.
- */
-const focusHolderKey = shallowRef<Key | null>(null)
-
-/**
- * `focusedNode` resolved to a Visible Node of the current build: itself, or its nearest ancestor
- * that is a Visible Node.
- */
-const focused = computed(() => focusedNode.value && tree.nearestVisible(focusedNode.value))
-
-/** The Node of the one row with `tabindex="0"`. See README, "Accessibility". */
-const tabStopNode = computed<TreeNode<I> | undefined>(() => {
-  if (props.disabled) return undefined
-  if (focused.value) return focused.value
-  const selected = tree.firstSelected.value
-  // A search can hide the Selected Node and all its ancestors.
-  return (selected && tree.nearestVisible(selected)) ?? tree.visibleNodes.value[0]
+const focus = useTreeFocus<I>({
+  tree,
+  root: rootRef,
+  disabled: () => !!props.disabled,
+  isVirtual: () => isVirtual.value,
+  layout: rowLayout,
+  onRowLeave: () => move.onRowLeave(),
 })
-const tabStopKey = computed(() => tabStopNode.value?.key)
+const { focused, isEmpty, tabStopKey } = focus
 
-function focusNode(node: TreeNode<I>) {
-  focusedNode.value = node
-  // Not the layout of a Move: in a nested Tree `focus()` scrolls the row, and this does nothing.
-  virtualRows.layout.scrollToNode(node)
-  // A virtual Tree renders the row of the Focused Node later, and the row takes focus when it
-  // mounts. See DESIGN.md, "Virtual mode".
-  const row = rows.get(node.key)
-  pendingFocusKey = !row && isVirtual.value ? node.key : null
-  row?.focus()
+// --------------------------------------------------------------------- activation
+
+/** A gesture with Ctrl or Shift changes the selection and is not an Activation. */
+function isPlain(mods: GestureModifiers) {
+  return !mods.shift && !mods.primary
 }
 
-function onFocusout(event: FocusEvent) {
-  if (isNodeInside(rootRef.value, event.relatedTarget)) return
-  if (event.relatedTarget) leave()
-  // Chrome sends `focusout` without `relatedTarget` when it removes the focused row, during a
-  // render. The watch below moves focus back into the Tree after that render, before this check.
-  // In a virtual Tree the target row can mount later, and `pendingFocusKey` then waits for it.
-  else nextTick(() => {
-    if (pendingFocusKey === null && !isNodeInside(rootRef.value, document.activeElement)) leave()
-  })
-}
-
-function leave() {
-  move.onFocusLeave()
-  // Focus that returns to the Tree enters at the Selected Node again, as APG specifies.
-  focusedNode.value = null
-  focusHolderKey.value = null
-  pendingFocusKey = null
-}
-
-/** No Visible Nodes: no row can take focus, so the root takes it. See README, "Search". */
-const isEmpty = computed(() => tree.visibleNodes.value.length === 0)
-
-/**
- * Keeps DOM focus where `focused` says while focus is in the Tree. The Focused Node can leave the
- * Visible Nodes: its Parent Node collapses, its Item leaves `items`, or a search hides it.
- * `focused` then names its nearest ancestor that is a Visible Node, and focus moves there, so that
- * it does not go to `<body>`. Without such an ancestor, focus moves to the first Visible Node, or
- * to the root when there is none. When rows come back, focus moves from the root to a row,
- * because the root loses `tabindex`. Tab can also reach the empty root, and then no Node had
- * focus: focus moves to the tab stop.
- *
- * After the render, so that the row of the target exists. Focus inside the row stays where it is,
- * so that a control in a row slot keeps focus when `items` changes.
- */
-watch([focused, isEmpty], ([node]) => {
-  const stored = focusedNode.value
-  if (!stored && document.activeElement !== rootRef.value) return
-  // A new build of the same Node. The old one would keep the old Nodes in memory.
-  if (stored && node?.key === stored.key && node !== stored) focusedNode.value = node
-  const target = node ?? (stored ? tree.visibleNodes.value[0] : tabStopNode.value)
-  if (!target) rootRef.value?.focus()
-  else if (!rows.get(target.key)?.contains(document.activeElement)) focusNode(target)
-}, { flush: 'post' })
-
-// ----------------------------------------------------------------------- keyboard
-
-/** A disabled Node stays focusable, so no entry is disabled here. */
-const navEntries = computed(() => tree.visibleNodes.value.map(node => ({ disabled: false, label: node.label })))
-
-const nav = useListNavigation({
-  entries: () => navEntries.value,
-  index: () => (focused.value && tree.visibleIndex.value.get(focused.value.key)) ?? -1,
-  onMove: index => focusNode(tree.visibleNodes.value[index]!),
-  // ⌘+arrow is the primary modifier on an Apple platform: it moves the focus without selecting.
-  platformKeys: false,
-})
-
-/**
- * What the modifiers mean for `key`. `null` when the key with these modifiers is not a Tree
- * key, so that the browser keeps it. Ctrl alone with Home or End is not a Tree key, and
- * Ctrl+Shift+Home and End make a Range. Shift with `*` is allowed, because many layouts type
- * `*` with it. Shift extends a Range only with the arrow keys, Home, End, Enter and Space;
- * with a letter it is Typeahead.
- *
- * The keys of a Move do not come here: `move.onKeydown` takes `Ctrl+X`, and every key during a
- * keyboard Move, first. See README, "Keyboard".
- */
-function keyModifiers(key: string, mods: GestureModifiers): GestureModifiers | null {
-  switch (key) {
-    case 'ArrowLeft':
-    case 'ArrowRight':
-      return mods.primary || mods.shift ? null : mods
-    case 'Home':
-    case 'End':
-      return mods.primary && !mods.shift ? null : mods
-    case '*':
-      return mods.primary ? null : mods
-    case 'ArrowDown':
-    case 'ArrowUp':
-    case 'Enter':
-    case ' ':
-      return mods
-    default:
-      return { ...mods, shift: false }
-  }
-}
-
-/** A keyboard focus move. The selection follows it as `selectionBehavior` and the modifiers say. */
-function moveFocus(from: TreeNode<I>, to: TreeNode<I>, mods: GestureModifiers) {
-  focusNode(to)
-  selection.followFocus(from, to, mods)
-}
-
-/**
- * `event.key`, with ArrowRight and ArrowLeft swapped in a right-to-left Tree. ArrowRight then
- * names the key that points to the end of the line, which is where the indentation goes.
- */
-function logicalKey(event: KeyboardEvent) {
-  const key = event.key
-  if ((key !== 'ArrowRight' && key !== 'ArrowLeft') || !rootRef.value) return key
-  if (getComputedStyle(rootRef.value).direction !== 'rtl') return key
-  return key === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight'
-}
-
-/** The controls that use the arrow keys, Home and End themselves. */
-const KEYBOARD_CONTROL = [
-  'input:not([type="checkbox"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="file"], [type="color"])',
-  'textarea',
-  'select',
-  '[contenteditable]:not([contenteditable="false"])',
-].join()
-
-/**
- * The key belongs to a control in a row, such as a button or a rename field, and not to the Tree.
- * A button keeps Enter, Space and the characters. A field keeps every key. See README, "Controls in
- * a row".
- */
-function isKeyOfControl(event: KeyboardEvent) {
-  const target = event.target as HTMLElement
-  if (target === rootRef.value || keyByRow.has(target)) return false
-  return target.matches(KEYBOARD_CONTROL) || !/^(?:Arrow|Home$|End$)/.test(event.key)
-}
-
-function onKeydown(event: KeyboardEvent) {
-  // A control in a row or the consumer already used the key.
-  if (event.defaultPrevented || isKeyOfControl(event)) return
-  if (props.disabled || event.altKey) return
-  const key = logicalKey(event)
-  if (move.onKeydown(event, focused.value, key)) return
-  const eventMods = readModifiers(event)
-  const mods = eventMods && keyModifiers(key, eventMods)
-  const node = focused.value
-  if (!mods || !node) return
-
-  // Inside a Typeahead buffer, Space is part of the typed text and does not select. Shift is
-  // cleared as `keyModifiers` clears it for a letter: a Typeahead move never extends a Range.
-  if (key === ' ' && nav.isTyping() && navigate(event, node, { ...mods, shift: false })) return
-
-  switch (key) {
-    case 'ArrowRight': {
-      if (!isParent(node)) break
-      // During a search, the first child can be hidden.
-      const first = tree.searchedChildren(node)[0]
-      if (!tree.isExpanded(node)) tree.setExpanded([node], true)
-      else if (first) moveFocus(node, first, mods)
-      else if (node.unloaded) pendingStep.value = { key: node.key, mods }
-      break
-    }
-    case 'ArrowLeft':
-      if (tree.isExpanded(node)) tree.setExpanded([node], false)
-      else if (node.parent) moveFocus(node, node.parent, mods)
-      break
-    case 'Enter':
-    case ' ':
-      // A Node that cannot be selected toggles instead. See DESIGN.md, "Enter and Space
-      // toggle a Node that cannot be selected". `toggle` does nothing on a Leaf Node.
-      if (!selection.activate(node, mods, node)) tree.toggle(node)
-      break
-    case '*':
-      tree.expandSiblings(node)
-      break
-    case 'PageUp':
-    case 'PageDown':
-      // APG defines no page keys for a tree, so the browser keeps them to scroll the page.
-      return
-    default:
-      navigate(event, node, mods)
-      return
-  }
-  event.preventDefault()
-}
-
-/**
- * An ArrowRight on an Expanded Node whose children still load. When they arrive, focus steps to
- * the first child, as a second ArrowRight would. Any other focus move, a collapse or a load with
- * no children cancels it, so that the step never takes focus from where the user went.
- */
-const pendingStep = shallowRef<{ key: Key, mods: GestureModifiers } | null>(null)
-
-// The getter returns `undefined` while the step waits, `null` to cancel it, or the move. After
-// the render, so that the row of the child exists.
-watch((): { from: TreeNode<I>, to: TreeNode<I> | undefined, mods: GestureModifiers } | null | undefined => {
-  const step = pendingStep.value
-  if (!step) return undefined
-  const node = focused.value
-  if (node?.key !== step.key || !tree.isExpanded(node)) return null
-  // A consumer that replaces `items` in a parent can settle the promise before the new
-  // children reach the Tree. The Node is then still unloaded, so the step waits.
-  if (node.unloaded) return undefined
-  return { from: node, to: tree.searchedChildren(node)[0], mods: step.mods }
-}, (move) => {
-  if (move === undefined) return
-  pendingStep.value = null
-  if (move?.to) moveFocus(move.from, move.to, move.mods)
-}, { flush: 'post' })
-
-/** The arrows, the page keys and Typeahead. Returns whether `useListNavigation` took the key. */
-function navigate(event: KeyboardEvent, from: TreeNode<I>, mods: GestureModifiers): boolean {
-  if (!nav.handleKeydown(event)) return false
-  // `onMove` sets the Focused Node synchronously.
-  if (focused.value) selection.followFocus(from, focused.value, mods)
-  return true
+/** Emits `activate`. Returns `false` when the consumer canceled the default. */
+function activate(node: TreeNode<I>, event: MouseEvent | KeyboardEvent) {
+  if (node.disabled) return true
+  emit('activate', { node, event })
+  return !event.defaultPrevented
 }
 
 // -------------------------------------------------------------------------- pointer
@@ -589,20 +400,20 @@ function isInsideCheckbox(target: EventTarget | null) {
 
 /**
  * A plain click on a Parent Node row selects it and toggles it, as in a file explorer, unless
- * `expandOnClick` is off. See README, "Clicks".
+ * `expandOnClick` is off. See README, "Clicks and Enter".
  */
 function onRowClick(node: TreeNode<I>, event: MouseEvent) {
-  if (props.disabled) return
+  // A control in the row already used the click, as a link does.
+  if (props.disabled || event.defaultPrevented) return
   const mods = readModifiers(event)
   // The Tree ignores a click with the other platform modifier, so the consumer does not see it.
   if (!mods) return
-  emit('rowClick', { node, event })
-  if (event.defaultPrevented) return
+  const isPlainClick = isPlain(mods) && !isInsideCheckbox(event.target)
+  if (isPlainClick && !activate(node, event)) return
 
-  const selected = selection.activate(node, mods, clickOrigin(event))
+  const selected = selection.press(node, mods, clickOrigin(event))
   // Without the toggle, a click on a Node that cannot be selected does nothing.
-  const plain = !mods.shift && !mods.primary && !isInsideCheckbox(event.target)
-  if (!selected || (props.expandOnClick && plain)) tree.toggle(node)
+  if (!selected || (props.expandOnClick && isPlainClick)) tree.toggle(node)
 }
 
 function onExpanderClick(node: TreeNode<I>, event: MouseEvent) {
@@ -613,24 +424,46 @@ function onExpanderClick(node: TreeNode<I>, event: MouseEvent) {
 
 // --------------------------------------------------------------------------- move
 
+/** A Drop Position can be next to a Node that a search hides. See DESIGN.md, "Search". */
+const isMoveEnabled = computed(() => !!props.draggable && !props.disabled && !tree.isSearching.value)
+const moveMessages = computed(() => ({ ...messages.move, ...props.moveMessages }))
+
 const move = useTreeMove<I>({
   tree,
-  // A Drop Position can be next to a Node that a search hides. See DESIGN.md, "Search".
-  enabled: () => !!props.draggable && !props.disabled && !tree.isSearching.value,
+  enabled: () => isMoveEnabled.value,
   canMove: node => !!readAccessor(node.item, props.itemDraggable, true),
   canDrop: () => props.canDrop,
-  messages: () => ({ ...messages.move, ...props.moveMessages }),
+  messages: () => moveMessages.value,
   announce: status.announce,
   root: rootRef,
-  layout: () => isVirtual.value ? virtualRows.layout : documentRows,
-  keyOfRow: el => keyByRow.get(el),
-  focusNode,
+  layout: rowLayout,
+  keyOfRow: focus.keyOfRow,
+  focusMoved: focus.focusMoved,
   onMove: event => emit('move', event),
+})
+
+const moveHintId = useId()
+
+/** The hint and the description of the consumer. Not a computed, because `$attrs` is not reactive. */
+function describedBy(own: unknown) {
+  return [own, isMoveEnabled.value && moveHintId].filter(Boolean).join(' ') || undefined
+}
+
+// ----------------------------------------------------------------------- keyboard
+
+const keyboard = useTreeKeyboard<I>({
+  tree,
+  focus,
+  selection,
+  root: rootRef,
+  disabled: () => !!props.disabled,
+  onMoveKeydown: move.onKeydown,
+  onEnter: (node, mods, event) => !isPlain(mods) || activate(node, event),
 })
 
 // ------------------------------------------------------------------------ virtual
 
-const documentRows = documentRowLayout<I>({ tree, root: rootRef, rows })
+const documentRows = documentRowLayout<I>({ tree, root: rootRef, rows: focus.rows })
 
 /** See CONTEXT.md — Kept Row. */
 const virtualRows = useVirtualTreeRows<I>({
@@ -638,8 +471,12 @@ const virtualRows = useVirtualTreeRows<I>({
   rowHeight: () => rowHeight.value,
   overscan: () => overscanOf(props.virtual),
   root: rootRef,
-  keptKeys: (): (Key | null | undefined)[] => [tabStopKey.value, focused.value?.key, focusHolderKey.value, move.dragSourceKey.value],
+  keptKeys: (): (Key | null | undefined)[] => [tabStopKey.value, focused.value?.key, focus.focusHolderKey.value, move.dragSourceKey.value],
 })
+
+function rowLayout(): TreeRowLayout<I> {
+  return isVirtual.value ? virtualRows.layout : documentRows
+}
 
 const rootStyle = computed(() => isVirtual.value
   ? { '--tree-height': `${virtualRows.total.value}px`, '--tree-row-height': `${rowHeight.value}px` }
@@ -674,9 +511,13 @@ watch(tree.query, () => {
 })
 
 defineExpose({
-  /** The number of Matching Nodes. 0 without a search. */
   matchCount: tree.matchCount,
-})
+  focus: focus.focusKey,
+  reveal: focus.reveal,
+  expandAll: tree.expandAll,
+  collapseAll: tree.collapseAll,
+  moveNodes: move.moveNodes,
+} satisfies { [K in keyof TreeExposed]: MaybeRef<TreeExposed[K]> })
 
 // ------------------------------------------------------------------------- context
 
@@ -710,14 +551,10 @@ provideTreeContext({
   toggleSelected: (node) => {
     if (!props.disabled) selection.toggleSelected(node)
   },
-  onRowFocus: (node, event) => {
-    focusedNode.value = node
-    focusHolderKey.value = node.key
-    // A control in the row owns its keys, so Escape and Enter no longer reach a keyboard Move.
-    if (!keyByRow.has(event.target as Element)) move.onFocusLeave()
-  },
-  registerRow,
-  unregisterRow,
+  onRowFocus: focus.onRowFocus,
+  isRevealing: focus.isRevealing,
+  registerRow: focus.registerRow,
+  unregisterRow: focus.unregisterRow,
 })
 
 const attrs = useAttrs()
@@ -742,8 +579,9 @@ if (import.meta.dev) {
     :style="rootStyle"
     data-slot="tree"
     v-bind="$attrs"
-    @keydown="onKeydown"
-    @focusout="onFocusout"
+    :aria-describedby="describedBy($attrs['aria-describedby'])"
+    @keydown="keyboard.onKeydown"
+    @focusout="focus.onFocusout"
     @pointerdown="onPointerdown"
     @pointercancel="onPointercancel"
     @dragstart="move.onDragstart"
@@ -774,6 +612,7 @@ if (import.meta.dev) {
       <slot name="empty" :query="tree.query.value" />
     </li>
   </ul>
+  <span v-if="isMoveEnabled" :id="moveHintId" class="sr-only" data-slot="tree-move-hint">{{ moveMessages.hint() }}</span>
   <!-- Always in the document: a screen reader may not read a region that arrives with its text. -->
   <div role="status" class="sr-only" data-slot="tree-status">
     {{ status.announcement.value }}

@@ -206,7 +206,7 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
       children, or with children that still load, gets no empty `group`.
     -->
     <!-- children -->
-    <Transition v-if="isParent(node) && !isVirtual" name="tree-expand">
+    <Transition v-if="isParent(node) && !isVirtual" name="tree-expand" :css="!ctx.isRevealing()">
       <div v-if="isExpanded && children.length" class="tree-children">
         <ul role="group" class="tree-group" data-slot="tree-group">
           <TreeRow v-for="child in children" :key="child.key" :node="child" />

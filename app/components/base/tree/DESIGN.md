@@ -14,18 +14,26 @@ has `tabindex="0"`, and the arrow keys move real focus.
 
 The movement and the Typeahead come from `useListNavigation`, over the Visible Nodes. Each
 `NavigableEntry` is passed as enabled, because APG keeps a disabled treeitem focusable. Right,
-Left, `*`, Enter and Space are Tree keys, and `Tree.vue` handles them before
-`useListNavigation` sees the event. `Tree.vue` also keeps `PageUp` and `PageDown` from
+Left, `*`, Enter and Space are Tree keys, and `useTreeKeyboard` handles them before
+`useListNavigation` sees the event. It also keeps `PageUp` and `PageDown` from
 `useListNavigation`: APG defines no page keys for a tree, so the browser uses them to scroll.
+
+`useTreeFocus.ts` holds the focus, and `useTreeKeyboard.ts` holds the keys. `Tree.vue` holds the
+clicks, and connects the parts.
 
 `focusedNode` holds the Node object and not its Key, so its ancestors stay known after its
 Parent Node collapses or its Item leaves `items`. One computed, `focused`, resolves it to the
-current Visible Node or its nearest ancestor that is a Visible Node, and every reader uses that. When the two
+current Visible Node or its nearest ancestor that is a Visible Node, and every reader uses that. A Node
+that still exists counts with the ancestors that it has now, because it can have another parent. When the two
 differ while the Tree has focus, a watcher moves focus to `focused`. Without this, focus goes to
 `<body>` when the row leaves the document.
 
 On `focusout` to outside the Tree, `focusedNode` is cleared. Focus that returns to the Tree
-then enters at the Selected Node, as APG specifies, and not at the last Node the user left.
+then enters at the Selected Node, as APG specifies, and not at the last Node the user left. APG says
+that focus enters at the first Node when none is selected. The Tree enters at the last Focused Node
+instead: in a long Tree without `v-model`, a user would otherwise lose the place on each visit to a
+toolbar. The Tree keeps the Keys of that Node and its ancestors, and not the Node object, because
+focus can stay outside for a long time and the object keeps its whole build in memory.
 
 ### Who owns a key
 
@@ -45,9 +53,24 @@ The row listens to `focusin` and not to `focus`, so that a control in a row make
 Focused Node. An arrow key then starts from the row that the user sees. A control that takes focus
 ends a keyboard Move, because Escape and Enter no longer belong to the Move there.
 
-In a right-to-left Tree, the indentation goes to the left, so `Tree.vue` swaps ArrowRight and
+In a right-to-left Tree, the indentation goes to the left, so `useTreeKeyboard` swaps ArrowRight and
 ArrowLeft before any rule reads them (`logicalKey`). The keyboard Move receives the swapped key
 too. `useTreeMove` already reads the direction for the pointer.
+
+### `activate` is one event for a click and for Enter
+
+An event for the click alone made an action, such as a navigation, work only with the pointer
+(WCAG 2.1.1). So the Tree has one event for the two gestures that mean "do the main thing with this
+Node". Space, the checkbox, and any gesture with Ctrl or Shift mean "change the selection", so they do
+not fire it. A handler can then act without a check of the modifiers. The cost is that a consumer
+cannot cancel these gestures.
+
+A disabled Node does not fire it. Its row has `aria-disabled`, and a row that says "disabled" and still
+opens a page contradicts itself. A disabled Parent Node still expands, because the user can read what
+is below it.
+
+`onRowClick` ignores a click that a control in the row canceled, as `onKeydown` ignores a canceled
+key. A `NuxtLink` cancels its click and navigates, and `activate` would navigate a second time.
 
 ## The row is the treeitem, not the `li`
 
@@ -207,7 +230,7 @@ build of `items`, not on each selection change.
 
 **A disabled Parent Node in a Range passes the change down.** `canChangeState` accepts it
 under a Cascade, so a Range reaches the enabled leaves below it, as a click on its ancestor
-does. Its own Value does not change. A click on it still does nothing, because `activate` and
+does. Its own Value does not change. A click on it still does nothing, because `press` and
 `toggleSelected` check `canSelect` first.
 
 **One function makes the next model.** `nextValues` in `useTree` serves both modes, so
@@ -246,9 +269,13 @@ a leaf.
 
 **A watch on the Expanded Keys starts a load, not the gestures.** `useTreeLoading` watches the
 Expanded Unloaded Parent Nodes and loads each Key that was not in the list before. So
-`v-model:expanded`, `*` and the initial value load too, and no gesture needs its own call.
+`v-model:expanded` and its initial value load too, and no gesture needs its own call.
 Only a Key that enters the list loads: a load that wrote no children leaves the Key in the
 list, and a rebuild of `items` does not load it again until the Node collapses and expands.
+
+**`*` and `expandAll` skip the Unloaded Parent Nodes.** Each of them would otherwise start a load for
+every such Node: one key press on a level of 200 Nodes would send 200 requests. The user can still
+load each Node on its own.
 
 A Key also enters the list when an Expanded Node becomes an Unloaded Parent Node, or first
 appears in `items`, after a change of `items`. It then loads with no gesture. This is a
@@ -298,7 +325,7 @@ arrives together with its text. A new text replaces the one before it, so the Tr
   load of a level fails. A new load waits another 500 ms after this text.
 
 **ArrowRight waits for the children of a loading Node.** The Node is Expanded with no children
-yet, so a second ArrowRight finds no first child. `Tree.vue` keeps the step in `pendingStep`,
+yet, so a second ArrowRight finds no first child. `useTreeKeyboard` keeps the step in `pendingStep`,
 and moves focus to the first child when it arrives. The step waits while the Node is still
 unloaded after the promise settles, because a consumer that replaces `items` in a parent reaches
 the Tree one render later. A focus move, a collapse, or a load with no children cancels it, so
@@ -383,9 +410,54 @@ new build of `items` ends the hover, so that the next `dragover` asks again.
 **A Drop Target whose Node leaves `items` is cleared.** The pointer or an arrow key chooses the
 next one. A later build that brings the Key back does not bring the Drop Target back.
 
+**`moveNodes` is a Move that starts and ends in one call.** It fills the same state as a drag and calls
+the same `commit`, so no rule exists twice. It moves all the Nodes or none, because the caller named
+them; a drag of a selection leaves out the Nodes that cannot move, because the user did not name
+each of them. It announces the result, because its user sees no drop at the pointer. Then the
+Tree reveals the first Moved Node: a target of `moveNodes` can be inside a collapsed Parent Node.
+
+**`moveNodes` does not touch a Move of the user.** It returns `false` while one runs, because the user
+would lose the Move for a reason that the page does not show.
+
+**A second `moveNodes` waits for the new `items`.** A page that replaces the array gives it to the Tree at
+the next render. A Move before that would count its index from the old places, and the Nodes would land
+in a wrong order with no error. So `moveNodes` returns `false` when the build is still the one that the
+last `move` event came from, and warns in development.
+
+**After a Move, the Tree expands only the new place.** The consumer can save the Move first, or refuse it.
+The first Moved Node is then at its old place, and an expansion there would show a Parent Node that the
+user had collapsed. The Tree compares the build from before the event with the present one.
+
+**The root names the key of a Move, and not each row.** Nothing else on the page says that `Ctrl+X`
+starts one. A description on each row would be read after each arrow key. `Listbox` names its reorder
+keys on the list for the same reason.
+
 **A pointer Move needs the browser's native drag.** It reuses `useDragAutoScroll` on the scroll
 parent of the Tree and `suspendScrollAnchoring`, because a hover expansion changes the height
 of the list during the drag.
+
+## Methods for the page
+
+A page that reveals a Node needs the ancestors of the Node, the answer of the parent and, in virtual
+mode, a scroll position for a row that is not rendered. Only the Tree has all three, so it exposes
+`reveal`. `focus`, `expandAll`, `collapseAll` and `moveNodes` are exposed for the same reason: each
+needs something that the page cannot read. The selection has no method, because `v-model` already
+writes it.
+
+**A template ref and not a controller object.** The consumer could create a controller and pass it as a
+prop. A template ref is the way that Vue has for this, and a controller would need its own life cycle.
+Vue gives a generic component no useful instance type, so `Tree.vue` exports `TreeExposed`.
+
+**`reveal` waits for the parent, and has no animation.** The parent holds `expanded` and can refuse the
+change, so `reveal` reads the Visible Nodes again after the render. The expand animation starts at a
+height of 0. The Tree would scroll to a row that is still inside that height, and the animation would
+then move the row out of view. This starts with the call and not with the expansion of the ancestors, so
+that it also covers a Node that the same handler expands, such as the target of a drop "on" it. A row
+reads `isRevealing` in the render that expands it. It is not reactive, because a reactive flag would
+render every Parent Node two times.
+
+**`collapseAll` also removes the Keys without a Node.** A Node that is not loaded yet would otherwise
+arrive Expanded after the user collapsed everything.
 
 ## Search
 
@@ -488,8 +560,8 @@ focus to `<body>`. So the row of the Focused Node is a Kept Row: it stays in the
 own position, wherever the view is.
 
 The row with `tabindex="0"` is a Kept Row too. While focus is outside the Tree, the tab stop is
-the first Selected Node or the first Visible Node, and its row can be far from the view. Without
-that row, no row would have `tabindex="0"`, and Tab would go past the Tree.
+the first Selected Node, else the last Focused Node, else the first Visible Node, and its row can be
+far from the view. Without that row, no row would have `tabindex="0"`, and Tab would go past the Tree.
 
 `aria-activedescendant` is the other answer, and `Select` uses it (ADR-0001). It would give a
 virtual Tree a second focus model: the focus on the root, a style for the active row, and a

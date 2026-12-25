@@ -6,7 +6,7 @@ import { createQueryMatcher, createWarnOnce, mapKeyByValue, objectKeyWarning, re
  * The Tree model: Items normalised into Nodes, the Expanded state, the Visible Nodes and the
  * selection by Key. Terms in Title Case are defined in CONTEXT.md, section Tree.
  *
- * It owns no focus and no DOM. `Tree.vue` keeps the Focused Node, because a Tree roves real
+ * It owns no focus and no DOM. `useTreeFocus` keeps the Focused Node, because a Tree roves real
  * DOM focus. See DESIGN.md.
  */
 
@@ -94,6 +94,13 @@ export type TreeSelectionState = 'selected' | 'partly' | 'unselected'
 
 export function isParent<I>(node: TreeNode<I>): node is TreeNode<I> & { children: TreeNode<I>[] } {
   return node.children !== null
+}
+
+/** `node`, then its ancestors from the nearest one up. */
+export function pathOf<I>(node: TreeNode<I>): TreeNode<I>[] {
+  const path: TreeNode<I>[] = []
+  for (let current: TreeNode<I> | null = node; current; current = current.parent) path.push(current)
+  return path
 }
 
 export function useTree<I>(options: UseTreeOptions<I>) {
@@ -242,6 +249,14 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     return search.value?.childrenByKey.get(parent.key) ?? parent.children ?? noNodes
   }
 
+  /**
+   * A search hides `node`, whichever Nodes the user expands. `node` must come from the current
+   * build. Always `false` without a search.
+   */
+  function isHiddenBySearch(node: TreeNode<I>) {
+    return isSearching.value && pathOf(node).some(current => !searchedChildren(current.parent).includes(current))
+  }
+
   // ------------------------------------------------------------------ expansion
 
   /**
@@ -306,12 +321,24 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     setExpanded([node], !isExpanded(node))
   }
 
-  /**
-   * The `*` key: expands every Parent Node among the siblings of `node` that the search leaves,
-   * and `node` too.
-   */
+  /** Expands the Parent Nodes of `nodes`, except the unloaded ones: one action must not start many loads. */
+  function expandLoaded(nodes: TreeNode<I>[]) {
+    setExpanded(nodes.filter(node => !node.unloaded), true)
+  }
+
+  /** The `*` key, on `node` and the siblings of it that the search leaves. */
   function expandSiblings(node: TreeNode<I>) {
-    setExpanded(searchedChildren(node.parent), true)
+    expandLoaded(searchedChildren(node.parent))
+  }
+
+  function expandAll() {
+    expandLoaded(allNodes.value)
+  }
+
+  function collapseAll() {
+    if (isSearching.value) setExpanded(nodesOf(expandedKeys.value), false)
+    // Also removes a Key without a Node, so that the Node does not arrive Expanded later.
+    else if (options.expanded.value?.length) options.expanded.value = []
   }
 
   /** See CONTEXT.md — Visible Nodes. */
@@ -331,18 +358,25 @@ export function useTree<I>(options: UseTreeOptions<I>) {
   const visibleIndex = computed(() => new Map(visibleNodes.value.map((node, index) => [node.key, index])))
 
   /**
+   * The nearest Visible Node on `path`: the Keys of a Node and its ancestors, from the Node up.
+   *
+   * `path` can come from an earlier build. The first Key that still has a Node counts, with the
+   * ancestors that this Node has now. A Node that changed its parent then resolves at its new place,
+   * and a removed Node at its old one. This is what lets focus survive an `items` change.
+   */
+  function nearestVisibleOnPath(path: Key[]): TreeNode<I> | undefined {
+    const node = nodesOf(path)[0]
+    return node && pathOf(node).find(current => visibleIndex.value.has(current.key))
+  }
+
+  /**
    * `node` when it is a Visible Node, else its nearest ancestor that is one. Without a search, a
    * root Node is always visible, so this returns a Node for every Node of the current Tree. A
-   * search can hide all the ancestors, and this then returns `undefined`.
-   *
-   * `node` can come from an earlier build. Its ancestors then resolve by Key against the
-   * current Visible Nodes, which is what lets focus survive an `items` change.
+   * search can hide all the ancestors, and this then returns `undefined`. `node` can come from an
+   * earlier build.
    */
-  function nearestVisible(node: TreeNode<I>): TreeNode<I> | undefined {
-    for (let current: TreeNode<I> | null = node; current; current = current.parent) {
-      if (visibleIndex.value.has(current.key)) return nodeByKey.value.get(current.key)
-    }
-    return undefined
+  function nearestVisible(node: TreeNode<I>) {
+    return nearestVisibleOnPath(pathOf(node).map(current => current.key))
   }
 
   // ------------------------------------------------------------------ selection
@@ -557,6 +591,7 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     visibleIndex,
     nodeByKey,
     nodesOf,
+    nearestVisibleOnPath,
     nearestVisible,
     query,
     isSearching,
@@ -564,6 +599,7 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     isMatch,
     isContextNode,
     searchedChildren,
+    isHiddenBySearch,
     positionOf,
     setSizeOf,
     expandedKeys,
@@ -572,6 +608,8 @@ export function useTree<I>(options: UseTreeOptions<I>) {
     collapseAfterFailedLoad,
     toggle,
     expandSiblings,
+    expandAll,
+    collapseAll,
     keyOfValue,
     selectedKeys,
     nextValues,

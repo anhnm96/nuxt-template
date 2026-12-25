@@ -71,7 +71,7 @@ const expanded = ref<Key[]>(['src'])
 
 The Tree writes a new array on each change. It never expands a Node by itself: a Selected Node
 inside a collapsed Parent Node stays hidden. It collapses a Node only when its children fail to
-load.
+load. The page can expand, collapse and reveal Nodes with the methods in [Exposed](#exposed).
 
 ### Children on demand
 
@@ -102,9 +102,10 @@ async function loadChildren(node: TreeNode<Folder>, { signal }: TreeLoadContext)
 </template>
 ```
 
-- Every way to expand loads: a click, ArrowRight, `*`, `toggleExpanded` and
-  `v-model:expanded`, also at the start. A Node has at most one load at a time, and a collapse
-  does not cancel it.
+- Every way to expand one Node loads it, for example a click, ArrowRight, `toggleExpanded`, a hover
+  during a drag, or `v-model:expanded`, also at the start. `*` and `expandAll` skip an Unloaded Parent
+  Node, so that one action does not start a load for each Node of a level. A Node has at most one load
+  at a time, and a collapse does not cancel it.
 - The Node expands at once. Until the promise settles, the Expander shows a spinner, the row has
   `aria-busy="true"`, and the slots receive `loading: true`.
 - A rejection collapses the Node, and the next expansion loads again. Until then the Expander shows
@@ -135,7 +136,7 @@ The model follows `multiple` and `itemValue`, as in `Select`:
 - Enter, Space or a click selects. By default the arrow keys move the focus only, so a watcher
   on `v-model` does not run on each arrow key. `selectionBehavior: 'replace'` changes this.
 - A plain click on a Parent Node row selects it and toggles it. A click on the Expander only
-  expands or collapses it. See [Clicks](#clicks).
+  expands or collapses it. See [Clicks and Enter](#clicks-and-enter).
 - In `multiple`, each Node toggles on its own. Selecting a Parent Node does not select its
   children, and selecting all children does not select the parent.
 - `:select-parents="false"` makes a picker of Leaf Nodes. A Parent Node then has no
@@ -248,7 +249,7 @@ const selected = ref<string[]>(['main'])
 - A Value that matches no Node in `items` stays in `v-model`, after the others. A filtered
   `items` does not clear it.
 
-### Clicks
+### Clicks and Enter
 
 A plain click on a Parent Node row also expands or collapses it. `:expand-on-click="false"`
 turns this off. These clicks never expand, whatever the prop says:
@@ -259,12 +260,13 @@ turns this off. These clicks never expand, whatever the prop says:
 A click on a Node that cannot be selected always expands or collapses it. Otherwise the click
 does nothing.
 
-`rowClick` and `expanderClick` fire before the Tree acts. Call `event.preventDefault()` in the
-handler to cancel the default:
+`activate` fires for a plain click on a row and for `Enter`, so an action works with the pointer and
+the keyboard. It fires before the Tree acts. Call `event.preventDefault()` in the handler to cancel
+the default:
 
 ```vue
 <script setup lang="ts">
-import type { TreeClickPayload } from '~/components/base/tree/Tree.vue'
+import type { TreeActivatePayload } from '~/components/base/tree/Tree.vue'
 import Tree from '~/components/base/tree/Tree.vue'
 
 interface Page { id: string, label: string, url?: string }
@@ -272,7 +274,7 @@ interface Page { id: string, label: string, url?: string }
 const items: Page[] = [{ id: 'docs', label: 'Docs', url: '/docs' }]
 const selected = ref<string | null>(null)
 
-function onRowClick({ node, event }: TreeClickPayload<Page>) {
+function onActivate({ node, event }: TreeActivatePayload<Page>) {
   if (!node.item.url) return
   // Navigates instead of selecting.
   event.preventDefault()
@@ -281,9 +283,24 @@ function onRowClick({ node, event }: TreeClickPayload<Page>) {
 </script>
 
 <template>
-  <Tree v-model="selected" :items="items" item-value="id" aria-label="Pages" @row-click="onRowClick" />
+  <Tree v-model="selected" :items="items" item-value="id" aria-label="Pages" @activate="onActivate" />
 </template>
 ```
+
+| Gesture | `activate` | Default |
+| --- | --- | --- |
+| Click on a row | Yes | Selects the Node, and toggles it as `expandOnClick` says. |
+| `Enter` | Yes | Selects the Node. Toggles a Parent Node that cannot be selected. |
+| `Space` | No | As `Enter`. |
+| Click on the checkbox | No | Selects the Node. |
+| Click or `Enter` with Ctrl or Shift | No | Changes the selection. Toggles a Parent Node that cannot be selected. |
+| Any gesture on a disabled Node | No | Toggles a Parent Node. |
+
+A Tree without `v-model` emits `activate` too. A click that a control in the row canceled does not
+reach the Tree: a `NuxtLink` cancels its own click, so the row does not act as well.
+
+`expanderClick` fires for a click on the Expander, and `event.preventDefault()` cancels the
+expansion.
 
 ## Moves
 
@@ -340,6 +357,58 @@ which returns the children array of an Item.
 Under `cascade` with `selectParents`, a Node moved into a Parent Node that the model holds shows
 as selected: a Parent Node in the model counts as every enabled leaf below it.
 
+### A Move without a drag
+
+Some users cannot drag and have no keyboard, so give them another way to move a Node, such as a menu
+in the row. `moveNodes` does what a drop does: it uses the same rules, emits the same `move` event,
+announces the result and focuses the first Moved Node.
+
+```vue
+<script setup lang="ts">
+import type { TreeExposed } from '~/components/base/tree/Tree.vue'
+import type { TreeNode } from '~/components/base/tree/useTree'
+import Tree, { moveTreeItems } from '~/components/base/tree/Tree.vue'
+
+interface Entry { id: string, label: string, children?: Entry[] }
+
+const items = ref<Entry[]>([
+  { id: 'archive', label: 'Archive', children: [] },
+  { id: 'readme', label: 'README.md' },
+])
+const tree = useTemplateRef<TreeExposed>('tree')
+
+function archive(node: TreeNode<Entry>) {
+  tree.value?.moveNodes([node.key], { key: 'archive', position: 'on' })
+}
+</script>
+
+<template>
+  <Tree ref="tree" :items="items" item-key="id" draggable aria-label="Files" @move="event => moveTreeItems(items, event)">
+    <template #item-trailing="{ node, focused }">
+      <button
+        v-if="node.key !== 'archive'"
+        type="button"
+        :tabindex="focused ? 0 : -1"
+        :aria-label="`Archive ${node.label}`"
+        @click.stop="archive(node)"
+      >
+        <Icon name="ph:archive" />
+      </button>
+    </template>
+  </Tree>
+</template>
+```
+
+`moveNodes` requires `draggable`. It moves all the Nodes or none, and returns `false` when it moves
+nothing: a rule refuses one of the Nodes or the target, or the user runs a Move now. A "Move up" menu is
+in `pages/playground/tree.vue`.
+
+- **Give all the Keys in one call.** When the handler replaces the `items` array, the Tree gets the new
+  array at the next render. A second call before that returns `false`, and the Tree warns in
+  development. Wait for `nextTick()` between two calls.
+- **Change `items` in the handler.** The Tree then reveals the first Moved Node. A page that saves the
+  Move first can put the Node in a collapsed Parent Node later: call `reveal` after that change.
+
 ## Search
 
 `searchQuery` shows only the Matching Nodes and their ancestors. The Tree has no search field:
@@ -347,11 +416,12 @@ render one outside it.
 
 ```vue
 <script setup lang="ts">
+import type { TreeExposed } from '~/components/base/tree/Tree.vue'
 import Tree from '~/components/base/tree/Tree.vue'
 
 const files = [{ id: 'src', label: 'src', children: [{ id: 'src/main.ts', label: 'main.ts' }] }]
 const query = ref('')
-const tree = useTemplateRef<{ matchCount: number }>('tree')
+const tree = useTemplateRef<TreeExposed>('tree')
 </script>
 
 <template>
@@ -397,8 +467,8 @@ const tree = useTemplateRef<{ matchCount: number }>('tree')
 - **No Matching Nodes.** With no Visible Nodes, the Tree renders the `empty` slot, and the root
   takes `tabindex="0"`, so that Tab still reaches the Tree and its message. An empty `items`
   without a search does the same.
-- **Count.** The Tree does not announce the count. `matchCount` on the component instance is the number
-  of Matching Nodes. Announce it in a polite live region, as above.
+- **Count.** The Tree does not announce the count. The exposed `matchCount` is the number of
+  Matching Nodes. Announce it in a polite live region, as above.
 - **Highlight.** A row that the search shows only because a Matching Node is below it has
   `[data-context-node]` and a muted label. The Tree does not mark the matched text, because a
   `filterFn` can match on something other than the Label. Use the `matched` slot prop and the
@@ -446,19 +516,19 @@ example after `moveTreeItems`.
 | `itemLabel` | `keyof I \| (item) => string` | `'label'` | See [Items and Nodes](#items-and-nodes). |
 | `itemValue` | `keyof I \| (item) => V` | the whole Item | What `v-model` holds. See [Gotchas](#gotchas). |
 | `itemKey` | `keyof I \| (item) => Key` | `itemValue` | Identity. See [Items and Nodes](#items-and-nodes). |
-| `itemDisabled` | `keyof I \| (item) => boolean` | — | See [Selection](#selection). |
+| `itemDisabled` | `keyof I \| (item) => boolean` | — | The Node cannot be selected and emits no `activate`. See [Selection](#selection). |
 | `itemHasChildren` | `keyof I \| (item) => boolean` | — | Marks an Unloaded Parent Node. See [Children on demand](#children-on-demand). |
 | `loadChildren` | `(node, { signal }) => Promise<void>` | — | Loads the children of an Unloaded Parent Node. See [Children on demand](#children-on-demand). |
 | `multiple` | `boolean` | `false` | Several Nodes can be selected, and `v-model` becomes an array. |
 | `selectParents` | `boolean` | `true` | Parent Nodes can be selected. |
 | `selectionBehavior` | `'toggle' \| 'replace'` | `'toggle'` | How a plain click changes the selection. See [Selection Behavior](#selection-behavior). |
-| `expandOnClick` | `boolean` | `true` | A plain click on a Parent Node row also expands or collapses it. See [Clicks](#clicks). |
+| `expandOnClick` | `boolean` | `true` | A plain click on a Parent Node row also expands or collapses it. See [Clicks and Enter](#clicks-and-enter). |
 | `checkboxes` | `boolean` | `false` | Shows a checkbox on each row. See [Checkboxes](#checkboxes). |
 | `cascade` | `boolean` | `false` | A selection change on a Parent Node applies to the Nodes below it. See [Cascade](#cascade). |
 | `draggable` | `boolean` | `false` | The user can move Nodes. See [Moves](#moves). |
 | `itemDraggable` | `keyof I \| (item) => boolean` | `true` | The Node can move. See [Moves](#moves). |
 | `canDrop` | `(nodes, target) => boolean` | — | Return `false` to refuse a Drop Target. The Tree calls it many times, also for each Drop Target that an arrow key passes, so keep it fast. `parentOf(target)` gives the new parent. |
-| `moveMessages` | `Partial<TreeMoveMessages<I>>` | In the language of the app | Replaces the live-region texts of a keyboard Move, and the drag image of several Nodes. The defaults are in `i18n/locales`, under `tree`. |
+| `moveMessages` | `Partial<TreeMoveMessages<I>>` | In the language of the app | Replaces the texts of a Move: the hint, the live region, and the drag image of several Nodes. The defaults are in `i18n/locales`, under `tree`. |
 | `virtual` | `boolean \| { rowHeight?: number, overscan?: number }` | `false` | Renders only the rows in view. See [Virtual mode](#virtual-mode). |
 | `searchQuery` | `string` | — | Shows only the Matching Nodes and their ancestors. See [Search](#search). |
 | `filterFn` | `(item, query) => boolean` | Label contains, ignoring case, accents and the kana script | Matches an Item against the trimmed Search Query. See [Search](#search). |
@@ -472,9 +542,9 @@ example after `moveTreeItems`.
 | --- | --- | --- |
 | `update:modelValue` | `V \| null`, or `V[]` with `multiple` | The selection changes. |
 | `update:expanded` | `Key[]` | A Parent Node expands or collapses. |
-| `rowClick` | `{ node, event }` | A row or its checkbox is clicked, before the Tree acts. `event.preventDefault()` cancels the selection and the expansion. |
+| `activate` | `{ node, event }` | A plain click on a row or `Enter`, before the Tree acts. `event.preventDefault()` cancels the selection and the expansion. See [Clicks and Enter](#clicks-and-enter). |
 | `expanderClick` | `{ node, event }` | The Expander is clicked, before the Tree acts. `event.preventDefault()` cancels the expansion. |
-| `move` | `{ nodes, target, parent, index }` | A drop changes the place of the Moved Nodes. Change `items` in the handler. See [Moves](#moves). |
+| `move` | `{ nodes, target, parent, index }` | A drop or `moveNodes` changes the place of the Moved Nodes. Change `items` in the handler. See [Moves](#moves). |
 
 ## Slots
 
@@ -570,8 +640,51 @@ const pinned = ref<Key[]>([])
   out of the Tree. Without it, every button of every row is a tab stop.
 - **Name the control after its Node.** A list of ten buttons with the name "Pin" does not tell a
   screen reader user which is which.
+- **The name of a control is also in the name of its row.** A screen reader reads the row as
+  "README.md Pin README.md". A test that finds a row by its exact name must include it.
 - **A control can use an arrow key itself.** Call `event.preventDefault()` in its `keydown`
   handler, and the Tree ignores the key.
+
+## Exposed
+
+A template ref gives these members. A generic component has no useful instance type, so give
+`useTemplateRef` the type `TreeExposed`, which `Tree.vue` exports.
+
+| Member | Type | What it does |
+| --- | --- | --- |
+| `matchCount` | `number` | The number of Matching Nodes. 0 without a search. |
+| `focus` | `(key?: Key) => void` | Focuses the row of the Node, or of its nearest ancestor that is a Visible Node. Without a Key, focuses the row that Tab enters. |
+| `reveal` | `(key: Key, options?: { focus?: boolean }) => Promise<boolean>` | Expands the ancestors of the Node, scrolls to it and focuses it. `{ focus: false }` leaves focus where it is. |
+| `expandAll` | `() => void` | Expands every Parent Node, except the Unloaded Parent Nodes. |
+| `collapseAll` | `() => void` | Collapses every Parent Node. |
+| `moveNodes` | `(keys: Key[], target: { key: Key, position: 'before' \| 'after' \| 'on' }) => boolean` | Moves the Nodes as a drop does. Returns `false` when nothing moves. See [A Move without a drag](#a-move-without-a-drag). |
+
+```vue
+<script setup lang="ts">
+import type { TreeExposed } from '~/components/base/tree/Tree.vue'
+import Tree from '~/components/base/tree/Tree.vue'
+
+const items = [{ id: 'src', label: 'src', children: [{ id: 'main', label: 'main.ts' }] }]
+const tree = useTemplateRef<TreeExposed>('tree')
+</script>
+
+<template>
+  <button type="button" @click="tree?.reveal('main')">
+    Show main.ts
+  </button>
+  <button type="button" @click="tree?.expandAll()">
+    Expand all
+  </button>
+  <Tree ref="tree" :items="items" item-key="id" aria-label="Files" />
+</template>
+```
+
+- **`reveal` resolves to `false`** when the Tree cannot reveal the Node: it is not loaded, a search hides
+  it, or the page does not accept the change of `expanded` by the next render. When the promise resolves to `true`, the row is in
+  the document, in virtual mode too.
+- **`reveal`, `expandAll` and `collapseAll` write `expanded`,** as a click does. During a search, they
+  change only the expansion of the search.
+- **In a disabled Tree,** `focus` and `moveNodes` do nothing, and `reveal` does not move focus.
 
 ## Keyboard
 
@@ -584,8 +697,9 @@ are all Expanded.
 | `ArrowRight` | On a collapsed Parent Node, expands it. On an Expanded one, moves to its first child. |
 | `ArrowLeft` | On an Expanded Parent Node, collapses it. Otherwise moves to the parent. |
 | `Home` / `End` | Moves to the first or last Visible Node. |
-| `Enter` / `Space` | Selects the Node, as a click does. On a Node that cannot be selected, toggles a Parent Node. |
-| `*` | Expands every Parent Node among the siblings of the Focused Node. |
+| `Enter` | Emits `activate`, then selects the Node. On a Node that cannot be selected, toggles a Parent Node. |
+| `Space` | As `Enter`, without `activate`. |
+| `*` | Expands the Focused Node and every Parent Node among its siblings, except the Unloaded Parent Nodes. |
 | Printable characters | Typeahead: moves to the next Visible Node whose Label starts with the typed text, ignoring case, accents and the kana script. Inside a Typeahead buffer, Space is part of the typed text and does not select. |
 
 In a right-to-left Tree (`direction: rtl`), `ArrowLeft` and `ArrowRight` swap, during a Move
@@ -609,7 +723,7 @@ Under `replace`, Ctrl with Shift adds the Range to the selection instead of repl
 `Ctrl+Shift+click` does. This holds for `Ctrl+Shift+Space`, the arrow keys, `Home` and `End`.
 Under `toggle`, Ctrl with Shift is the same as Shift.
 
-Enter does what Space does, with the same modifiers. On macOS, ⌘ replaces Ctrl, and macOS
+With a modifier, Enter does what Space does. On macOS, ⌘ replaces Ctrl, and macOS
 keeps `⌘+Space` for Spotlight, so the page never receives it. Use `⌘+Enter` to toggle one
 Node there.
 
@@ -644,11 +758,11 @@ and the result. `Escape` does not reach a Popover or a dialog around the Tree du
 - Under `cascade`, every row has `aria-checked` and none has `aria-selected`, because only
   `aria-checked` has `mixed` for a Partly Selected Node. Every Parent Node has it, whatever
   `selectParents` says. A screen reader then announces "checked" and not "selected".
-- **Focus.** The Tree roves real DOM focus. It is one tab stop: Tab enters at the Selected
-  Node, or at the nearest ancestor of a hidden Selected Node that is a Visible Node, or at the
-  first Visible Node. In `multiple`, the first Selected Node in tree order counts. A Selected Node
-  without `aria-selected` does not count. Under `cascade`, a Partly Selected Node does not
-  count.
+- **Focus.** The Tree roves real DOM focus. It is one tab stop. Tab enters at the Selected Node.
+  Without one, Tab enters at the Node that had focus last, and the first time at the first Visible
+  Node. When the Node is hidden, its nearest ancestor that is a Visible Node takes its place. In
+  `multiple`, the first Selected Node in tree order counts. A Selected Node without `aria-selected`
+  does not count. Under `cascade`, a Partly Selected Node does not count.
 - When the Focused Node stops being visible (its parent collapses, its Item leaves `items`, or
   a search hides it), focus moves to its nearest ancestor that is a Visible Node, else to the
   first Visible Node. With no Visible Node, focus moves to the root, which then has
@@ -661,8 +775,13 @@ and the result. `Escape` does not reach a Popover or a dialog around the Tree du
   so a screen reader announces "selected" and not "checked".
 - **Moves.** APG defines no keys for a Move in a tree. The Tree keeps one tab stop and uses
   `Ctrl+X`, then the arrow keys, as a file manager does. The live region announces each step.
-- **Live region.** A polite region after the root announces the steps of a keyboard Move, the loads
-  that still run after 500 ms, and the loads that failed. Its texts are in the language of the app.
+- **Move hint.** While a Move can start, `aria-describedby` of the root names a hidden text with the
+  key: "Press Ctrl+X to move an item". Your own `aria-describedby` stays, before it. A user who sees
+  the page does not see the hint, so name the key beside the Tree too.
+- **WCAG 2.5.7.** A drag needs an alternative with a single pointer, and the Tree cannot know where it
+  belongs on the page. Offer one with `moveNodes`. See [A Move without a drag](#a-move-without-a-drag).
+- **Live region.** A polite region after the root announces the steps of a keyboard Move, the result of
+  `moveNodes`, the loads that still run after 500 ms, and the loads that failed. Its texts are in the language of the app.
   A row whose load failed also has a hidden text, because its warning icon is `aria-hidden`.
 
 ## Styling
@@ -683,6 +802,7 @@ Expander stop under `prefers-reduced-motion: reduce`.
 | `[data-load-failed]` on a row | The last load of the Node failed. The next load of the Node clears it. `.tree-expander-failed` is its warning icon. |
 | `[data-context-node]` on a row | The row of a Context Node: a search shows it only because a Matching Node is below it. Its label is muted. |
 | `data-slot="tree-empty"` | The `empty` slot, inside the root. |
+| `data-slot="tree-move-hint"` | The hidden text that names the key of a Move, after the root. |
 | `data-slot="tree-status"` | The live region, after the root. |
 | `.tree-drop-line` | The line of a before or after Drop Target in a virtual Tree. |
 | `.tree-drag-chip` | The drag image of several Moved Nodes. |

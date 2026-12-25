@@ -36,6 +36,10 @@ array.
 - **"On" a Parent Node puts the Moved Nodes after its last child.** "Before" and "after" a child
   already give an exact place.
 - **A Move never writes the model.** Values do not change, so the Selected Nodes stay selected.
+- **`moveNodes` starts a Move from the page.** It uses the same rules and emits the same `move`, so a
+  consumer writes one handler. A drag needs an alternative with a single pointer (WCAG 2.5.7). The
+  Tree does not render one, because a menu in each row is a decision of the page. `TransferList`
+  renders its own (ADR-0025), because it has a handle for it.
 - **One Tree only.** A drag from another Tree, a `DragList` or the desktop is not a Move.
 
 ## Cost of reversal

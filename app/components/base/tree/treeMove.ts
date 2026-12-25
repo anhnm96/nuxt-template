@@ -15,6 +15,12 @@ export interface TreeDropTarget<I> {
   position: TreeDropPosition
 }
 
+/** A Drop Target by Key, so that it survives a new build of `items`. */
+export interface TreeDropTargetByKey {
+  key: Key
+  position: TreeDropPosition
+}
+
 /** The payload of the `move` event. See ADR-0021. */
 export interface TreeMoveEvent<I> {
   /** The Moved Nodes, in tree order. */

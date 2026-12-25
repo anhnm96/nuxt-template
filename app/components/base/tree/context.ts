@@ -85,6 +85,8 @@ export interface TreeContext {
   onExpanderClick: (node: TreeNode<any>, event: MouseEvent) => void
   toggleExpanded: (node: TreeNode<any>) => void
   toggleSelected: (node: TreeNode<any>) => void
+  /** While `true`, an expansion has no animation. Not reactive: a row reads it in the render that expands it. */
+  isRevealing: () => boolean
   /** The row or a control in it takes focus. */
   onRowFocus: (node: TreeNode<any>, event: FocusEvent) => void
   /** The Tree moves DOM focus, so it must find the row element of a Key. */

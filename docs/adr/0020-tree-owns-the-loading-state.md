@@ -30,6 +30,8 @@ In both options, `items` stays the only source of the data. The Tree never store
 - **The Expanded state starts a load, from any source.** A click, a key, `toggleExpanded` and
   `v-model:expanded` all start it. One Key has at most one load at a time. A collapse does not
   cancel a load.
+- **An action on many Nodes does not start a load.** The `*` key and `expandAll` skip the Unloaded
+  Parent Nodes, because one action must not send a request for each Node of a level.
 - **The Node expands at once.** The row has `aria-busy="true"` and the Expander shows a spinner
   until the promise settles, so the user and a screen reader know that something happens.
 - **A rejection collapses the Node.** It stays an Unloaded Parent Node, so the next expansion

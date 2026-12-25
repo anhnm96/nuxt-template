@@ -28,7 +28,7 @@ export interface UseTreeSelectionOptions<I> {
 interface Anchor<I> {
   /**
    * The Node object and not its Key, so that it resolves to its nearest Visible ancestor when
-   * it is hidden or its Item leaves `items`. The same pattern as `focusedNode` in `Tree.vue`.
+   * it is hidden or its Item leaves `items`. The same pattern as `focusedNode` in `useTreeFocus`.
    */
   node: TreeNode<I>
   /** A gesture gave the Node its state. Otherwise the Node only had focus. */
@@ -157,13 +157,13 @@ export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
   }
 
   /**
-   * A click on a row or its checkbox, or Enter and Space on the Focused Node. `origin` is the
-   * Node that had focus before the gesture.
+   * A press: a click on a row or its checkbox, or Enter and Space on the Focused Node. `origin` is
+   * the Node that had focus before the gesture.
    *
    * Returns `false` and changes nothing when `node` cannot be selected, so that the caller can
    * toggle it instead. A target that cannot be selected never makes a Range.
    */
-  function activate(node: TreeNode<I>, mods: GestureModifiers, origin: TreeNode<I> | null | undefined): boolean {
+  function press(node: TreeNode<I>, mods: GestureModifiers, origin: TreeNode<I> | null | undefined): boolean {
     if (!tree.canSelect(node)) return false
     if (!isMultiple()) {
       replaceWith(node)
@@ -224,5 +224,5 @@ export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
     setNodes(nodes, start.isChosen && tree.canSelect(start.node) ? tree.isSelected(start.node) : true)
   }
 
-  return { activate, followFocus, toggleSelected }
+  return { press, followFocus, toggleSelected }
 }

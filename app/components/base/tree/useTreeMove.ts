@@ -1,6 +1,6 @@
 import type { Ref } from 'vue'
 import type { TreeRowLayout } from './rowLayout'
-import type { TreeDropPosition, TreeDropTarget, TreeMoveEvent } from './treeMove'
+import type { TreeDropPosition, TreeDropTarget, TreeDropTargetByKey, TreeMoveEvent } from './treeMove'
 import type { TreeNode, useTree } from './useTree'
 import type { TreeMoveMessages } from './useTreeMessages'
 import { closestElement, dragLeaveTarget, suspendScrollAnchoring } from '~/components/base/dnd/context'
@@ -10,7 +10,7 @@ import { isParent } from './useTree'
 
 export interface UseTreeMoveOptions<I> {
   tree: ReturnType<typeof useTree<I>>
-  /** `draggable` is set, and the Tree is not disabled. */
+  /** A Move can start: `draggable` is set, the Tree is not disabled, and no search runs. */
   enabled: () => boolean
   /** The Node can be one of the Moved Nodes. */
   canMove: (node: TreeNode<I>) => boolean
@@ -22,17 +22,12 @@ export interface UseTreeMoveOptions<I> {
   /** Read at each use, because the `virtual` prop can change. */
   layout: () => TreeRowLayout<I>
   keyOfRow: (el: Element) => Key | undefined
-  focusNode: (node: TreeNode<I>) => void
+  /** Focuses the first Moved Node after a Move. See `focusMoved` of `useTreeFocus`. */
+  focusMoved: (key: Key, isMoved: () => boolean) => void
   onMove: (event: TreeMoveEvent<I>) => void
 }
 
-/** A Drop Target by Key, so that it survives a new build of `items`. */
-interface DropTargetRef {
-  key: Key
-  position: TreeDropPosition
-}
-
-function isSameTarget<I>(ref: DropTargetRef | null | undefined, target: TreeDropTarget<I> | null | undefined) {
+function isSameTarget<I>(ref: TreeDropTargetByKey | null | undefined, target: TreeDropTarget<I> | null | undefined) {
   return ref?.key === target?.node.key && ref?.position === target?.position
 }
 
@@ -40,15 +35,16 @@ function isSameTarget<I>(ref: DropTargetRef | null | undefined, target: TreeDrop
 const HOVER_EXPAND_MS = 800
 
 /**
- * A Move with the pointer or the keyboard. It keeps the Moved Nodes and the Drop Target as Keys,
+ * A Move with the pointer, the keyboard or `moveNodes`. It keeps the Moved Nodes and the Drop Target as Keys,
  * so that they survive a new build of `items`, and it keeps no Node after a Move ends. It never
  * changes `items`. See ADR-0021.
  */
 export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
   const { tree, announce } = options
 
-  const activeMove = shallowRef<{ keys: Key[], mode: 'pointer' | 'keyboard' } | null>(null)
-  const target = shallowRef<DropTargetRef | null>(null)
+  /** `method` is a Move from `moveNodes`, which starts and ends in one call. */
+  const activeMove = shallowRef<{ keys: Key[], mode: 'pointer' | 'keyboard' | 'method' } | null>(null)
+  const target = shallowRef<TreeDropTargetByKey | null>(null)
   /** A primitive, so that a row whose Key it is not re-renders only when the Key changes. */
   const dropTargetKey = computed(() => target.value?.key)
   const isKeyboardMove = computed(() => activeMove.value?.mode === 'keyboard')
@@ -98,6 +94,30 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
     return true
   }
 
+  /**
+   * The build of `items` that the last `move` event came from, in the tick of that event. A second
+   * Move from it would count the places from before the first one.
+   */
+  let emittedBuild: TreeNode<I>[] | null = null
+
+  /** See `TreeExposed`. */
+  function moveNodes(keys: Key[], to: TreeDropTargetByKey) {
+    // The user runs a Move now, and only the user ends it.
+    if (activeMove.value) return false
+    if (tree.roots.value === emittedBuild) {
+      if (isDev) console.warn('[Tree] `moveNodes` moved nothing, because the Tree does not have the `items` of the last Move yet. Give all the Keys in one call, or wait for `nextTick()`.')
+      return false
+    }
+    const wanted = new Set(keys)
+    const nodes = topmostNodes(tree.nodeByKey.value.values(), node => wanted.has(node.key))
+    // The caller named these Nodes, so a Move of only some of them would be a surprise.
+    const isKnown = keys.every(key => tree.nodeByKey.value.has(key))
+    if (!nodes.length || !isKnown || !nodes.every(canDrag)) return false
+    activeMove.value = { keys: nodes.map(node => node.key), mode: 'method' }
+    target.value = to
+    return commit()
+  }
+
   // ------------------------------------------------------------------ move
 
   let releaseAnchoring: (() => void) | undefined
@@ -110,7 +130,7 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
    * The result of `isAllowed` for the last Drop Target under the pointer. `dragover` repeats
    * while the pointer rests, and `canDrop` is a consumer function.
    */
-  let lastVerdict: (DropTargetRef & { allowed: boolean }) | null = null
+  let lastVerdict: (TreeDropTargetByKey & { allowed: boolean }) | null = null
   /**
    * The Key that a keyboard step starts from when the Drop Target is not in the list of Drop
    * Targets: the Focused Node at the start, then the Node of a Drop Target that left the list.
@@ -146,24 +166,29 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
     target.value = next && { key: next.node.key, position: next.position }
   }
 
-  /** Emits `move` for the Drop Target, and ends the Move. */
+  /** Emits `move` for the Drop Target, and ends the Move. Returns `false` when the Move changes nothing. */
   function commit() {
     const nodes = movedNodes()
     const dropTarget = resolvedTarget()
     // `canDrop` can read state that changed after the user chose the Drop Target.
     const placement = dropTarget && isAllowed(dropTarget) && placementOf(nodes, dropTarget, tree.roots.value)
-    if (!dropTarget || !placement) return cancel()
-    const isKeyboard = isKeyboardMove.value
+    if (!dropTarget || !placement) {
+      cancel()
+      return false
+    }
+    // The user sees the drop of a pointer Move at the pointer.
+    const isAnnounced = activeMove.value?.mode !== 'pointer'
     end()
+    const build = tree.roots.value
+    emittedBuild = build
     options.onMove({ nodes, target: dropTarget, ...placement })
-    if (dropTarget.position === 'on') tree.setExpanded([dropTarget.node], true)
-    if (isKeyboard) announce(options.messages().drop(nodes, dropTarget))
-    // The consumer changes `items` in the handler, and the rows render at the next tick.
-    const key = nodes[0]!.key
     nextTick(() => {
-      const moved = tree.nodeByKey.value.get(key)
-      if (moved) options.focusNode(moved)
+      emittedBuild = null
     })
+    if (dropTarget.position === 'on') tree.setExpanded([dropTarget.node], true)
+    if (isAnnounced) announce(options.messages().drop(nodes, dropTarget))
+    options.focusMoved(nodes[0]!.key, () => tree.roots.value !== build)
+    return true
   }
 
   // A new build of `items` can remove a Moved Node, and the Move then has no meaning. It can also
@@ -450,8 +475,8 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
     return true
   }
 
-  /** Focus is no longer on a row: it is on a control in a row, or outside the Tree. */
-  function onFocusLeave() {
+  /** Cancels a keyboard Move: its keys now belong to a control in a row, or to an element outside the Tree. */
+  function onRowLeave() {
     if (isKeyboardMove.value) cancel()
   }
 
@@ -474,6 +499,7 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
     dropTarget: readonly(target),
     dragSourceKey: readonly(dragSourceKey),
     canDrag,
+    moveNodes,
     isMoving,
     isInsideMove,
     dropPositionOf,
@@ -483,6 +509,6 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
     onDrop,
     onDragend,
     onKeydown,
-    onFocusLeave,
+    onRowLeave,
   }
 }

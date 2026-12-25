@@ -3,7 +3,7 @@ import type { TreeNode, useTree } from './useTree'
 import { scrollerOf } from '~/components/base/dnd/context'
 
 /**
- * Where the rows of the Visible Nodes are, for a Move. A nested Tree reads its rows from the
+ * Where the rows of the Visible Nodes are, for a Move and for a scroll to a Node. A nested Tree reads its rows from the
  * document. A virtual Tree computes them from its layout, because a row can be one that is not
  * rendered. Terms in Title Case are defined in CONTEXT.md.
  */

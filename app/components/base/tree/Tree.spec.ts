@@ -1,5 +1,7 @@
+import type { VueWrapper } from '@vue/test-utils'
+import type { TreeDropTargetByKey, TreeExposed } from './Tree.vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createSSRApp, defineComponent, h, nextTick, reactive, ref } from 'vue'
+import { createSSRApp, defineComponent, h, nextTick, reactive, ref, shallowRef } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { isApplePlatform, readModifiers } from '~/utils/modifiers'
 import { testI18n } from '../../../../tests/utils/i18n'
@@ -44,7 +46,7 @@ function attach(locale?: 'en' | 'ja') {
   return { attachTo: document.body, global: { plugins: [testI18n(locale)] } }
 }
 
-const mounted: { unmount: () => void }[] = []
+const mounted: VueWrapper<any>[] = []
 
 afterEach(() => {
   while (mounted.length) mounted.pop()!.unmount()
@@ -98,6 +100,15 @@ function row(label: string, index = 0) {
   return found[index]
 }
 
+function checkbox(label: string) {
+  return row(label).querySelector<HTMLElement>('[data-slot="tree-checkbox"]')!
+}
+
+/** The rows with `tabindex="0"`. */
+function tabStops() {
+  return rows().filter(el => el.tabIndex === 0)
+}
+
 function labels() {
   return rows().map(el => el.querySelector('[data-slot="tree-label"]')?.textContent?.trim())
 }
@@ -118,6 +129,11 @@ async function pressWith(key: string, init: KeyboardEventInit = {}) {
 }
 
 const press = (key: string) => pressWith(key)
+
+/** The template ref of the Tree that a test mounted last. */
+function exposed() {
+  return mounted.at(-1)!.findComponent(Tree).vm as unknown as TreeExposed
+}
 
 /** The text of the live region. */
 const announcement = () => document.querySelector('[role="status"]')!.textContent!.trim()
@@ -159,7 +175,7 @@ describe('Tree — structure', () => {
 
   it('has one tab stop, on the first Node by default', () => {
     mountTree()
-    expect(rows().filter(el => el.tabIndex === 0).map(el => el.textContent?.trim())).toEqual(['Movies'])
+    expect(tabStops().map(el => el.textContent?.trim())).toEqual(['Movies'])
   })
 })
 
@@ -413,6 +429,238 @@ describe('Tree — focus', () => {
   })
 })
 
+describe('Tree — the tab stop after focus leaves', () => {
+  /** Moves focus to a button outside the Tree. */
+  async function leaveTree() {
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    outside.focus()
+    await nextTick()
+  }
+
+  it('returns to the last Focused Node when no Node is selected', async () => {
+    mountTree({ model: null })
+    await focusRow('Music')
+    await leaveTree()
+    expect(tabStops()).toEqual([row('Music')])
+  })
+
+  it('returns to the Selected Node when there is one', async () => {
+    mountTree({ model: 'passwords', props: { itemValue: 'id' } })
+    await focusRow('Music')
+    await leaveTree()
+    expect(tabStops()).toEqual([row('passwords.txt')])
+  })
+
+  it('returns to the nearest ancestor of a hidden last Focused Node that is a Visible Node', async () => {
+    const { expanded } = mountTree({ expanded: ['movies', 'action'] })
+    await focusRow('2000s')
+    await leaveTree()
+    expanded.value = []
+    await nextTick()
+    expect(tabStops()).toEqual([row('Movies')])
+  })
+})
+
+describe('Tree — a Node that changes its parent', () => {
+  function mountMoving() {
+    const items = ref(makeItems())
+    mountTree({
+      expanded: ['movies'],
+      props: {
+        get items() {
+          return items.value
+        },
+      },
+    })
+    /** Puts `Action` into `Music`, which is collapsed. */
+    async function moveAction() {
+      const [movies, music] = makeItems()
+      const action = movies!.children!.shift()!
+      music!.children!.push(action)
+      items.value = [movies!, music!]
+      await nextTick()
+      await nextTick()
+    }
+    return { moveAction }
+  }
+
+  it('moves focus to its new parent and not to the old one', async () => {
+    const { moveAction } = mountMoving()
+    await focusRow('Action')
+    await moveAction()
+    expect(focusedLabel()).toBe('Music')
+  })
+
+  it('puts the tab stop on its new parent when focus is outside', async () => {
+    const { moveAction } = mountMoving()
+    await focusRow('Action')
+    row('Action').blur()
+    await nextTick()
+    await moveAction()
+    expect(tabStops()).toEqual([row('Music')])
+  })
+})
+
+describe('Tree — exposed methods', () => {
+  it('focuses the tab stop without a Key, and a Node with one', async () => {
+    mountTree({ model: 'music', props: { itemValue: 'id' } })
+    exposed().focus()
+    expect(focusedLabel()).toBe('Music')
+    exposed().focus('passwords')
+    expect(focusedLabel()).toBe('passwords.txt')
+  })
+
+  it('focuses the nearest Visible ancestor of a hidden Node, and does nothing for an unknown Key', async () => {
+    mountTree({ expanded: ['movies'] })
+    exposed().focus('gladiator')
+    expect(focusedLabel()).toBe('Action')
+    exposed().focus('nothing')
+    expect(focusedLabel()).toBe('Action')
+  })
+
+  it('focuses the root of an empty Tree, and nothing in a disabled Tree', async () => {
+    const { wrapper } = mountTree({ props: { items: [] } })
+    exposed().focus()
+    expect(document.activeElement).toBe(document.querySelector('[role="tree"]'))
+    wrapper.unmount()
+    mountTree({ props: { disabled: true } })
+    exposed().focus('music')
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('focuses a row that renders later in the same tick', async () => {
+    mountTree()
+    exposed().expandAll()
+    exposed().focus('rock')
+    await nextTick()
+    expect(focusedLabel()).toBe('Rock')
+  })
+
+  it('takes no focus later when a row cannot take it now, as in a hidden Tree', async () => {
+    const items = ref(makeItems())
+    mountTree({
+      props: {
+        get items() {
+          return items.value
+        },
+      },
+    })
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => {})
+    exposed().focus('music')
+    focus.mockRestore()
+    items.value = makeItems()
+    await nextTick()
+    await nextTick()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('scrolls to a Node that already has focus', async () => {
+    mountTree()
+    await exposed().reveal('rock')
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView')
+    await exposed().reveal('rock')
+    expect(scroll.mock.contexts).toEqual([row('Rock')])
+  })
+
+  it('reveals a Node: expands its ancestors and focuses it', async () => {
+    const { expanded } = mountTree({ expanded: ['music'] })
+    expect(await exposed().reveal('gladiator')).toBe(true)
+    expect(expanded.value.toSorted()).toEqual(['action', 'action-2000s', 'movies', 'music'])
+    expect(focusedLabel()).toBe('Gladiator')
+  })
+
+  it('expands without the animation, which would move the row after the scroll', async () => {
+    mountTree()
+    const animates = (label: string) => row(label).closest('transition-stub')!.getAttribute('css')
+    await exposed().reveal('rock')
+    expect(animates('Rock')).toBe('false')
+    await click('Movies')
+    expect(animates('Action')).toBe('true')
+  })
+
+  it('leaves focus and scrolls the row with `focus: false`', async () => {
+    mountTree()
+    const scrolled: Element[] = []
+    vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this)
+    })
+    expect(await exposed().reveal('rock', { focus: false })).toBe(true)
+    expect(scrolled).toEqual([row('Rock')])
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('reveals two Nodes in one tick', async () => {
+    const { expanded } = mountTree()
+    const results = await Promise.all([exposed().reveal('rock'), exposed().reveal('superbad')])
+    expect(results).toEqual([true, true])
+    expect(expanded.value.toSorted()).toEqual(['comedy', 'movies', 'music'])
+    expect(focusedLabel()).toBe('Superbad')
+  })
+
+  it('reveals a Node that arrives or moves in the same tick', async () => {
+    const items = ref(makeItems())
+    mountTree({
+      props: {
+        get items() {
+          return items.value
+        },
+      },
+    })
+    items.value = [...items.value, { id: 'new', label: 'New', children: [{ id: 'child', label: 'Child' }] }]
+    expect(await exposed().reveal('child')).toBe(true)
+    expect(focusedLabel()).toBe('Child')
+    // `Child` is known now, and it gets another parent.
+    items.value = [...makeItems(), { id: 'other', label: 'Other', children: [{ id: 'child', label: 'Child' }] }]
+    expect(await exposed().reveal('child')).toBe(true)
+    expect(labels().slice(-2)).toEqual(['Other', 'Child'])
+  })
+
+  it('resolves to `false` for an unknown Key and when the parent refuses the expansion', async () => {
+    mountTree({ props: { 'expanded': [], 'onUpdate:expanded': () => {} } })
+    expect(await exposed().reveal('rock')).toBe(false)
+    expect(await exposed().reveal('nothing')).toBe(false)
+    expect(labels()).toEqual(['Movies', 'Music', 'passwords.txt'])
+  })
+
+  it('does not change the expansion for a Node that a search hides', async () => {
+    mountTree({ props: { searchQuery: 'superbad' } })
+    exposed().collapseAll()
+    await nextTick()
+    // `Movies` is above the hidden Node, and it must not expand.
+    expect(await exposed().reveal('gladiator')).toBe(false)
+    expect(labels()).toEqual(['Movies'])
+  })
+
+  it('reveals a Node below a Matching Node during a search', async () => {
+    mountTree({ props: { searchQuery: 'music' } })
+    // `Music` has no Matching Node below it, so it shows its children when it expands.
+    expect(await exposed().reveal('rock')).toBe(true)
+    expect(focusedLabel()).toBe('Rock')
+  })
+
+  it('expands and collapses every Parent Node', async () => {
+    const { expanded } = mountTree({ expanded: ['music', 'not-loaded-yet'] })
+    exposed().expandAll()
+    await nextTick()
+    expect(labels()).toHaveLength(10)
+    exposed().collapseAll()
+    await nextTick()
+    expect(expanded.value).toEqual([])
+  })
+
+  it('collapses every Parent Node during a search, and keeps `expanded`', async () => {
+    const { expanded } = mountTree({ expanded: ['music'], props: { searchQuery: 'gladiator' } })
+    exposed().collapseAll()
+    await nextTick()
+    expect(labels()).toEqual(['Movies'])
+    exposed().expandAll()
+    await nextTick()
+    expect(labels()).toEqual(['Movies', 'Action', '2000s', 'Gladiator'])
+    expect(expanded.value).toEqual(['music'])
+  })
+})
+
 describe('Tree — rendering', () => {
   /** Counts how often each row calls its `item-label` slot, which runs when the row re-renders. */
   function mountCounting() {
@@ -452,6 +700,10 @@ describe('Tree — rendering', () => {
 /** Ctrl, or ⌘ on an Apple platform, as `readModifiers` reads it. */
 function primaryKey(): KeyboardEventInit {
   return isApplePlatform() ? { metaKey: true } : { ctrlKey: true }
+}
+
+function stubPlatform(platform: string) {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
 }
 
 async function click(target: string | HTMLElement, init: MouseEventInit = {}) {
@@ -628,13 +880,77 @@ describe('Tree — clicks', () => {
     expect(expanded.value).toEqual([])
   })
 
-  it('emits `row-click` before the default, and `preventDefault` cancels it', async () => {
-    const onRowClick = vi.fn(({ event }: { event: MouseEvent }) => event.preventDefault())
-    const { model, expanded } = mountTree({ model: null, props: { onRowClick } })
-    await click('Music')
-    expect(onRowClick).toHaveBeenCalledWith(expect.objectContaining({ node: expect.objectContaining({ key: 'music' }) }))
-    expect(model.value).toBeNull()
-    expect(expanded.value).toEqual([])
+  describe('activate', () => {
+    const key = (call: any[]) => call[0].node.key
+
+    it('fires for a click and for Enter, and then the default runs', async () => {
+      const onActivate = vi.fn()
+      const { model, expanded } = mountTree({ model: null, props: { itemValue: 'id', onActivate } })
+      await click('Music')
+      expect(model.value).toBe('music')
+      expect(expanded.value).toEqual(['music'])
+      await focusRow('passwords.txt')
+      expect((await press('Enter')).defaultPrevented).toBe(true)
+      expect(model.value).toBe('passwords')
+      expect(onActivate.mock.calls.map(key)).toEqual(['music', 'passwords'])
+      expect(onActivate.mock.calls.map(call => call[0].event.type)).toEqual(['click', 'keydown'])
+    })
+
+    it('cancels the selection and the expansion with `preventDefault`', async () => {
+      const onActivate = vi.fn(({ event }: { event: Event }) => event.preventDefault())
+      const { model, expanded } = mountTree({ model: null, props: { onActivate } })
+      await click('Music')
+      await focusRow('Music')
+      await press('Enter')
+      expect(onActivate).toHaveBeenCalledTimes(2)
+      expect(model.value).toBeNull()
+      expect(expanded.value).toEqual([])
+    })
+
+    it('fires in a Tree without `v-model`', async () => {
+      const onActivate = vi.fn()
+      mountTree({ props: { onActivate } })
+      await focusRow('passwords.txt')
+      await press('Enter')
+      expect(onActivate.mock.calls.map(key)).toEqual(['passwords'])
+    })
+
+    it('does not fire for a gesture that only changes the selection', async () => {
+      const onActivate = vi.fn()
+      const { model } = mountTree({ model: [], props: { itemValue: 'id', multiple: true, checkboxes: true, onActivate } })
+      await click(checkbox('Music'))
+      await click('Movies', primaryKey())
+      await click('passwords.txt', { shiftKey: true })
+      await focusRow('Movies')
+      await press(' ')
+      await pressWith('Enter', primaryKey())
+      await pressWith('Enter', { shiftKey: true })
+      expect(model.value).not.toEqual([])
+      expect(onActivate).not.toHaveBeenCalled()
+    })
+
+    it('does not fire for a disabled Node, which still expands', async () => {
+      const onActivate = vi.fn()
+      const { expanded } = mountTree({ expanded: ['movies'], props: { onActivate } })
+      await click('Comedy')
+      expect(expanded.value).toEqual(['movies', 'comedy'])
+      await focusRow('Comedy')
+      await press('Enter')
+      expect(expanded.value).toEqual(['movies'])
+      expect(onActivate).not.toHaveBeenCalled()
+    })
+
+    it('does not fire for a click that a control in the row canceled', async () => {
+      const onActivate = vi.fn()
+      const { model } = mountTree({
+        model: null,
+        props: { onActivate },
+        slots: { 'item-trailing': () => h('a', { href: '#', onClick: (event: Event) => event.preventDefault() }, 'Open') },
+      })
+      await click(row('Music').querySelector('a')!)
+      expect(onActivate).not.toHaveBeenCalled()
+      expect(model.value).toBeNull()
+    })
   })
 
   it('emits `expander-click`, and `preventDefault` cancels the expansion', async () => {
@@ -647,10 +963,6 @@ describe('Tree — clicks', () => {
 })
 
 describe('Tree — checkboxes', () => {
-  function checkbox(label: string) {
-    return row(label).querySelector<HTMLElement>('[data-slot="tree-checkbox"]')
-  }
-
   it('shows a hidden checkbox that follows the selection', () => {
     mountTree({ model: [{ id: 'music' }], props: { multiple: true, checkboxes: true } })
     expect(checkbox('Music')!.getAttribute('aria-hidden')).toBe('true')
@@ -815,7 +1127,7 @@ describe('Tree — controls in a row', () => {
     await nextTick()
     expect(controlOf('music').dataset.focused).toBe('true')
     expect(controlOf('movies').dataset.focused).toBe('false')
-    expect(rows().filter(el => el.tabIndex === 0)).toEqual([row('Music')])
+    expect(tabStops()).toEqual([row('Music')])
   })
 
   it('cancels a keyboard Move when a control takes focus', async () => {
@@ -1017,20 +1329,16 @@ describe('Tree — click origin', () => {
     expect(ids(model)).toEqual(['passwords'])
   })
 
-  it('does not emit `rowClick` for a click with the other platform modifier', async () => {
-    const onRowClick = vi.fn()
-    const { model } = mountTree({ model: [], props: { multiple: true, onRowClick } })
+  it('does not emit `activate` for a click with the other platform modifier', async () => {
+    const onActivate = vi.fn()
+    const { model } = mountTree({ model: [], props: { multiple: true, onActivate } })
     await click('passwords.txt', isApplePlatform() ? { ctrlKey: true } : { metaKey: true })
-    expect(onRowClick).not.toHaveBeenCalled()
+    expect(onActivate).not.toHaveBeenCalled()
     expect(ids(model)).toEqual([])
   })
 })
 
 describe('readModifiers', () => {
-  function stubPlatform(platform: string) {
-    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
-  }
-
   it('reads ⌘ as the primary modifier and ignores Ctrl on an Apple platform', () => {
     stubPlatform('MacIntel')
     expect(readModifiers(new MouseEvent('click', { metaKey: true }))).toEqual({ shift: false, primary: true })
@@ -1067,10 +1375,6 @@ describe('readModifiers', () => {
 
 describe('Tree — Cascade', () => {
   const cascade = { multiple: true, checkboxes: true, cascade: true }
-
-  function checkbox(label: string) {
-    return row(label).querySelector<HTMLElement>('[data-slot="tree-checkbox"]')!
-  }
 
   function state(label: string) {
     return row(label).getAttribute('aria-checked')
@@ -1506,13 +1810,19 @@ describe('Tree — Unloaded Parent Nodes', () => {
     expect(loadChildren).toHaveBeenCalledTimes(2)
   })
 
-  it('loads every sibling in parallel on `*`', async () => {
-    const { loadChildren } = mountRemote()
+  it('skips the Unloaded Parent Nodes on `*` and in `expandAll`', async () => {
+    const { items, loadChildren, expanded } = mountRemote()
+    items.value.push({ id: 'loaded', label: 'Loaded', children: [{ id: 'sub', label: 'Sub', hasChildren: true }] })
+    await nextTick()
     await focusRow('Remote')
     await press('*')
-    expect(loadChildren).toHaveBeenCalledTimes(2)
-    expect(row('Remote').getAttribute('aria-busy')).toBe('true')
-    expect(row('Remote 2').getAttribute('aria-busy')).toBe('true')
+    expect(expanded.value).toEqual(['loaded'])
+    expanded.value = []
+    await nextTick()
+    exposed().expandAll()
+    await nextTick()
+    expect(expanded.value).toEqual(['loaded'])
+    expect(loadChildren).not.toHaveBeenCalled()
   })
 
   it('loads when `v-model:expanded` changes from outside', async () => {
@@ -2073,6 +2383,158 @@ describe('Tree — Move', () => {
     })
   })
 
+  describe('moveNodes', () => {
+    it('moves as a drop does: the event, the live region and focus', async () => {
+      const { items, onMove } = mountMovable()
+      expect(exposed().moveNodes(['rock'], { key: 'passwords', position: 'before' })).toBe(true)
+      expect(onMove.mock.calls[0]![0]).toMatchObject({ nodes: [{ key: 'rock' }], parent: null, index: 2 })
+      await flushPromises()
+      expect(items.map(item => item.id)).toEqual(['movies', 'music', 'rock', 'passwords'])
+      expect(announcement()).toBe('Moved Rock before passwords.txt.')
+      expect(focusedLabel()).toBe('Rock')
+    })
+
+    it('reveals a Node that it moves into a collapsed Parent Node', async () => {
+      mountMovable({ expanded: [] })
+      expect(exposed().moveNodes(['passwords'], { key: 'gladiator', position: 'after' })).toBe(true)
+      await flushPromises()
+      expect(focusedLabel()).toBe('passwords.txt')
+      expect(row('passwords.txt').getAttribute('aria-level')).toBe('4')
+    })
+
+    it('expands an "on" target without the animation, which would move the row after the scroll', async () => {
+      mountMovable({ expanded: [] })
+      exposed().moveNodes(['passwords'], { key: 'music', position: 'on' })
+      await flushPromises()
+      expect(focusedLabel()).toBe('passwords.txt')
+      expect(row('passwords.txt').closest('transition-stub')!.getAttribute('css')).toBe('false')
+    })
+
+    it('moves in tree order, and a Node below another one goes with it', () => {
+      const { onMove } = mountMovable()
+      exposed().moveNodes(['passwords', 'gladiator', 'action'], { key: 'music', position: 'on' })
+      expect(onMove.mock.calls[0]![0].nodes.map((node: any) => node.key)).toEqual(['action', 'passwords'])
+    })
+
+    it.each<[string, Key[], TreeDropTargetByKey, Record<string, any>]>([
+      ['no Key', [], { key: 'music', position: 'on' }, {}],
+      ['an unknown Key', ['rock', 'nothing'], { key: 'movies', position: 'on' }, {}],
+      ['an unknown target', ['rock'], { key: 'nothing', position: 'on' }, {}],
+      ['the same place', ['rock'], { key: 'music', position: 'on' }, {}],
+      ['a target below a Moved Node', ['movies'], { key: 'action', position: 'on' }, {}],
+      ['"on" a Leaf Node', ['rock'], { key: 'passwords', position: 'on' }, {}],
+      ['a Node that `itemDraggable` refuses', ['rock', 'passwords'], { key: 'movies', position: 'on' }, { itemDraggable: (item: Entry) => item.id !== 'rock' }],
+      ['a target that `canDrop` refuses', ['rock'], { key: 'movies', position: 'on' }, { canDrop: () => false }],
+      ['a Tree without `draggable`', ['rock'], { key: 'movies', position: 'on' }, { draggable: false }],
+      ['a disabled Tree', ['rock'], { key: 'movies', position: 'on' }, { disabled: true }],
+      ['a search', ['rock'], { key: 'movies', position: 'on' }, { searchQuery: 'r' }],
+    ])('returns `false` and emits nothing for %s', (_name, keys, target, props) => {
+      const { onMove } = mountMovable({ props })
+      expect(exposed().moveNodes(keys, target)).toBe(false)
+      expect(onMove).not.toHaveBeenCalled()
+      expect(moving()).toEqual([])
+    })
+
+    it('leaves a keyboard Move of the user alone', async () => {
+      const { onMove } = mountMovable()
+      await focusRow('Rock')
+      await cut()
+      expect(exposed().moveNodes(['passwords'], { key: 'movies', position: 'before' })).toBe(false)
+      await flushPromises()
+      expect(moving()).toEqual(['Rock'])
+      expect(onMove).not.toHaveBeenCalled()
+    })
+
+    it('moves nothing until the Tree has the new `items` of the last Move', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const items = shallowRef(['a', 'b', 'c', 'd'].map(id => ({ id, label: id })))
+      const props = {
+        get items() {
+          return items.value
+        },
+        onMove: (event: any) => {
+          moveTreeItems(items.value, event)
+          items.value = [...items.value]
+        },
+      }
+      mountMovable({ props })
+      expect(exposed().moveNodes(['a'], { key: 'd', position: 'after' })).toBe(true)
+      expect(exposed().moveNodes(['b'], { key: 'c', position: 'after' })).toBe(false)
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('`moveNodes`'))
+      await nextTick()
+      expect(exposed().moveNodes(['b'], { key: 'c', position: 'after' })).toBe(true)
+      expect(items.value.map(item => item.id)).toEqual(['c', 'b', 'd', 'a'])
+    })
+
+    it('moves two times in one tick when `items` changes in place', () => {
+      const { items } = mountMovable()
+      expect(exposed().moveNodes(['passwords'], { key: 'movies', position: 'before' })).toBe(true)
+      expect(exposed().moveNodes(['music'], { key: 'movies', position: 'before' })).toBe(true)
+      expect(items.map(item => item.id)).toEqual(['passwords', 'music', 'movies'])
+    })
+
+    it('does not expand the old place when the handler changes nothing', async () => {
+      const { expanded } = mountMovable({ expanded: [], props: { onMove: () => {} } })
+      exposed().moveNodes(['rock'], { key: 'passwords', position: 'after' })
+      await flushPromises()
+      expect(expanded.value).toEqual([])
+      expect(focusedLabel()).toBe('Music')
+    })
+
+    it('focuses the new parent when the handler changes `items` later', async () => {
+      let save = () => {}
+      const { items } = mountMovable({
+        expanded: [],
+        props: {
+          onMove: (event: any) => {
+            save = () => moveTreeItems(items, event)
+          },
+        },
+      })
+      exposed().moveNodes(['passwords'], { key: 'rock', position: 'after' })
+      await flushPromises()
+      expect(focusedLabel()).toBe('passwords.txt')
+      save()
+      await flushPromises()
+      expect(focusedLabel()).toBe('Music')
+    })
+  })
+
+  describe('hint', () => {
+    function description() {
+      const ids = document.querySelector('[role="tree"]')!.getAttribute('aria-describedby')
+      return ids?.split(' ').map(id => document.getElementById(id)?.textContent)
+    }
+
+    it('names the key of a keyboard Move, after the description of the consumer', async () => {
+      const note = document.createElement('p')
+      note.id = 'note'
+      note.textContent = 'Two levels'
+      document.body.append(note)
+      mountMovable({ props: { 'aria-describedby': 'note' } })
+      expect(description()).toEqual(['Two levels', 'Press Ctrl+X to move an item'])
+    })
+
+    it('names the key of an Apple platform', async () => {
+      stubPlatform('MacIntel')
+      mountMovable()
+      await nextTick()
+      expect(description()).toEqual(['Press Command+X to move an item'])
+    })
+
+    it('is not there when no Move can start', async () => {
+      const props = reactive<Record<string, any>>({ searchQuery: 'r' })
+      mountMovable({ props })
+      expect(description()).toBeUndefined()
+      props.searchQuery = ''
+      await nextTick()
+      expect(description()).toHaveLength(1)
+      props.draggable = false
+      await nextTick()
+      expect(description()).toBeUndefined()
+    })
+  })
+
   describe('pointer', () => {
     const ROW = 28
     const INDENT = 16
@@ -2446,6 +2908,15 @@ describe('Tree — virtual', () => {
     expect(tree.scrollTop).toBe(0)
   })
 
+  it('has the row of a revealed Node, with focus, when the promise resolves', async () => {
+    mountLong()
+    expect(await exposed().reveal('n40')).toBe(true)
+    expect(focusedLabel()).toBe('Node 40')
+    expect(await exposed().reveal('n3', { focus: false })).toBe(true)
+    expect(labels()).toContain('Node 3')
+    expect(focusedLabel()).toBe('Node 40')
+  })
+
   it('keeps the row that started a drag', async () => {
     const tree = mountLong({ draggable: true })
     await nextTick()
@@ -2653,8 +3124,8 @@ describe('Tree — search', () => {
   })
 
   it('exposes the number of Matching Nodes', async () => {
-    const { props, wrapper } = mountSearch('2000s')
-    const tree = wrapper.findComponent(Tree).vm as unknown as { matchCount: number }
+    const { props } = mountSearch('2000s')
+    const tree = exposed()
     expect(tree.matchCount).toBe(1)
     props.searchQuery = 'o'
     await settle()
@@ -2713,7 +3184,7 @@ describe('Tree — search', () => {
   it('keeps a Selected Node that the search hides, and a Cascade reaches it', async () => {
     const { model } = mountSearch('music', { model: [], props: { multiple: true, checkboxes: true, cascade: true } })
     expect(labels()).toEqual(['Music'])
-    await click(row('Music').querySelector<HTMLElement>('[data-slot="tree-checkbox"]')!)
+    await click(checkbox('Music'))
     expect(ids(model)).toEqual(['music', 'rock'])
   })
 

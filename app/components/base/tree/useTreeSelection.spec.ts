@@ -65,52 +65,52 @@ function setup(options: SetupOptions = {}) {
   return { node, selection, selected, model, stop: () => scope.stop() }
 }
 
-describe('useTreeSelection — activate', () => {
+describe('useTreeSelection — press', () => {
   it('returns false and changes nothing for a Node that cannot be selected', () => {
     const { node, selection, selected } = setup({ selected: ['a'] })
-    expect(selection.activate(node('c'), shift, node('a'))).toBe(false)
+    expect(selection.press(node('c'), shift, node('a'))).toBe(false)
     expect(selected()).toEqual(['a'])
   })
 
   it('under toggle, gives the Range the new state of the target', () => {
     const { node, selection, selected } = setup()
-    selection.activate(node('a'), plain, null)
-    selection.activate(node('b2'), shift, null)
+    selection.press(node('a'), plain, null)
+    selection.press(node('b2'), shift, null)
     // c is disabled and keeps its state.
     expect(selected()).toEqual(['a', 'b', 'b1', 'b2'])
   })
 
   it('under replace, replaces with the Range on Shift and adds it on Ctrl+Shift', () => {
     const { node, selection, selected } = setup({ behavior: 'replace' })
-    selection.activate(node('a'), plain, null)
-    selection.activate(node('b'), shift, null)
+    selection.press(node('a'), plain, null)
+    selection.press(node('b'), shift, null)
     expect(selected()).toEqual(['a', 'b'])
-    selection.activate(node('d'), ctrl, null)
+    selection.press(node('d'), ctrl, null)
     // The Ctrl+click made d the Anchor Node, so the Range is b2, c and d. c is disabled.
-    selection.activate(node('b2'), ctrlShift, null)
+    selection.press(node('b2'), ctrlShift, null)
     expect(selected()).toEqual(['a', 'b', 'b2', 'd'])
   })
 
   it('keeps the Anchor Node when the parent sorts the Values', () => {
     const { node, selection, selected, model } = setup({ behavior: 'replace' })
-    selection.activate(node('d'), plain, null)
-    selection.activate(node('a'), ctrl, null)
+    selection.press(node('d'), plain, null)
+    selection.press(node('a'), ctrl, null)
     model.value = ['a', 'd']
-    selection.activate(node('b'), shift, null)
+    selection.press(node('b'), shift, null)
     expect(selected()).toEqual(['a', 'b'])
   })
 
   it('forgets the Anchor Node when the parent changes the Values to others', () => {
     const { node, selection, selected, model } = setup({ behavior: 'replace' })
-    selection.activate(node('a'), plain, null)
+    selection.press(node('a'), plain, null)
     model.value = ['d']
-    selection.activate(node('b1'), shift, node('b'))
+    selection.press(node('b1'), shift, node('b'))
     expect(selected()).toEqual(['b', 'b1'])
   })
 
   it('uses `origin` as the Anchor Node when there is none', () => {
     const { node, selection, selected } = setup()
-    selection.activate(node('b1'), shift, node('a'))
+    selection.press(node('b1'), shift, node('a'))
     expect(selected()).toEqual(['a', 'b', 'b1'])
   })
 })
@@ -124,7 +124,7 @@ describe('useTreeSelection — followFocus', () => {
 
   it('makes a Range with Shift when focus does not move', () => {
     const { node, selection, selected } = setup({ behavior: 'replace' })
-    selection.activate(node('b1'), plain, null)
+    selection.press(node('b1'), plain, null)
     selection.followFocus(node('d'), node('d'), shift)
     expect(selected()).toEqual(['b1', 'b2', 'd'])
   })
@@ -137,7 +137,7 @@ describe('useTreeSelection — followFocus', () => {
 
   it('under toggle, gives the passed Nodes the state of the Anchor Node', () => {
     const { node, selection, selected } = setup()
-    selection.activate(node('a'), plain, null)
+    selection.press(node('a'), plain, null)
     selection.followFocus(node('a'), node('b'), shift)
     selection.followFocus(node('b'), node('b1'), shift)
     expect(selected()).toEqual(['a', 'b', 'b1'])
@@ -152,14 +152,14 @@ describe('useTreeSelection — followFocus', () => {
 
   it('under toggle, clears on a walk from a Node that the user cleared', () => {
     const { node, selection, selected } = setup({ selected: ['a', 'b', 'b1'] })
-    selection.activate(node('a'), plain, null)
+    selection.press(node('a'), plain, null)
     selection.followFocus(node('a'), node('b'), shift)
     expect(selected()).toEqual(['b1'])
   })
 
   it('under toggle, clears on a walk after a Range that cleared the Anchor Node', () => {
     const { node, selection, selected } = setup({ selected: ['a', 'b', 'b1', 'b2', 'd'] })
-    selection.activate(node('b'), shift, node('a'))
+    selection.press(node('b'), shift, node('a'))
     selection.followFocus(node('b'), node('b1'), shift)
     expect(selected()).toEqual(['b2', 'd'])
   })
@@ -196,8 +196,8 @@ describe('useTreeSelection — Cascade', () => {
 
   it('gives each Node of a Range the new state, and each Parent Node in it cascades', () => {
     const { node, selection, selected } = setup({ cascade: true, expanded: [] })
-    selection.activate(node('a'), plain, null)
-    selection.activate(node('d'), shift, null)
+    selection.press(node('a'), plain, null)
+    selection.press(node('d'), shift, null)
     // c is disabled and keeps its state.
     expect(selected()).toEqual(['a', 'b', 'b1', 'b2', 'd'])
   })

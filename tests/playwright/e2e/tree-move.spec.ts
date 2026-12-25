@@ -10,8 +10,9 @@ import { expect, test } from '@nuxt/test-utils/playwright'
  * Needs the app running on the host in `playwright.config.ts`.
  */
 
+/** By the text and not by the name, because the name of a row includes the button of its menu. */
 function treeRow(tree: Locator, label: string) {
-  return tree.getByRole('treeitem', { name: label, exact: true })
+  return tree.getByRole('treeitem').filter({ has: tree.page().getByText(label, { exact: true }) })
 }
 
 /** Moves the pointer to `fraction` of the height of the row, in small steps. */
@@ -64,4 +65,21 @@ test('a drop that `canDrop` refuses changes nothing', async ({ page, goto }) => 
   const section = page.locator('section').filter({ has: tree })
   await expect(section.getByText('last move:', { exact: true })).toBeVisible()
   await expect(treeRow(tree, 'README.md')).toHaveAttribute('aria-level', '1')
+})
+
+test('the menu of a row moves a Node with the keyboard alone, and focus follows the Node', async ({ page, goto }) => {
+  await goto('/playground/tree', { waitUntil: 'hydration' })
+
+  const tree = page.getByRole('tree', { name: 'Movable files' })
+  await treeRow(tree, 'app.vue').focus()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Move app.vue' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeFocused()
+  await page.keyboard.press('Enter')
+
+  await expect(treeRow(tree, 'app.vue')).toHaveAttribute('aria-posinset', '1')
+  // The menu returns focus to its trigger only when nothing else took it.
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(treeRow(tree, 'app.vue')).toBeFocused()
 })

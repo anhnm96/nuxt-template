@@ -263,6 +263,7 @@
     "loading": "Loading {items}…",
     "load_failed": "Could not load {items}.",
     "load_failed_row": "Could not load",
+    "move_hint": "Press {key} to move an item",
     "move_start": "Moving {items}. Press the arrow keys to choose a place, Enter to drop, Escape to cancel.",
     "move_before": "Before {target}, level {level}.",
     "move_after": "After {target}, level {level}.",
