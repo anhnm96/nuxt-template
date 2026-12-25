@@ -1,5 +1,6 @@
 import type { TreeSelectionBehavior } from './useTreeSelection'
-import { effectScope, ref } from 'vue'
+import { ref } from 'vue'
+import { useOptionSelection } from '~/composables/useOptionSelection'
 import { useTree } from './useTree'
 import { useTreeSelection } from './useTreeSelection'
 
@@ -35,34 +36,26 @@ interface SetupOptions {
 function setup(options: SetupOptions = {}) {
   const multiple = options.multiple ?? true
   const model = ref<unknown>(multiple ? (options.selected ?? []) : (options.selected?.[0] ?? null))
-  const selectedValues = () => multiple
-    ? model.value as unknown[]
-    : model.value === null ? [] : [model.value]
-  const scope = effectScope()
-  const { tree, selection } = scope.run(() => {
-    const tree = useTree<Entry>({
-      items,
-      accessors: { itemKey: 'id', itemValue: 'id', itemDisabled: 'disabled' },
-      expanded: ref(options.expanded ?? ['b']),
-      selectedValues,
-      hasModel: true,
-      selectParents: options.selectParents ?? true,
-      cascade: options.cascade ?? false,
-    })
-    const selection = useTreeSelection<Entry>({
-      tree,
-      multiple,
-      behavior: options.behavior ?? 'toggle',
-      selectedValues,
-      write: (value) => {
-        model.value = value
-      },
-    })
-    return { tree, selection }
-  })!
+  const { selectedValues, setValues } = useOptionSelection(model, () => multiple)
+  const tree = useTree<Entry>({
+    items,
+    accessors: { itemKey: 'id', itemValue: 'id', itemDisabled: 'disabled' },
+    expanded: ref(options.expanded ?? ['b']),
+    selectedValues,
+    hasModel: true,
+    selectParents: options.selectParents ?? true,
+    cascade: options.cascade ?? false,
+  })
+  const selection = useTreeSelection<Entry>({
+    tree,
+    multiple,
+    behavior: options.behavior ?? 'toggle',
+    selectedValues,
+    write: setValues,
+  })
   const node = (id: string) => tree.visibleNodes.value.find(n => n.key === id)!
-  const selected = () => [...selectedValues()].map(String).toSorted()
-  return { node, selection, selected, model, stop: () => scope.stop() }
+  const selected = () => selectedValues.value.map(String).toSorted()
+  return { node, selection, selected, model }
 }
 
 describe('useTreeSelection — press', () => {

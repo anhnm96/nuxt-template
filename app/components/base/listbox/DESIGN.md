@@ -118,9 +118,9 @@ on the list need that element also when nothing matches, and the region already 
   field itself, and so are those of a popup. Vue reads the interfaces when it compiles a component, and
   `multiple?: M & boolean` keeps its Boolean type through `extends`, as
   [ADR-0003](../../../../docs/adr/0003-select-handles-both-modes-in-one-component.md) needs.
-- **`useOptionSelection` turns a model into a list of Values and back.** `Listbox` and `Select` use it, and
-  `Tree` uses its read side. A second copy once removed only the first of two equal Values, and the other
-  one removed both.
+- **`useOptionSelection` turns a model into a list of Values and back.** `Listbox`, `Select` and
+  `Tree` use it. A second copy once removed only the first of two equal Values, and the other one removed
+  both.
 - **`useActiveFollowsSearch` puts the Active Option on the first match.** `Select` and
   `useInlineListbox` use it. `Autocomplete` does not: its search can leave no Active Option, so `Enter`
   can mean "use my text".
@@ -317,6 +317,11 @@ browser computes the same values.
   each side (`VIRTUAL_LIST_OVERSCAN` in `composables/useVirtualListScroll.ts`). A host can
   raise it with `:virtual="{ overscan }"`, at the cost of more Rows in the document. It counts
   Option heights, so a range that crosses Group labels holds a few Rows less.
+- **The build reads each accessor through `props`,** also without `virtual`. `props` is a proxy, and
+  `allOptions` reads about 6 accessors for each Item. At 10,000 Options this adds about 6 ms to each change
+  of `items`, measured in a production build without layout. That is small, so the code stays simple. If a
+  longer list or a slow device makes it a problem, copy the accessors in a `computed`, as `useTree` does.
+  Name each accessor in the copy: with `{ ...props }`, a change of any prop would build every Option again.
 
 ## Loading more at the end
 

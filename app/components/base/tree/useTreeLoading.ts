@@ -41,11 +41,6 @@ export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
   const loads = shallowReactive(new Map<Key, AbortController>())
   const failedKeys = reactive(new Set<Key>())
 
-  function abort(key: Key) {
-    loads.get(key)?.abort()
-    loads.delete(key)
-  }
-
   onScopeDispose(() => {
     for (const controller of loads.values()) controller.abort()
   })
@@ -53,7 +48,7 @@ export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
   async function load(node: TreeNode<I>) {
     const loadChildren = toValue(options.loadChildren)
     if (!loadChildren) {
-      if (import.meta.dev) console.warn(`[Tree] The Node ${String(node.key)} has unloaded children, and the Tree has no \`loadChildren\`.`)
+      if (isDev) console.warn(`[Tree] The Node ${String(node.key)} has unloaded children, and the Tree has no \`loadChildren\`.`)
       return
     }
     const controller = new AbortController()
@@ -63,6 +58,7 @@ export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
     announceStart(node)
     try {
       await loadChildren(node, { signal })
+      // Not `isDev`: this wait would then make a load end later in a spec than in production.
       if (import.meta.dev) {
         // A consumer that replaces `items` in a parent reaches this Tree at the next render.
         await nextTick()
@@ -89,8 +85,10 @@ export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
   // does not build the map.
   watch(() => (loads.size || failedKeys.size) ? tree.nodeByKey.value : null, (nodes) => {
     if (!nodes) return
-    for (const key of loads.keys()) {
-      if (!nodes.has(key)) abort(key)
+    for (const [key, controller] of loads) {
+      if (nodes.has(key)) continue
+      controller.abort()
+      loads.delete(key)
     }
     for (const key of failedKeys) {
       if (!nodes.get(key)?.unloaded) failedKeys.delete(key)
@@ -107,18 +105,20 @@ export function useTreeLoading<I>(options: UseTreeLoadingOptions<I>) {
    */
   const expandedUnloaded = computed(() => tree.nodesOf(tree.expandedKeys.value).filter(node => node.unloaded))
 
+  /**
+   * The Keys of `expandedUnloaded` from before the search. The end of a search compares with them, and
+   * not with the search expansion. A Key that a load left in the list then does not load again, and a
+   * Key that entered `expanded` during the search loads.
+   */
+  let beforeSearch = new Set<Key>()
+
   // After mount, so that a server render does not call `loadChildren`, and the first client
   // render matches the server HTML. The watch stops when the component unmounts.
-  // The list from before the search. The end of a search compares with it, and not with the
-  // search expansion. A Key that a load left in the list then does not load again, and a Key
-  // that entered `expanded` during the search loads.
-  let beforeSearch: Set<Key> | undefined
-
   onMounted(() => {
     watch([expandedUnloaded, tree.isSearching], ([nodes, isSearching], [previous, wasSearching]) => {
       let before = new Set(previous?.map(node => node.key))
       if (isSearching && !wasSearching) beforeSearch = before
-      else if (!isSearching && wasSearching && beforeSearch) before = beforeSearch
+      else if (!isSearching && wasSearching) before = beforeSearch
       for (const node of nodes) {
         if (!before.has(node.key) && !loads.has(node.key)) load(node)
       }

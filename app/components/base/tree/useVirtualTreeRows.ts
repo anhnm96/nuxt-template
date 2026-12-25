@@ -62,10 +62,7 @@ export function useVirtualTreeRows<I>(options: {
   /** In the order of the Visible Nodes, so that the order of the rows in the document is the order on the screen. */
   const rendered = computed<RenderedRow<I>[]>(() => {
     const visible = tree.visibleNodes.value
-    const height = rowHeight()
-    const { first, last } = height
-      ? indexesBetween(visible.length, height, rangeFrom.value, rangeTo.value)
-      : { first: 0, last: -1 }
+    const { first, last } = indexesBetween(visible.length, rowHeight() ?? 0, rangeFrom.value, rangeTo.value)
     const indexes: number[] = []
     for (let index = first; index <= last; index++) indexes.push(index)
     const kept = new Set<number>()

@@ -2,7 +2,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import type { Ref } from 'vue'
 import type { TreeDropTargetByKey, TreeExposed } from './Tree.vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createSSRApp, defineComponent, h, nextTick, reactive, ref, shallowRef } from 'vue'
+import { createSSRApp, defineComponent, h, nextTick, reactive, ref, shallowRef, watchEffect } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { isApplePlatform, readModifiers } from '~/utils/modifiers'
 import { testI18n } from '../../../../tests/utils/i18n'
@@ -55,6 +55,7 @@ afterEach(() => {
 })
 
 interface HostOptions {
+  /** Each render reads these again. `reactive({ items })` with a `ref` lets a test replace the array. */
   props?: Record<string, any>
   /** Binds `v-model` with this initial value. Omit for a Tree with no model. */
   model?: unknown
@@ -121,15 +122,12 @@ function focusedLabel() {
     : undefined
 }
 
-async function pressWith(key: string, init: KeyboardEventInit = {}) {
+async function press(key: string, init: KeyboardEventInit = {}) {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
   document.activeElement!.dispatchEvent(event)
-  await nextTick()
-  await nextTick()
+  await settle()
   return event
 }
-
-const press = (key: string) => pressWith(key)
 
 /** The template ref of the Tree that a test mounted last. */
 function exposed() {
@@ -200,6 +198,12 @@ describe('Tree — structure', () => {
     await nextTick()
     expect(expanded.value).toContain('action-2000s')
     expect(labels()).toContain('Gladiator')
+  })
+
+  it('warns when it has no accessible name', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mountTree({ props: { 'aria-label': ' ' } })
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('[Tree] has no accessible name'))
   })
 
   it('has one tab stop, on the first Node by default', () => {
@@ -315,9 +319,7 @@ describe('Tree — keyboard', () => {
   it('leaves PageDown and PageUp to the browser', async () => {
     mountTree()
     await focusRow('Movies')
-    const event = new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true, cancelable: true })
-    document.activeElement!.dispatchEvent(event)
-    await nextTick()
+    const event = await press('PageDown')
     expect(focusedLabel()).toBe('Movies')
     expect(event.defaultPrevented).toBe(false)
   })
@@ -446,8 +448,7 @@ describe('Tree — focus', () => {
     const button = row('passwords.txt').querySelector('button')!
     button.focus()
     props.items = makeItems()
-    await nextTick()
-    await nextTick()
+    await settle()
     expect(document.activeElement).toBe(button)
   })
 
@@ -496,11 +497,7 @@ describe('Tree — a Node that changes its parent', () => {
     const items = ref(makeItems())
     mountTree({
       expanded: ['movies'],
-      props: {
-        get items() {
-          return items.value
-        },
-      },
+      props: reactive({ items }),
     })
     /** Puts `Action` into `Music`, which is collapsed. */
     async function moveAction() {
@@ -508,8 +505,7 @@ describe('Tree — a Node that changes its parent', () => {
       const action = movies!.children!.shift()!
       music!.children!.push(action)
       items.value = [movies!, music!]
-      await nextTick()
-      await nextTick()
+      await settle()
     }
     return { moveAction }
   }
@@ -631,19 +627,41 @@ describe('Tree — exposed methods', () => {
   it('takes no focus later when a row cannot take it now, as in a hidden Tree', async () => {
     const items = ref(makeItems())
     mountTree({
-      props: {
-        get items() {
-          return items.value
-        },
-      },
+      props: reactive({ items }),
     })
     const focus = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => {})
     exposed().focus('music')
     focus.mockRestore()
     items.value = makeItems()
-    await nextTick()
-    await nextTick()
+    await settle()
     expect(document.activeElement).toBe(document.body)
+  })
+
+  it.each([
+    ['no Items', { items: [] }],
+    ['a search with no match', { searchQuery: 'zzz' }],
+  ])('keeps focus in a field of the `empty` slot when the parent renders again: %s', async (_name, emptied) => {
+    const props = reactive<Record<string, any>>({ itemLabel: (item: Entry) => item.label })
+    mountTree({ props, slots: { empty: () => h('input') } })
+    await focusRow('Movies')
+    Object.assign(props, emptied)
+    await settle()
+    const field = document.querySelector<HTMLElement>('[data-slot="tree-empty"] input')!
+    field.focus()
+    // An inline accessor is a new function on each render of the parent.
+    props.itemLabel = (item: Entry) => item.label
+    await settle()
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('does not take focus back in an effect that calls `focus`', async () => {
+    mountTree()
+    const tree = exposed()
+    onTestFinished(watchEffect(() => tree.focus('music')))
+    await settle()
+    expect(focusedLabel()).toBe('Music')
+    await press('ArrowDown')
+    expect(focusedLabel()).toBe('passwords.txt')
   })
 
   it('scrolls to a Node that already has focus', async () => {
@@ -692,11 +710,7 @@ describe('Tree — exposed methods', () => {
   it('reveals a Node that arrives or moves in the same tick', async () => {
     const items = ref(makeItems())
     mountTree({
-      props: {
-        get items() {
-          return items.value
-        },
-      },
+      props: reactive({ items }),
     })
     items.value = [...items.value, { id: 'new', label: 'New', children: [{ id: 'child', label: 'Child' }] }]
     expect(await exposed().reveal('child')).toBe(true)
@@ -790,11 +804,7 @@ describe('Tree — rendering', () => {
     const calls: string[] = []
     mountTree({
       expanded: items.value.map(item => item.id),
-      props: {
-        get items() {
-          return items.value
-        },
-      },
+      props: reactive({ items }),
       slots: {
         'item-label': ({ node }: any) => {
           calls.push(node.key)
@@ -869,8 +879,7 @@ function stubPlatform(platform: string) {
 async function click(target: string | HTMLElement, init: MouseEventInit = {}) {
   const el = typeof target === 'string' ? row(target) : target
   el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }))
-  await nextTick()
-  await nextTick()
+  await settle()
 }
 
 function ids(model: { value: unknown }) {
@@ -913,10 +922,10 @@ describe('Tree — toggle Selection Behavior', () => {
     const { model } = mountTree({ model: [], props: { multiple: true }, expanded: ['music'] })
     await focusRow('Movies')
     await press(' ')
-    await pressWith('ArrowDown', { shiftKey: true })
-    await pressWith('ArrowDown', { shiftKey: true })
+    await press('ArrowDown', { shiftKey: true })
+    await press('ArrowDown', { shiftKey: true })
     expect(ids(model)).toEqual(['movies', 'music', 'rock'])
-    await pressWith('ArrowUp', { shiftKey: true })
+    await press('ArrowUp', { shiftKey: true })
     expect(ids(model)).toEqual(['movies', 'music', 'rock'])
   })
 
@@ -926,7 +935,7 @@ describe('Tree — toggle Selection Behavior', () => {
     await press(' ')
     await press('ArrowDown')
     await press('ArrowDown')
-    await pressWith(' ', { shiftKey: true })
+    await press(' ', { shiftKey: true })
     expect(ids(model)).toEqual(['movies', 'music', 'rock'])
   })
 
@@ -934,7 +943,7 @@ describe('Tree — toggle Selection Behavior', () => {
     const { model } = mountTree({ model: [], props: { multiple: true }, expanded: ['music'] })
     await focusRow('Music')
     await press(' ')
-    await pressWith('End', { shiftKey: true, ...primaryKey() })
+    await press('End', { shiftKey: true, ...primaryKey() })
     expect(ids(model)).toEqual(['music', 'passwords', 'rock'])
   })
 
@@ -975,7 +984,7 @@ describe('Tree — replace Selection Behavior', () => {
     await focusRow('Movies')
     await press('ArrowDown')
     expect(ids(model)).toEqual(['music'])
-    await pressWith('ArrowDown', primaryKey())
+    await press('ArrowDown', primaryKey())
     expect(ids(model)).toEqual(['music'])
     expect(focusedLabel()).toBe('passwords.txt')
   })
@@ -984,10 +993,10 @@ describe('Tree — replace Selection Behavior', () => {
     const { model } = mountTree({ model: [], props })
     await focusRow('Movies')
     await press(' ')
-    await pressWith('ArrowDown', { shiftKey: true })
-    await pressWith('ArrowDown', { shiftKey: true })
+    await press('ArrowDown', { shiftKey: true })
+    await press('ArrowDown', { shiftKey: true })
     expect(ids(model)).toEqual(['movies', 'music', 'passwords'])
-    await pressWith('ArrowUp', { shiftKey: true })
+    await press('ArrowUp', { shiftKey: true })
     expect(ids(model)).toEqual(['movies', 'music'])
   })
 
@@ -1083,8 +1092,8 @@ describe('Tree — clicks', () => {
       await click('passwords.txt', { shiftKey: true })
       await focusRow('Movies')
       await press(' ')
-      await pressWith('Enter', primaryKey())
-      await pressWith('Enter', { shiftKey: true })
+      await press('Enter', primaryKey())
+      await press('Enter', { shiftKey: true })
       expect(model.value).not.toEqual([])
       expect(onActivate).not.toHaveBeenCalled()
     })
@@ -1143,11 +1152,11 @@ describe('Tree — checkboxes', () => {
     expect(checkbox('passwords.txt')!.querySelector('input')).not.toBeNull()
   })
 
-  // The warning is behind `import.meta.dev`, which is false in the test build.
-  it('shows no checkbox under `replace`', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  it('shows no checkbox under `replace`, and warns', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     mountTree({ model: [], props: { multiple: true, checkboxes: true, selectionBehavior: 'replace' } })
     expect(checkbox('Music')).toBeNull()
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('`checkboxes` requires'))
   })
 
   it('renders the `item-checkbox` slot instead of the built-in checkbox', () => {
@@ -1235,8 +1244,8 @@ describe('Tree — controls in a row', () => {
     const { model } = mountTree({ model: [], props: { multiple: true, draggable: true }, slots: control('button') })
     const button = controlOf('music')
     button.focus()
-    for (const key of ['Enter', ' ', 'p', '*']) expect((await pressWith(key)).defaultPrevented).toBe(false)
-    expect((await pressWith('x', primaryKey())).defaultPrevented).toBe(false)
+    for (const key of ['Enter', ' ', 'p', '*']) expect((await press(key)).defaultPrevented).toBe(false)
+    expect((await press('x', primaryKey())).defaultPrevented).toBe(false)
     expect(ids(model)).toEqual([])
     expect(document.activeElement).toBe(button)
     expect(document.querySelector('[data-moving]')).toBeNull()
@@ -1246,7 +1255,7 @@ describe('Tree — controls in a row', () => {
     mountTree({ slots: control('button') })
     await focusRow('Movies')
     controlOf('music').focus()
-    expect((await pressWith('ArrowDown')).defaultPrevented).toBe(true)
+    expect((await press('ArrowDown')).defaultPrevented).toBe(true)
     expect(focusedLabel()).toBe('passwords.txt')
   })
 
@@ -1259,8 +1268,8 @@ describe('Tree — controls in a row', () => {
     const { model, expanded } = mountTree({ model: [], props: { multiple: true, draggable: true }, slots: control(tag, attrs) })
     const field = controlOf('music')
     field.focus()
-    for (const key of ['p', ' ', 'Enter', 'ArrowDown', 'ArrowRight', 'Home', 'End']) expect((await pressWith(key)).defaultPrevented).toBe(false)
-    expect((await pressWith('x', primaryKey())).defaultPrevented).toBe(false)
+    for (const key of ['p', ' ', 'Enter', 'ArrowDown', 'ArrowRight', 'Home', 'End']) expect((await press(key)).defaultPrevented).toBe(false)
+    expect((await press('x', primaryKey())).defaultPrevented).toBe(false)
     expect(document.activeElement).toBe(field)
     expect(ids(model)).toEqual([])
     expect(expanded.value).toEqual([])
@@ -1269,15 +1278,15 @@ describe('Tree — controls in a row', () => {
   it('leaves the arrow keys to the Tree on a checkbox', async () => {
     mountTree({ slots: control('input', { type: 'checkbox' }) })
     controlOf('movies').focus()
-    expect((await pressWith(' ')).defaultPrevented).toBe(false)
-    expect((await pressWith('ArrowDown')).defaultPrevented).toBe(true)
+    expect((await press(' ')).defaultPrevented).toBe(false)
+    expect((await press('ArrowDown')).defaultPrevented).toBe(true)
     expect(focusedLabel()).toBe('Music')
   })
 
   it('ignores a key that the control already handled', async () => {
     mountTree({ slots: control('button', { onKeydown: (event: Event) => event.preventDefault() }) })
     controlOf('movies').focus()
-    await pressWith('ArrowDown')
+    await press('ArrowDown')
     expect(document.activeElement).toBe(controlOf('movies'))
   })
 
@@ -1293,7 +1302,7 @@ describe('Tree — controls in a row', () => {
   it('cancels a keyboard Move when a control takes focus', async () => {
     mountTree({ props: { draggable: true }, slots: control('input') })
     await focusRow('passwords.txt')
-    await pressWith('x', primaryKey())
+    await press('x', primaryKey())
     expect(row('passwords.txt').dataset.moving).toBe('true')
     controlOf('music').focus()
     await nextTick()
@@ -1308,7 +1317,7 @@ describe('Tree — an outside change of the selection', () => {
     model.value = []
     await nextTick()
     await focusRow('Music')
-    await pressWith('ArrowDown', { shiftKey: true })
+    await press('ArrowDown', { shiftKey: true })
     // With Movies as the Anchor Node, the walk would copy its empty state.
     expect(ids(model)).toEqual(['passwords'])
   })
@@ -1320,9 +1329,9 @@ describe('Tree — an outside change of the selection', () => {
     // The first key moves to Movies, and the second one collapses it.
     await press('ArrowLeft')
     await press('ArrowLeft')
-    await pressWith('ArrowDown', { shiftKey: true })
+    await press('ArrowDown', { shiftKey: true })
     expect(ids(model)).toEqual(['action', 'music', 'passwords'])
-    await pressWith('ArrowDown', { shiftKey: true })
+    await press('ArrowDown', { shiftKey: true })
     expect(ids(model)).toEqual(['action', 'music', 'passwords'])
   })
 
@@ -1352,11 +1361,11 @@ describe('Tree — Range edges', () => {
     const { model } = mountTree({ model: [], props: { multiple: true, selectionBehavior: 'replace' } })
     await focusRow('Movies')
     await press(' ')
-    await pressWith('ArrowDown', primaryKey())
-    await pressWith('ArrowDown', primaryKey())
+    await press('ArrowDown', primaryKey())
+    await press('ArrowDown', primaryKey())
     expect(focusedLabel()).toBe('passwords.txt')
     expect(ids(model)).toEqual(['movies'])
-    await pressWith('End', { shiftKey: true })
+    await press('End', { shiftKey: true })
     expect(ids(model)).toEqual(['movies', 'music', 'passwords'])
   })
 
@@ -1368,7 +1377,7 @@ describe('Tree — Range edges', () => {
     })
     await focusRow('Movies')
     // Movies and Action are both Parent Nodes, which cannot be selected here.
-    await pressWith('ArrowDown', { shiftKey: true })
+    await press('ArrowDown', { shiftKey: true })
     expect(focusedLabel()).toBe('Action')
     expect(ids(model)).toEqual(['rock'])
   })
@@ -1376,7 +1385,7 @@ describe('Tree — Range edges', () => {
   it('selects on a Shift+Arrow walk from an Anchor Node without a selection state', async () => {
     const { model } = mountTree({ model: [], props: { multiple: true, selectParents: false }, expanded: ['music'] })
     await focusRow('Music')
-    await pressWith('ArrowDown', { shiftKey: true })
+    await press('ArrowDown', { shiftKey: true })
     expect(ids(model)).toEqual(['rock'])
   })
 
@@ -1384,7 +1393,7 @@ describe('Tree — Range edges', () => {
     const { model } = mountTree({ model: [], props: { multiple: true }, expanded: ['music'] })
     await focusRow('Movies')
     await press(' ')
-    await pressWith('R', { shiftKey: true })
+    await press('R', { shiftKey: true })
     expect(focusedLabel()).toBe('Rock')
     expect(ids(model)).toEqual(['movies'])
   })
@@ -1392,7 +1401,7 @@ describe('Tree — Range edges', () => {
   it('selects on a Shift+Arrow walk from a disabled Anchor Node', async () => {
     const { model } = mountTree({ model: [{ id: 'superbad' }], props: { multiple: true }, expanded: ['movies', 'comedy'] })
     await focusRow('Comedy')
-    await pressWith('ArrowDown', { shiftKey: true })
+    await press('ArrowDown', { shiftKey: true })
     expect(ids(model)).toEqual(['superbad'])
   })
 
@@ -1408,14 +1417,14 @@ describe('Tree — Range edges', () => {
     const { model } = mountTree({ model: [], props: { multiple: true, selectionBehavior: 'replace' }, expanded: ['music'] })
     await focusRow('Movies')
     await press(' ')
-    await pressWith('ArrowDown', primaryKey())
-    await pressWith('ArrowDown', primaryKey())
+    await press('ArrowDown', primaryKey())
+    await press('ArrowDown', primaryKey())
     // Rock is a separate Selected Node, made with Ctrl. It is the Anchor Node now.
-    await pressWith(' ', primaryKey())
+    await press(' ', primaryKey())
     expect(ids(model)).toEqual(['movies', 'rock'])
-    await pressWith('ArrowDown', { shiftKey: true, ...primaryKey() })
+    await press('ArrowDown', { shiftKey: true, ...primaryKey() })
     expect(ids(model)).toEqual(['movies', 'passwords', 'rock'])
-    await pressWith('Home', { shiftKey: true, ...primaryKey() })
+    await press('Home', { shiftKey: true, ...primaryKey() })
     // From the Anchor Node, Rock, to the first Node. passwords.txt stays.
     expect(focusedLabel()).toBe('Movies')
     expect(ids(model)).toEqual(['movies', 'music', 'passwords', 'rock'])
@@ -1425,11 +1434,11 @@ describe('Tree — Range edges', () => {
     const { model } = mountTree({ model: [], props: { multiple: true, selectionBehavior: 'replace' } })
     await focusRow('Movies')
     await press(' ')
-    await pressWith('ArrowDown', primaryKey())
-    await pressWith('ArrowDown', primaryKey())
-    await pressWith(' ', primaryKey())
-    await pressWith('ArrowUp', primaryKey())
-    await pressWith(' ', { shiftKey: true, ...primaryKey() })
+    await press('ArrowDown', primaryKey())
+    await press('ArrowDown', primaryKey())
+    await press(' ', primaryKey())
+    await press('ArrowUp', primaryKey())
+    await press(' ', { shiftKey: true, ...primaryKey() })
     expect(ids(model)).toEqual(['movies', 'music', 'passwords'])
   })
 
@@ -1439,7 +1448,7 @@ describe('Tree — Range edges', () => {
     await press(' ')
     await press('ArrowDown')
     await press('ArrowDown')
-    await pressWith(' ', { shiftKey: true, ...primaryKey() })
+    await press(' ', { shiftKey: true, ...primaryKey() })
     expect(ids(model)).toEqual(['movies', 'music', 'passwords'])
   })
 
@@ -1516,7 +1525,7 @@ describe('readModifiers', () => {
     stubPlatform('MacIntel')
     const { model } = mountTree({ model: [], props: { multiple: true } })
     await focusRow('Movies')
-    await pressWith('ArrowDown', { metaKey: true })
+    await press('ArrowDown', { metaKey: true })
     expect(focusedLabel()).toBe('Music')
     expect(ids(model)).toEqual([])
   })
@@ -1527,8 +1536,8 @@ describe('readModifiers', () => {
     const { model } = mountTree({ model: [], props: { multiple: true, selectionBehavior: 'replace' } })
     await focusRow('Movies')
     await press(' ')
-    await pressWith('ArrowDown', { metaKey: true })
-    await pressWith('Enter', { metaKey: true })
+    await press('ArrowDown', { metaKey: true })
+    await press('Enter', { metaKey: true })
     expect(ids(model)).toEqual(['movies', 'music'])
   })
 })
@@ -1634,7 +1643,7 @@ describe('Tree — Cascade', () => {
     const { model } = mountTree({ model: [], props: cascade })
     await focusRow('passwords.txt')
     await press(' ')
-    await pressWith('ArrowUp', { shiftKey: true })
+    await press('ArrowUp', { shiftKey: true })
     expect(ids(model)).toEqual(['music', 'passwords', 'rock'])
   })
 
@@ -1649,7 +1658,7 @@ describe('Tree — Cascade', () => {
     await press(' ')
     expect(state('Docs')).toBe('mixed')
     // The walk gives Z the state of the Anchor Node. A Partly Selected Node is not selected.
-    await pressWith('ArrowDown', { shiftKey: true })
+    await press('ArrowDown', { shiftKey: true })
     expect(ids(model)).toEqual(['b'])
   })
 
@@ -1776,18 +1785,7 @@ describe('Tree — Unloaded Parent Nodes', () => {
     const searchQuery = ref('')
     const mounted = mountTree({
       ...options,
-      props: {
-        // Getters, so that each render reads the current values.
-        get items() {
-          return items.value
-        },
-        get searchQuery() {
-          return searchQuery.value
-        },
-        itemHasChildren: 'hasChildren',
-        loadChildren,
-        ...options.props,
-      },
+      props: reactive({ items, searchQuery, itemHasChildren: 'hasChildren', loadChildren, ...options.props }),
     })
     /** Writes the children of `Remote`, as a consumer does, and resolves the last load. */
     async function finish(children: RemoteEntry[] | undefined) {
@@ -2096,8 +2094,7 @@ describe('Tree — Unloaded Parent Nodes', () => {
     await nextTick()
     expect(focusedLabel()).toBe('Remote')
     items.value[0]!.children = [{ id: 'r1', label: 'R1' }]
-    await nextTick()
-    await nextTick()
+    await settle()
     expect(focusedLabel()).toBe('Remote')
   })
 
@@ -2276,7 +2273,7 @@ describe('Tree — Move', () => {
     return { items, model, expanded, onMove }
   }
 
-  const cut = () => pressWith('x', primaryKey())
+  const cut = () => press('x', primaryKey())
   const moving = () => rows().filter(el => el.dataset.moving).map(el => el.textContent?.trim())
 
   describe('keyboard', () => {
@@ -2287,10 +2284,9 @@ describe('Tree — Move', () => {
       await cut()
       expect(moving()).toEqual(['Rock'])
       props.searchQuery = 'rock'
-      await nextTick()
-      await nextTick()
+      await settle()
       expect(moving()).toEqual([])
-      await pressWith('Enter')
+      await press('Enter')
       expect(onMove).not.toHaveBeenCalled()
     })
 
@@ -2304,15 +2300,15 @@ describe('Tree — Move', () => {
       expect(announcement()).toMatch(/^Moving Rock\. Press the arrow keys/)
 
       // Rock is the last child of Music, so the next place is after Music.
-      await pressWith('ArrowDown')
+      await press('ArrowDown')
       expect(dropPositions()).toEqual(['after Music'])
       expect(announcement()).toBe('After Music, level 1.')
 
-      await pressWith('ArrowDown')
+      await press('ArrowDown')
       expect(dropPositions()).toEqual(['after passwords.txt'])
       expect(announcement()).toBe('After passwords.txt, level 1.')
 
-      await pressWith('Enter')
+      await press('Enter')
       expect(onMove).toHaveBeenCalledOnce()
       const event = onMove.mock.calls[0]![0]
       expect(event.nodes.map((n: any) => n.key)).toEqual(['rock'])
@@ -2331,8 +2327,8 @@ describe('Tree — Move', () => {
       const { onMove } = mountMovable()
       await focusRow('Rock')
       await cut()
-      await pressWith('ArrowDown')
-      await pressWith('Escape')
+      await press('ArrowDown')
+      await press('Escape')
       expect(onMove).not.toHaveBeenCalled()
       expect(dropPositions()).toEqual([])
       expect(announcement()).toBe('Move cancelled.')
@@ -2342,7 +2338,7 @@ describe('Tree — Move', () => {
       mountMovable()
       await focusRow('Rock')
       await cut()
-      const event = await pressWith('Tab')
+      const event = await press('Tab')
       expect(event.defaultPrevented).toBe(false)
       expect(moving()).toEqual([])
     })
@@ -2351,8 +2347,8 @@ describe('Tree — Move', () => {
       const { expanded } = mountMovable()
       await focusRow('Rock')
       await cut()
-      await pressWith('*')
-      await pressWith('m')
+      await press('*')
+      await press('m')
       expect(expanded.value).toEqual(['movies', 'music'])
       expect(focusedLabel()).toBe('Rock')
     })
@@ -2362,12 +2358,12 @@ describe('Tree — Move', () => {
       await focusRow('Rock')
       await cut()
       // "On Music" is the place of Rock, so the steps up are after Movies, after Comedy, on Comedy.
-      for (let i = 0; i < 3; i++) await pressWith('ArrowUp')
+      for (let i = 0; i < 3; i++) await press('ArrowUp')
       expect(dropPositions()).toEqual(['on Comedy'])
-      await pressWith('ArrowRight')
+      await press('ArrowRight')
       expect(expanded.value).toContain('comedy')
       expect(labels()).toContain('Superbad')
-      await pressWith('ArrowLeft')
+      await press('ArrowLeft')
       expect(expanded.value).not.toContain('comedy')
     })
 
@@ -2375,9 +2371,9 @@ describe('Tree — Move', () => {
       const { onMove, expanded } = mountMovable()
       await focusRow('passwords.txt')
       await cut()
-      for (let i = 0; i < 6 && dropPositions()[0] !== 'on Comedy'; i++) await pressWith('ArrowUp')
+      for (let i = 0; i < 6 && dropPositions()[0] !== 'on Comedy'; i++) await press('ArrowUp')
       expect(dropPositions()).toEqual(['on Comedy'])
-      await pressWith('Enter')
+      await press('Enter')
       expect(onMove.mock.calls[0]![0]).toMatchObject({ parent: { key: 'comedy' }, index: 1 })
       expect(expanded.value).toContain('comedy')
       await nextTick()
@@ -2388,7 +2384,7 @@ describe('Tree — Move', () => {
       const { onMove, items } = mountMovable()
       await focusRow('Rock')
       await cut()
-      await pressWith('Enter')
+      await press('Enter')
       expect(onMove).not.toHaveBeenCalled()
       expect(items[1]!.children!.map(i => i.id)).toEqual(['rock'])
       expect(announcement()).toBe('Move cancelled.')
@@ -2398,7 +2394,7 @@ describe('Tree — Move', () => {
       mountMovable()
       await focusRow('Rock')
       await cut()
-      await pressWith('ArrowUp')
+      await press('ArrowUp')
       // "On Music" puts Rock where it is.
       expect(dropPositions()).toEqual(['after Movies'])
     })
@@ -2407,9 +2403,9 @@ describe('Tree — Move', () => {
       const { expanded } = mountMovable({ expanded: ['movies', 'action', 'action-2000s'] })
       await focusRow('Gladiator')
       await cut()
-      for (let i = 0; i < 12 && dropPositions()[0] !== 'on Movies'; i++) await pressWith('ArrowUp')
+      for (let i = 0; i < 12 && dropPositions()[0] !== 'on Movies'; i++) await press('ArrowUp')
       expect(dropPositions()).toEqual(['on Movies'])
-      await pressWith('ArrowLeft')
+      await press('ArrowLeft')
       expect(expanded.value).toContain('movies')
       expect(focusedLabel()).toBe('Gladiator')
       expect(moving()).toEqual(['Gladiator'])
@@ -2421,8 +2417,8 @@ describe('Tree — Move', () => {
       await cut()
       // Rock goes with Music. The row of Music dims its children.
       expect(moving()).toEqual(['Music', 'passwords.txt'])
-      for (let i = 0; i < 6 && dropPositions()[0] !== 'on Comedy'; i++) await pressWith('ArrowUp')
-      await pressWith('Enter')
+      for (let i = 0; i < 6 && dropPositions()[0] !== 'on Comedy'; i++) await press('ArrowUp')
+      await press('Enter')
       const event = onMove.mock.calls[0]![0]
       expect(event.nodes.map((n: any) => n.key)).toEqual(['music', 'passwords'])
     })
@@ -2443,8 +2439,8 @@ describe('Tree — Move', () => {
       await focusRow('passwords.txt')
       await cut()
       expect(moving()).toEqual(['passwords.txt'])
-      for (let i = 0; i < 6 && dropPositions()[0] !== 'on Comedy'; i++) await pressWith('ArrowUp')
-      await pressWith('Enter')
+      for (let i = 0; i < 6 && dropPositions()[0] !== 'on Comedy'; i++) await press('ArrowUp')
+      await press('Enter')
       expect(onMove.mock.calls[0]![0].nodes.map((n: any) => n.key)).toEqual(['passwords'])
     })
 
@@ -2453,7 +2449,7 @@ describe('Tree — Move', () => {
       mountMovable({ props: { canDrop } })
       await focusRow('Rock')
       await cut()
-      await pressWith('ArrowUp')
+      await press('ArrowUp')
       // "on Music" is next without `canDrop`.
       expect(dropPositions()).toEqual(['after Movies'])
       expect(canDrop).toHaveBeenCalled()
@@ -2473,10 +2469,9 @@ describe('Tree — Move', () => {
       await focusRow('Rock')
       await cut()
       expanded.value = ['movies']
-      await nextTick()
-      await nextTick()
+      await settle()
       // Music holds Rock, so "on Music" changes nothing, and the next place is after Music.
-      await pressWith('ArrowDown')
+      await press('ArrowDown')
       expect(dropPositions()).toEqual(['after Music'])
     })
 
@@ -2484,22 +2479,23 @@ describe('Tree — Move', () => {
       const { expanded, onMove } = mountMovable()
       await focusRow('passwords.txt')
       await cut()
-      await pressWith('ArrowUp')
+      await press('ArrowUp')
       expect(dropPositions()).toEqual(['after Rock'])
       expanded.value = ['movies']
-      await nextTick()
-      await nextTick()
+      await settle()
       expect(dropPositions()).toEqual([])
-      await pressWith('Enter')
+      await press('Enter')
       expect(onMove).not.toHaveBeenCalled()
 
+      expanded.value = ['movies', 'music']
+      await settle()
       await cut()
-      await pressWith('ArrowUp')
+      await press('ArrowUp')
+      expect(dropPositions()).toEqual(['after Rock'])
       expanded.value = ['movies']
-      await nextTick()
-      await nextTick()
+      await settle()
       // The step starts at Music, the nearest Visible ancestor of Rock.
-      await pressWith('ArrowUp')
+      await press('ArrowUp')
       expect(dropPositions()).toEqual(['after Movies'])
     })
 
@@ -2511,10 +2507,10 @@ describe('Tree — Move', () => {
       await focusRow('Rock')
       await cut()
       onKeydown.mockClear()
-      await pressWith('Escape')
+      await press('Escape')
       expect(onKeydown).not.toHaveBeenCalled()
       // Without a Move, the key belongs to whatever is around the Tree.
-      await pressWith('Escape')
+      await press('Escape')
       expect(onKeydown).toHaveBeenCalledOnce()
     })
 
@@ -2523,9 +2519,9 @@ describe('Tree — Move', () => {
       await focusRow('Rock')
       await cut()
       expect(announcement()).toMatch(/^Rockを移動します。/)
-      await pressWith('ArrowDown')
+      await press('ArrowDown')
       expect(announcement()).toBe('Musicの後、レベル1。')
-      await pressWith('Escape')
+      await press('Escape')
       expect(announcement()).toBe('custom')
     })
 
@@ -2605,15 +2601,13 @@ describe('Tree — Move', () => {
     it('moves nothing until the Tree has the new `items` of the last Move', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const items = shallowRef(['a', 'b', 'c', 'd'].map(id => ({ id, label: id })))
-      const props = {
-        get items() {
-          return items.value
-        },
+      const props = reactive({
+        items,
         onMove: (event: any) => {
           moveTreeItems(items.value, event)
           items.value = [...items.value]
         },
-      }
+      })
       mountMovable({ props })
       expect(exposed().moveNodes(['a'], { key: 'd', position: 'after' })).toBe(true)
       expect(exposed().moveNodes(['b'], { key: 'c', position: 'after' })).toBe(false)
@@ -2865,8 +2859,7 @@ describe('Tree — Move', () => {
       const [action] = items[0]!.children!.splice(0, 1)
       await nextTick()
       items[0]!.children!.unshift(action!)
-      await nextTick()
-      await nextTick()
+      await settle()
       expect(dropPositions()).toEqual([])
       expect(moving()).toEqual(['Rock'])
     })
@@ -2949,11 +2942,11 @@ describe('Tree — Move', () => {
       await focusRow('Music')
       await cut()
       expect(rows().filter(el => el.closest('[data-dimmed]')).map(el => el.textContent?.trim())).toEqual(['Music', 'Rock'])
-      await pressWith('Escape')
+      await press('Escape')
       expect(document.querySelector('[data-dimmed]')).toBeNull()
       await focusRow('passwords.txt')
       await cut()
-      await pressWith('ArrowUp')
+      await press('ArrowUp')
       expect(dropPositions()).toEqual(['after Rock'])
       const line = document.querySelector<HTMLElement>('.tree-drop-line')!
       expect(line.style.getPropertyValue('--tree-index')).toBe('5')
@@ -2965,7 +2958,7 @@ describe('Tree — Move', () => {
       await nextTick()
       await focusRow('passwords.txt')
       await cut()
-      while (!dropPositions()[0]?.startsWith('on')) await pressWith('ArrowUp')
+      while (!dropPositions()[0]?.startsWith('on')) await press('ArrowUp')
       expect(document.querySelector('.tree-drop-line')).toBeNull()
     })
   })
@@ -2978,10 +2971,6 @@ describe('Tree — virtual', () => {
   beforeEach(() => {
     // the test DOM has no layout: ten rows are in view
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(VIEW)
-  })
-
-  afterEach(() => {
-    vi.restoreAllMocks()
   })
 
   /** 50 root Nodes, `Node 0` to `Node 49`. */
@@ -3142,19 +3131,36 @@ describe('Tree — virtual', () => {
     expect(holder.isConnected).toBe(false)
   })
 
+  it('does not take focus back in an effect that calls `focus` for a row that is not rendered', async () => {
+    mountLong()
+    await nextTick()
+    const tree = exposed()
+    onTestFinished(watchEffect(() => tree.focus('n40')))
+    await settle()
+    expect(focusedLabel()).toBe('Node 40')
+    await press('ArrowDown')
+    expect(focusedLabel()).toBe('Node 41')
+  })
+
+  it('scrolls to the top when the Search Query changes', async () => {
+    const props = reactive({ searchQuery: '' })
+    const tree = mountLong(props)
+    await nextTick()
+    await scrollTo(tree, 25 * ROW)
+    props.searchQuery = 'Node 4'
+    await settle()
+    expect(tree.scrollTop).toBe(0)
+    // Node 4, and Node 40 to Node 49.
+    expect(labels()).toHaveLength(11)
+  })
+
   it('scrolls to a Drop Target of a keyboard Move whose row is not rendered', async () => {
     const tree = mountLong({ draggable: true })
     await nextTick()
     await focusRow('Node 0')
     await scrollTo(tree, 25 * ROW)
     expect(labels()).not.toContain('Node 1')
-    ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', {
-      key: 'x',
-      bubbles: true,
-      cancelable: true,
-      ...(isApplePlatform() ? { metaKey: true } : { ctrlKey: true }),
-    }))
-    await nextTick()
+    await press('x', primaryKey())
     await press('ArrowDown')
     // The Drop Target is after `Node 1`, at index 1.
     expect(document.querySelector('[data-drop-position="after"]')!.textContent!.trim()).toBe('Node 1')
@@ -3345,24 +3351,5 @@ describe('Tree — search', () => {
     expect(labels()).toEqual(['Music'])
     await click(checkbox('Music'))
     expect(ids(model)).toEqual(['music', 'rock'])
-  })
-
-  it('scrolls a virtual Tree to the top when the Search Query changes', async () => {
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(280)
-    const items = Array.from({ length: 50 }, (_, index) => ({ id: `n${index}`, label: `Node ${index}` }))
-    const props = reactive({ searchQuery: '' })
-    mounted.push(mount(defineComponent({
-      render: () => h(Tree as any, { 'aria-label': 'Long', items, 'itemKey': 'id', 'virtual': true, ...props }),
-    }), attach()))
-    const tree = document.querySelector<HTMLElement>('[role="tree"]')!
-    tree.scrollTop = 25 * 28
-    tree.dispatchEvent(new Event('scroll'))
-    await nextTick()
-    props.searchQuery = 'Node 4'
-    await settle()
-    expect(tree.scrollTop).toBe(0)
-    // Node 4, and Node 40 to Node 49.
-    expect(labels()).toHaveLength(11)
-    vi.restoreAllMocks()
   })
 })

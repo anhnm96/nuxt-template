@@ -60,8 +60,6 @@ const isVirtual = computed(() => props.index !== undefined)
 const isDimmed = computed(() => isVirtual.value && ctx.isInsideMove(props.node))
 /** `tree.css` places a flat row, and draws its indentation and guide lines, from these. */
 const flatStyle = computed(() => isVirtual.value ? { '--tree-index': props.index, '--tree-level': props.node.level } : undefined)
-/** A disabled Tree has no tab stop, and then no row takes focus, not even from a click. */
-const isRoving = computed(() => ctx.tabStopKey.value !== undefined)
 
 /**
  * `aria-selected` has no `mixed`, so a Cascade uses `aria-checked`. APG allows one of the two
@@ -117,7 +115,7 @@ onBeforeUnmount(() => ctx.unregisterRow(props.node.key, rowRef.value!))
       ref="row"
       role="treeitem"
       class="tree-row"
-      :tabindex="isTabStop ? 0 : isRoving ? -1 : undefined"
+      :tabindex="isTabStop ? 0 : ctx.hasTabStop.value ? -1 : undefined"
       :aria-level="node.level"
       :aria-posinset="posInSet"
       :aria-setsize="setSize"

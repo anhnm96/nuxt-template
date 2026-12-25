@@ -118,8 +118,9 @@ export interface UseOptionListOptions<T> {
   /** Raw `items`: Options when flat, Groups when `itemChildren` is set. */
   items: MaybeRefOrGetter<any[]>
   /**
-   * Read on every use, never copied. A getter over reactive `props` therefore keeps an
-   * accessor that changes at runtime reactive.
+   * Read on every use, so an accessor that changes at runtime stays reactive. Copy the accessors only
+   * inside a `computed`: another copy does not follow a change. See `base/listbox/DESIGN.md`, "Known
+   * limitations".
    */
   accessors: MaybeRefOrGetter<OptionAccessors<T>>
   /** Base id for the control; Option ids derive from it. */
@@ -313,8 +314,8 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
 
   const accessors = () => toValue(options.accessors)
 
-  // The functions below take the accessors as `acc`. A caller reads them one time for each
-  // rebuild, not one time for each field of each Option.
+  // The functions below take the accessors as `acc`. A caller calls `accessors()` one time for each
+  // rebuild. Each field is still a read of the object that the host gives, for each Option.
 
   function toOption(
     item: T,

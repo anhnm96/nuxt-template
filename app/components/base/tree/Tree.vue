@@ -270,8 +270,7 @@ const hasModel = Object.keys(vnodeProps)
 
 const isMultiple = computed(() => !!props.multiple)
 
-/** Only the read side: `useTreeSelection` writes the model. */
-const { selectedValues } = useOptionSelection(modelValue, () => isMultiple.value)
+const { selectedValues, setValues } = useOptionSelection(modelValue, () => isMultiple.value)
 
 /**
  * The requirements of `checkboxes` and of `cascade`: a click must add or remove one Node. See
@@ -301,9 +300,7 @@ const selection = useTreeSelection<I>({
   multiple: isMultiple,
   behavior: () => props.selectionBehavior,
   selectedValues,
-  write: (value) => {
-    modelValue.value = value as TreeModel<I, VK, M>
-  },
+  write: setValues,
 })
 
 function isNodeDisabled(node: TreeNode<I>) {
@@ -323,7 +320,7 @@ const loading = useTreeLoading<I>({
 /** The checkbox shows only where it agrees with a click. See ADR-0018. */
 const showCheckboxes = computed(() => !!props.checkboxes && meetsCheckRequirements.value)
 
-if (import.meta.dev) {
+if (isDev) {
   const requirement = '`multiple`, `selectionBehavior: \'toggle\'` and `v-model`'
   watch(() => !!props.checkboxes && !showCheckboxes.value, (ignored) => {
     if (ignored) console.warn(`[Tree] \`checkboxes\` requires ${requirement}. The Tree shows no checkbox.`)
@@ -522,6 +519,7 @@ defineExpose({
 provideTreeContext({
   slots,
   tabStopKey,
+  hasTabStop: computed(() => tabStopKey.value !== undefined),
   focusedKey: computed(() => focused.value?.key),
   isExpanded: tree.isExpanded,
   isSelected: tree.isSelected,
@@ -556,13 +554,7 @@ provideTreeContext({
 })
 
 const attrs = useAttrs()
-if (import.meta.dev) {
-  onMounted(() => {
-    if (!attrs['aria-label'] && !attrs['aria-labelledby']) {
-      console.warn('[Tree] Give the Tree an accessible name with `aria-label` or `aria-labelledby`.')
-    }
-  })
-}
+if (isDev) onMounted(() => warnIfUnnamed('Tree', nameFromAttrs(attrs)))
 </script>
 
 <template>

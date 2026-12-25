@@ -141,7 +141,7 @@ export function useListboxReorder<T>(options: UseListboxReorderOptions<T>) {
     if (menuRow.value) reorderTo(menuRow.value.key, to)
   }
 
-  /** Returns `true` for a key that it uses. The host gives the other keys to the list. */
+  /** Returns `true` for a key that it uses. `onListKeydown` of `useInlineListbox` gives the other keys to the list. */
   function handleKeydown(event: KeyboardEvent) {
     if (!options.enabled() || !event.altKey || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return false
     event.preventDefault()

@@ -59,7 +59,7 @@ export interface TreeNode<I> {
 
 export interface UseTreeOptions<I> {
   items: MaybeRefOrGetter<I[]>
-  /** Read on every rebuild, so an accessor that changes at runtime stays reactive. */
+  /** The Tree copies them in a `computed`, so an accessor that changes at runtime stays reactive. */
   accessors: MaybeRefOrGetter<TreeAccessors<I>>
   /**
    * The Keys of the Expanded Parent Nodes. The Tree writes a new array and never mutates it. A read
@@ -176,14 +176,21 @@ function createBuild<I>(roots: BuiltNode<I>[], flat: BuiltNode<I>[], hasReactive
 }
 
 export function useTree<I>(options: UseTreeOptions<I>) {
-  const accessors = () => toValue(options.accessors)
+  /**
+   * A copy, because `Tree.vue` gives its `props`, and a read through that proxy for each Item is slow. Only
+   * the accessors, so that a change of another prop builds nothing.
+   */
+  const accessors = computed<TreeAccessors<I>>(() => {
+    const { itemLabel, itemValue, itemKey, itemDisabled, itemChildren, itemHasChildren } = toValue(options.accessors)
+    return { itemLabel, itemValue, itemKey, itemDisabled, itemChildren, itemHasChildren }
+  })
   const noParent: ParentRef<I> = { node: null }
 
   const built = computed<ReturnType<typeof createBuild<I>>>((last) => {
     // `undefined` when the last build has no Node to keep, because reading its Nodes costs time.
     const previous = last?.hasReactiveItem ? last : undefined
     let hasReactiveItem = false
-    const acc = accessors()
+    const acc = accessors.value
     const flat: BuiltNode<I>[] = []
     const seen = new Set<Key>()
     const warn = createWarnOnce()
@@ -197,7 +204,7 @@ export function useTree<I>(options: UseTreeOptions<I>) {
       const rawItems = toRaw(items)
       const nodes = items.map((item, index) => {
         const key = readKey(item, acc)
-        if (import.meta.dev) {
+        if (isDev) {
           const message = objectKeyWarning('Tree', key)
           if (message) warn(message, item)
           else if (seen.has(key)) warn(`[Tree] Two Items have the Key ${String(key)}. Keys must be unique in the whole Tree.`, item)
@@ -496,7 +503,7 @@ export function useTree<I>(options: UseTreeOptions<I>) {
 
   /** See `resolveKeyOfValue`. */
   function keyOfValue(value: unknown): Key | null {
-    return resolveKeyOfValue(value, accessors(), v => keyByValue.value.get(v))
+    return resolveKeyOfValue(value, accessors.value, v => keyByValue.value.get(v))
   }
 
   const selectedKeys = computed(() => {

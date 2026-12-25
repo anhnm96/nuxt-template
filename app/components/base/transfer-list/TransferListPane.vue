@@ -154,7 +154,7 @@ const rowTransferLabel = computed(() => {
 const pane = useTemplateRef<HTMLElement>('pane')
 const listbox = useTemplateRef<{ el: HTMLElement | null }>('listbox')
 
-const { hasFocus, activate, hoverIndex, check, toggleAll, onFocus, onListMousedown, onListKeydown: onListboxKeydown, fieldProps: listFieldProps, onOptionClick } = useInlineListbox({
+const { hasFocus, activate, hoverIndex, check, toggleAll, onFocus, onListMousedown, onListKeydown, fieldProps: listFieldProps, onOptionClick } = useInlineListbox({
   list: optionList,
   query,
   root: pane,
@@ -205,12 +205,6 @@ const reorder = useListboxReorder({
   },
 })
 const { canReorder, reorderTo, openMenu } = reorder
-
-function onListKeydown(event: KeyboardEvent) {
-  // The key belongs to a control in a row. The list itself keeps the focus while the user moves in it.
-  if (event.target !== event.currentTarget) return
-  if (!reorder.handleKeydown(event)) onListboxKeydown(event)
-}
 
 // The built-in search field and a field in the `#filter` slot both use this object, so their keys
 // and ARIA are the same.
@@ -295,7 +289,7 @@ provideListbox({
       :multiselectable="checkable"
       :reorderable="canReorder"
       @focus="onFocus"
-      @keydown="onListKeydown"
+      @keydown="onListKeydown($event, reorder.handleKeydown)"
       @mousedown="onListMousedown"
       @reorder="reorderTo"
     >

@@ -20,10 +20,10 @@ export interface UseTreeSelectionOptions<I> {
   /** The Values the model holds, as `useTree` reads them. */
   selectedValues: MaybeRefOrGetter<unknown[]>
   /**
-   * Writes the model: an array for a multiple Tree, a Value or `null` for a single Tree.
-   * `selectedValues` must return the write at once, as a model from `useSameTickModel` does.
+   * Writes the Values of the model: zero or one for a single Tree. `selectedValues` must return the
+   * write at once, as a model from `useSameTickModel` does.
    */
-  write: (value: unknown) => void
+  write: (values: unknown[]) => void
 }
 
 interface Anchor {
@@ -50,8 +50,8 @@ export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
     anchor = { path: keyPathOf(node), isChosen, values: [...currentValues()] }
   }
 
-  function write(value: unknown) {
-    options.write(value)
+  function write(values: unknown[]) {
+    options.write(values)
     if (anchor) anchor.values = [...currentValues()]
   }
 
@@ -136,7 +136,7 @@ export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
     if (!tree.canSelect(node)) return
     setAnchor(node, true)
     if (isMultiple()) selectOnly([node])
-    else if (!tree.isSelected(node)) write(node.value)
+    else if (!tree.isSelected(node)) write([node.value])
   }
 
   // ------------------------------------------------------------------ operations
@@ -149,7 +149,7 @@ export function useTreeSelection<I>(options: UseTreeSelectionOptions<I>) {
     if (!tree.canSelect(node)) return
     setAnchor(node, true)
     if (isMultiple()) setNodes([node], !tree.isSelected(node))
-    else write(tree.isSelected(node) ? null : node.value)
+    else write(tree.isSelected(node) ? [] : [node.value])
   }
 
   /**

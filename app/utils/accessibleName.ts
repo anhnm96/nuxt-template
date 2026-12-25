@@ -48,8 +48,8 @@ export function popupNameAttrs(controlId: string): NameAttrs {
   return controlNameAttrs(controlId) ?? { 'aria-labelledby': controlId }
 }
 
-/** Tells a developer that a control has no name. Call it from `onMounted`, in development only. */
+/** Tells a developer that a component has no name. Call it from `onMounted`, in development only. */
 export function warnIfUnnamed(component: string, name: NameAttrs | null) {
   if (name) return
-  console.warn(`[${component}] has no accessible name, so a screen reader cannot say what it is for. Give it an \`aria-label\`, an \`aria-labelledby\`, or an \`id\` that a \`<Label :for>\` names.`)
+  console.warn(`[${component}] has no accessible name, so a screen reader cannot say what it is for. Give it an \`aria-label\` or an \`aria-labelledby\`. A form control can also have an \`id\` that a \`<Label :for>\` names.`)
 }

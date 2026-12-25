@@ -166,7 +166,11 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
     if (activeOption.value) options.act(activeOption.value, part, range)
   }
 
-  function onListKeydown(event: KeyboardEvent) {
+  /** `handleFirst` gets each key of the list first, also in a disabled list. It returns `true` for a key that it uses. */
+  function onListKeydown(event: KeyboardEvent, handleFirst: (event: KeyboardEvent) => boolean) {
+    // The key belongs to a control in a row. The list itself keeps the focus while the user moves in it.
+    if (event.target !== event.currentTarget) return
+    if (handleFirst(event)) return
     // The browser keeps its own keys, so the user can still scroll the list.
     if (isDisabled()) return
     const isMultiple = options.multiple()

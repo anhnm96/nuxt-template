@@ -173,8 +173,10 @@ again on each change. A large one is virtual, and renders only a few rows.
 
 **What it costs.** With 101,000 Nodes in a production build, the first build of reactive Items takes about
 130 ms, and a later change about 90 ms. That is 10% and 15% less than a build that makes every Node again.
-For other Items, the build takes 5 to 11 ms, and there is no difference. Four rules keep it fast:
+For other Items, the build takes 5 to 11 ms, and there is no difference. Five rules keep it fast:
 
+- The build reads the accessors from a copy. `Tree.vue` gives its `props`, and a read through that proxy for
+  each Item made the build of non-reactive Items about five times as long.
 - `BuiltNode` is a class. An object literal with a getter takes about 30 times as long to make.
 - The build compares the fields before it makes a Node, so a Node that stays the same costs no new object.
 - Only a Node at the same place among its siblings can stay the same, so the build compares with that one

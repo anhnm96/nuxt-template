@@ -53,12 +53,12 @@ export function isAtOrBelow<I>(node: TreeNode<I>, keys: ReadonlySet<Key>) {
  * A Parent Node whose children are loaded. Only such a Node takes "on": the consumer would
  * otherwise write the Moved Nodes into an Item whose other children never load.
  */
-export function acceptsOn<I>(node: TreeNode<I>) {
+function acceptsOn<I>(node: TreeNode<I>) {
   return isParent(node) && !node.unloaded
 }
 
 /** The place below the row of the Node is "before" its first child. */
-export function showsChildren<I>(node: TreeNode<I>, isExpanded: (node: TreeNode<I>) => boolean) {
+function showsChildren<I>(node: TreeNode<I>, isExpanded: (node: TreeNode<I>) => boolean) {
   return isExpanded(node) && !!node.children?.length
 }
 

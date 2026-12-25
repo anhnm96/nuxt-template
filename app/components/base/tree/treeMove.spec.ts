@@ -113,11 +113,10 @@ describe('placementOf', () => {
 
 describe('dropTargetSequence', () => {
   it('lists each place one time, with every level below a last child', () => {
-    const { roots, node } = setup()
+    const { node } = setup()
     const expanded = new Set(['a', 'a2'])
     const visible = ['a', 'a1', 'a2', 'a2x', 'b', 'c', 'd'].map(node)
     const sequence = dropTargetSequence(visible, n => expanded.has(n.key as string)).map(label)
-    expect(roots.length).toBe(4)
     expect(sequence).toEqual([
       'before a',
       'on a',

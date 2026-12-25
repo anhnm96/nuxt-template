@@ -59,8 +59,26 @@ export function useTreeFocus<I>(options: UseTreeFocusOptions<I>) {
    * The Node whose row had DOM focus last, while focus is in the Tree; `null` while focus is outside.
    * A control in the row counts as the row.
    * Read `focused` instead: this Node can be hidden, or its Item can be gone from `items`.
+   *
+   * A write of equal Keys keeps the current path, because each change makes Vue check every row. The setter
+   * does not track the path, so an effect of a consumer that calls `focus` does not run again when focus moves.
    */
-  const focusedPath = shallowRef<KeyPath | null>(null)
+  const focusedPath = customRef<KeyPath | null>((track, trigger) => {
+    let current: KeyPath | null = null
+    return {
+      get() {
+        track()
+        return current
+      },
+      set(next) {
+        const isSame = next && current ? next.length === current.length && next.every((key, index) => key === current![index]) : next === current
+        if (isSame) return
+        current = next
+        trigger()
+      },
+    }
+  })
+
   /**
    * The Key of the row that holds DOM focus. It differs from the Focused Node only while focus moves
    * to a row that is not rendered yet; a virtual Tree keeps both rows until the move ends.
@@ -96,18 +114,23 @@ export function useTreeFocus<I>(options: UseTreeFocusOptions<I>) {
     // the Focused Node, and an expansion in the same handler renders the rows below it. See
     // DESIGN.md, "Virtual mode".
     const row = rows.get(node.key)
-    pendingFocusKey = row ? null : node.key
-    row?.focus()
-    if (row) dropFailedFocus()
-    else nextTick(dropFailedFocus)
+    if (row) {
+      pendingFocusKey = null
+      row.focus()
+      dropFailedFocus()
+    } else {
+      pendingFocusKey = node.key
+      nextTick(dropFailedFocus)
+    }
   }
 
   /**
    * Focus did not reach a row, for example because the Tree is hidden or `inert`. A Focused Node
    * without focus would make the watch below take focus from the user at the next change of `items`.
+   * It reads the document and not `focusHolderKey`, for the same reason as the setter of `focusedPath`.
    */
   function dropFailedFocus() {
-    if (focusHolderKey.value !== null) return
+    if (isNodeInside(root.value, document.activeElement)) return
     focusedPath.value = null
     pendingFocusKey = null
   }
@@ -153,8 +176,8 @@ export function useTreeFocus<I>(options: UseTreeFocusOptions<I>) {
    * because the root loses `tabindex`. Tab can also reach the empty root, and then no Node had
    * focus: focus moves to the tab stop.
    *
-   * After the render, so that the row of the target exists. Focus inside the row stays where it is,
-   * so that a control in a row slot keeps focus when `items` changes.
+   * After the render, so that the row of the target exists. Focus inside the row or the root stays where
+   * it is, so that a control in a row slot or in the `empty` slot keeps focus when `items` changes.
    *
    * Each change of `items` runs it, because the Focused Node can stay the same object while an
    * ancestor moves. The Focused Node then has other ancestors. Its row can also lose focus, because
@@ -165,8 +188,10 @@ export function useTreeFocus<I>(options: UseTreeFocusOptions<I>) {
     if (!path && document.activeElement !== root.value) return
     if (path) focusedPath.value = tree.currentPath(path)
     const target = node ?? (path ? tree.visibleNodes.value[0] : tabStopNode.value)
-    if (!target) root.value?.focus()
-    else if (!rows.get(target.key)?.contains(document.activeElement)) focusNode(target)
+    const holder = target ? rows.get(target.key) : root.value
+    if (isNodeInside(holder, document.activeElement)) return
+    if (target) focusNode(target)
+    else root.value?.focus()
   }, { flush: 'post' })
 
   // ----------------------------------------------------------------------- methods

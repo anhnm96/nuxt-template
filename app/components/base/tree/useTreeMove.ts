@@ -390,14 +390,12 @@ export function useTreeMove<I>(options: UseTreeMoveOptions<I>) {
 
   /**
    * The Visible Node that a step starts from when there is no Drop Target in the list: the step
-   * anchor, else a Moved Node, or the nearest of their ancestors that is a Visible Node.
+   * anchor, else a Moved Node, or the nearest of their ancestors that is a Visible Node. Only a keyboard
+   * Move steps, and `startKeyboard` sets its `stepAnchor`.
    */
   function stepStart() {
-    for (const key of [stepAnchor, ...activeMove.value!.keys]) {
-      const node = key === undefined ? undefined : tree.nodeByKey.value.get(key)
-      if (node) return tree.nearestVisible(node)
-    }
-    return undefined
+    const [node] = tree.nodesOf([stepAnchor!, ...activeMove.value!.keys])
+    return node && tree.nearestVisible(node)
   }
 
   /** The next Drop Target from the current one, or from the place of `stepStart`. */

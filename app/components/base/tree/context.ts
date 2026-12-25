@@ -52,6 +52,8 @@ export interface TreeContext {
   slots: TreeSlots<any>
   /** The row with `tabindex="0"`. `undefined` when no row takes focus: the Tree is disabled or empty. */
   tabStopKey: Readonly<Ref<Key | undefined>>
+  /** Without a tab stop, no row takes focus, not even from a click. */
+  hasTabStop: Readonly<Ref<boolean>>
   /** The Focused Node, only while focus is in the Tree. */
   focusedKey: Readonly<Ref<Key | undefined>>
   isExpanded: (node: TreeNode<any>) => boolean
