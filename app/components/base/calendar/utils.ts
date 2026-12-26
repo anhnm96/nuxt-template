@@ -1,37 +1,76 @@
-import type { Dayjs, QUnitType } from 'dayjs/esm'
-import dayjs from 'dayjs/esm'
-import isoWeekPlugin from 'dayjs/esm/plugin/isoWeek'
-import quarterOfYearPlugin from 'dayjs/esm/plugin/quarterOfYear'
-
-/**
- * Adds `.isoWeek()`. Additive only — unlike `updateLocale`, extending a plugin cannot
- * change the behaviour of dayjs calls made elsewhere in the app. See DESIGN.md,
- * "Intl for display, dayjs for arithmetic".
- */
-dayjs.extend(isoWeekPlugin)
-dayjs.extend(quarterOfYearPlugin)
-
 /**
  * The unit one selection covers. `date` rather than `day` because that is what every call
  * site in this app already says — `DateRangePicker`'s `periodType`, the `filter.*` keys.
  */
 export type CalendarPeriod = 'date' | 'month' | 'quarter' | 'year'
 
-// `quarter` lives in `QUnitType`, added by the plugin, not in `OpUnitType`.
-const DAYJS_UNIT: Record<CalendarPeriod, QUnitType> = {
-  date: 'day',
-  month: 'month',
-  quarter: 'quarter',
-  year: 'year',
+/** Sunday…Saturday, matching `Date.prototype.getDay`. */
+export type WeekStartsOn = 0 | 1 | 2 | 3 | 4 | 5 | 6
+
+export const DAYS_IN_WEEK = 7
+/** Rows drawn when `fixedWeeks` is on. The natural range across all months is 4–6. */
+export const FIXED_WEEK_ROWS = 6
+
+/** The cells in one row of the view that shows this period. */
+export const COLUMNS: Record<CalendarPeriod, number> = {
+  date: DAYS_IN_WEEK,
+  month: 3,
+  quarter: 2,
+  year: 4,
 }
 
 /**
+ * The months in one page of the view that shows this period. Every page is a whole number of
+ * months, so one formula pages all four views. A page of years is 12 years; see DESIGN.md,
+ * "Year pages tile on 12".
+ */
+export const PAGE_MONTHS: Record<CalendarPeriod, number> = {
+  date: 1,
+  month: 12,
+  quarter: 12,
+  year: 144,
+}
+
+/** The months in one period. The day is the only period that is not a whole number of months. */
+const PERIOD_MONTHS: Record<Exclude<CalendarPeriod, 'date'>, number> = { month: 1, quarter: 3, year: 12 }
+
+const MS_PER_DAY = 86_400_000
+
+/** Local midnight. `new Date(50, 0, 1)` is in 1950, but `setFullYear` keeps the year 50. */
+function localDate(year: number, month: number, day = 1): Date {
+  const date = new Date(2000, 0, 1)
+  date.setFullYear(year, month, day)
+  return date
+}
+
+// #region period numbers
+/**
+ * The number of the period that holds `date`. Consecutive periods have consecutive numbers, so
+ * a comparison, a bound and an arrow key are whole-number arithmetic. The count of days uses
+ * UTC, so a change to summer time cannot move a day. See DESIGN.md, "Period numbers".
+ */
+export function periodNumber(date: Date, period: CalendarPeriod): number {
+  const year = date.getFullYear()
+  const month = date.getMonth()
+  if (period === 'date') return new Date(0).setUTCFullYear(year, month, date.getDate()) / MS_PER_DAY
+  return Math.floor((year * 12 + month) / PERIOD_MONTHS[period])
+}
+
+/** The first day of a period, at local midnight. The inverse of `periodNumber`. */
+export function periodStart(number: number, period: CalendarPeriod): Date {
+  if (period !== 'date') return localDate(0, number * PERIOD_MONTHS[period])
+  const utc = new Date(number * MS_PER_DAY)
+  return localDate(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate())
+}
+// #endregion period numbers
+
+// #region dates
+/**
  * The canonical encoding of a period: its first instant, at local midnight. Every value the
- * Calendar emits is one of these, at `date` included — `startOfPeriod(d, 'date')` is exactly
- * the local midnight the component already emitted before periods existed.
+ * Calendar emits is one of these. See ADR-0008.
  */
 export function startOfPeriod(date: Date, period: CalendarPeriod): Date {
-  return dayjs(date).startOf(DAYJS_UNIT[period]).toDate()
+  return periodStart(periodNumber(date, period), period)
 }
 
 /**
@@ -41,140 +80,100 @@ export function startOfPeriod(date: Date, period: CalendarPeriod): Date {
  * which silently truncates the last period of the range.
  */
 export function endOfPeriod(date: Date, period: CalendarPeriod): Date {
-  return dayjs(date).endOf(DAYJS_UNIT[period]).toDate()
+  return new Date(periodStart(periodNumber(date, period) + 1, period).getTime() - 1)
 }
 
-/** Do both dates fall in the same period? The unit of every comparison the Calendar makes. */
+/** Do both dates fall in the same period? */
 export function isSamePeriod(
   a: Date | Nullish,
   b: Date | Nullish,
   period: CalendarPeriod,
 ): boolean {
   if (!(a && b)) return false
-  return dayjs(a).isSame(b, DAYJS_UNIT[period])
-}
-
-/** -1, 0 or 1, comparing the periods the two dates fall in. */
-export function comparePeriod(a: Date, b: Date, period: CalendarPeriod): number {
-  const left = dayjs(a).startOf(DAYJS_UNIT[period])
-  const right = dayjs(b).startOf(DAYJS_UNIT[period])
-  if (left.isBefore(right)) return -1
-  if (left.isAfter(right)) return 1
-  return 0
+  return periodNumber(a, period) === periodNumber(b, period)
 }
 
 /**
- * Bounds are read at period granularity: `minDate` is floored to the period holding it, so
- * a period that merely *overlaps* the range is in bounds. With `minDate` on 15 June and
- * `period: 'month'`, June is selectable — and the value it emits (1 June) is therefore
- * earlier than `minDate` itself. See ADR-0008; consumers floor their own bound to match.
+ * Day-granular equality. A consumer's value may carry a time component that the Calendar
+ * never strips (see ADR-0007).
  */
-export function isWithinPeriodBounds(
-  date: Date,
-  period: CalendarPeriod,
-  minDate?: Date,
-  maxDate?: Date,
-): boolean {
-  if (minDate && comparePeriod(date, minDate, period) < 0) return false
-  if (maxDate && comparePeriod(date, maxDate, period) > 0) return false
-  return true
+export function isSameDay(a: Date | Nullish, b: Date | Nullish): boolean {
+  return isSamePeriod(a, b, 'date')
 }
 
 /** 0-3: which quarter of its year a date falls in. */
 export function quarterIndexOf(date: Date): number {
-  return Math.floor(date.getMonth() / 3)
+  return periodNumber(date, 'quarter') % 4
 }
 
-/** The four quarter starts of a year, in order. */
-export function quartersOfYear(year: number): Date[] {
-  return Array.from({ length: 4 }, (_, index) => new Date(year, index * 3, 1))
+/** The same day `amount` months later. 31 January plus one month is the last day of February. */
+export function addMonths(date: Date, amount: number): Date {
+  const month = periodNumber(date, 'month') + amount
+  const lastDay = localDate(0, month + 1, 0).getDate()
+  return localDate(0, month, Math.min(date.getDate(), lastDay))
 }
 
-/** Quarter panel is 2 columns; the month panel is 3 and the year panel 4. */
-export const QUARTER_PANEL_COLUMNS = 2
+/** Moves `date` onto the nearest bound when its day is outside the bounds. */
+export function clampDate(date: Date, minDate?: Date, maxDate?: Date): Date {
+  const day = periodNumber(date, 'date')
+  if (minDate && day < periodNumber(minDate, 'date')) return minDate
+  if (maxDate && day > periodNumber(maxDate, 'date')) return maxDate
+  return date
+}
+// #endregion dates
 
-/** Sunday…Saturday, matching `Date.prototype.getDay`. */
-export type WeekStartsOn = 0 | 1 | 2 | 3 | 4 | 5 | 6
-
-export const DAYS_IN_WEEK = 7
-/** Rows drawn when `fixedWeeks` is on. The natural range across all months is 4–6. */
-export const FIXED_WEEK_ROWS = 6
-/** Year panel page size. Pages tile on multiples of this — see ADR note in DESIGN.md. */
-export const YEARS_PER_PAGE = 12
-/** Month panel is 3 columns, year panel 4. Used by the arrow keymap. */
-export const MONTH_PANEL_COLUMNS = 3
-export const YEAR_PANEL_COLUMNS = 4
-/**
- * Upper bound on the scan for the next non-disabled day. Two months clears any plausible
- * run of disabled days; without a cap, arrowing out of a fully-disabled range never
- * terminates, because arrows page across month boundaries.
- */
-export const MAX_SKIP_SCAN_DAYS = 62
-
-/** Local midnight on the same calendar day. Every Date this component emits is one of these. */
-export function startOfDay(value: Date): Date {
-  return dayjs(value).startOf('day').toDate()
+// #region grids
+/** The page of a view that holds `date`. Pages tile: every period is on exactly one page. */
+export function pageNumber(date: Date, view: CalendarPeriod): number {
+  return Math.floor(periodNumber(date, 'month') / PAGE_MONTHS[view])
 }
 
-/**
- * Day-granular equality. A consumer's value may carry a time component that this component
- * never strips (see ADR-0007).
- */
-export function isSameDay(a: Date | Nullish, b: Date | Nullish): boolean {
-  if (!(a && b)) return false
-  return dayjs(a).isSame(b, 'day')
+/** The first and last period number of a page, without the Outside Days. */
+export function pageBounds(page: number, view: CalendarPeriod): { first: number, last: number } {
+  const startOfPage = (index: number) =>
+    periodNumber(periodStart(index * PAGE_MONTHS[view], 'month'), view)
+  return { first: startOfPage(page), last: startOfPage(page + 1) - 1 }
 }
 
-export function isSameMonth(a: Date | Nullish, b: Date | Nullish): boolean {
-  if (!(a && b)) return false
-  return dayjs(a).isSame(b, 'month')
+/** The weekday of a day number, 0 for Sunday. Day 0, 1 January 1970, was a Thursday. */
+function weekday(day: number): number {
+  return mod(day + 4, DAYS_IN_WEEK)
 }
 
-/** -1, 0 or 1, comparing calendar days and ignoring any time component. */
-export function compareDay(a: Date, b: Date): number {
-  const left = dayjs(a).startOf('day')
-  const right = dayjs(b).startOf('day')
-  if (left.isBefore(right)) return -1
-  if (left.isAfter(right)) return 1
-  return 0
-}
-
-export function addDays(value: Date, amount: number): Date {
-  return dayjs(value).add(amount, 'day').toDate()
-}
-
-export function addMonths(value: Date, amount: number): Date {
-  return dayjs(value).add(amount, 'month').toDate()
-}
-
-export function addYears(value: Date, amount: number): Date {
-  return dayjs(value).add(amount, 'year').toDate()
+/** The column of a period in its view. A panel starts on a multiple of its column count. */
+export function columnOf(number: number, view: CalendarPeriod, weekStartsOn: WeekStartsOn): number {
+  return view === 'date'
+    ? mod(weekday(number) - weekStartsOn, DAYS_IN_WEEK)
+    : number % COLUMNS[view]
 }
 
 /**
- * The grid for a Visible Month, as rows of 7 local-midnight Dates. Always starts on
- * `weekStartsOn` and always runs to a whole number of rows, so leading and trailing
- * Outside Days are part of the matrix rather than padding.
+ * The rows of a page, as period numbers. The day grid starts on `weekStartsOn` and ends with a
+ * whole row, so the leading and trailing Outside Days are part of it.
  */
+export function pageRows(page: number, view: CalendarPeriod, options: {
+  weekStartsOn: WeekStartsOn
+  fixedWeeks: boolean
+}): number[][] {
+  const { first, last } = pageBounds(page, view)
+  const columns = COLUMNS[view]
+  const start = first - columnOf(first, view, options.weekStartsOn)
+  const rows = view === 'date' && options.fixedWeeks
+    ? FIXED_WEEK_ROWS
+    : Math.ceil((last - start + 1) / columns)
+
+  return Array.from({ length: rows }, (_, row) =>
+    Array.from({ length: columns }, (_, column) => start + row * columns + column))
+}
+
+/** The day grid of a month, as rows of 7 local-midnight Dates. */
 export function buildMonthMatrix(options: {
   visibleMonth: Date
   weekStartsOn: WeekStartsOn
   fixedWeeks: boolean
 }): Date[][] {
-  const { visibleMonth, weekStartsOn, fixedWeeks } = options
-  const firstOfMonth: Dayjs = dayjs(visibleMonth).startOf('month')
-
-  // How far the 1st sits from the start of its displayed row.
-  const leading = (firstOfMonth.day() - weekStartsOn + DAYS_IN_WEEK) % DAYS_IN_WEEK
-  const gridStart = firstOfMonth.subtract(leading, 'day')
-
-  const rows = fixedWeeks
-    ? FIXED_WEEK_ROWS
-    : Math.ceil((leading + firstOfMonth.daysInMonth()) / DAYS_IN_WEEK)
-
-  return Array.from({ length: rows }, (_, row) =>
-    Array.from({ length: DAYS_IN_WEEK }, (_, column) =>
-      gridStart.add(row * DAYS_IN_WEEK + column, 'day').toDate()))
+  return pageRows(pageNumber(options.visibleMonth, 'date'), 'date', options)
+    .map(row => row.map(day => periodStart(day, 'date')))
 }
 
 /**
@@ -186,36 +185,10 @@ export function buildMonthMatrix(options: {
  * two ISO weeks, because ISO weeks run Monday–Sunday. Taking the Thursday picks the week
  * holding six of the row's seven days, and is correct unchanged for every `weekStartsOn`.
  */
-export function weekNumberForRow(row: Date[]): number {
-  const thursday = row.find(date => date.getDay() === 4)
+export function weekNumberForRow(row: number[]): number {
   // A row is always seven consecutive days, so exactly one Thursday is guaranteed.
-  return dayjs(thursday ?? row[0]).isoWeek()
+  const thursday = row.find(day => weekday(day) === 4)!
+  const firstOfYear = periodNumber(startOfPeriod(periodStart(thursday, 'date'), 'year'), 'date')
+  return Math.floor((thursday - firstOfYear) / DAYS_IN_WEEK) + 1
 }
-
-/** First year of the 12-year page holding `year`. Pages tile: every year is on exactly one. */
-export function yearPageStart(year: number): number {
-  return Math.floor(year / YEARS_PER_PAGE) * YEARS_PER_PAGE
-}
-
-/**
- * Roving-tabindex movement inside a month or year panel: steps by `delta`, skipping
- * disabled cells, and **clamps at the panel edges rather than paging**. Arrows stay on the
- * page; `PageUp`/`PageDown` and the nav buttons are what move between pages.
- *
- * Returns `from` when nothing enabled lies in that direction, so focus stays put.
- */
-export function nextEnabledIndex(
-  cells: { isDisabled: boolean }[],
-  from: number,
-  delta: number,
-): number {
-  for (let index = from + delta; index >= 0 && index < cells.length; index += delta) {
-    if (!cells[index]!.isDisabled) return index
-  }
-  return from
-}
-
-export function yearPage(year: number): number[] {
-  const start = yearPageStart(year)
-  return Array.from({ length: YEARS_PER_PAGE }, (_, index) => start + index)
-}
+// #endregion grids

@@ -1,4 +1,5 @@
-import { mountCalendar } from '../../../../tests/utils/mountCalendar'
+import type { CalendarWrapper } from '../../../../tests/utils/mountCalendar'
+import { mountCalendar, openMonthPanel, openYearPanel, tabStopOf } from '../../../../tests/utils/mountCalendar'
 import { endOfPeriod, isSamePeriod, startOfPeriod } from './utils'
 
 /** Pinned so Today lands in September / Q3 / 2026. */
@@ -13,16 +14,14 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-type Wrapper = ReturnType<typeof mountCalendar>
-
-const cells = (wrapper: Wrapper) => wrapper.findAll('[role="gridcell"]')
-const emitted = (wrapper: Wrapper) => wrapper.emitted('update:modelValue')?.at(-1)?.[0] as Date
-const dayGrid = (wrapper: Wrapper) => wrapper.find('table[role="grid"]')
-function press(wrapper: Wrapper, key: string, modifiers: Record<string, boolean> = {}) {
+const cells = (wrapper: CalendarWrapper) => wrapper.findAll('[role="gridcell"]')
+const emitted = (wrapper: CalendarWrapper) => wrapper.emitted('update:modelValue')?.at(-1)?.[0] as Date
+const dayGrid = (wrapper: CalendarWrapper) => wrapper.find('table[role="grid"]')
+function press(wrapper: CalendarWrapper, key: string, modifiers: Record<string, boolean> = {}) {
   return wrapper.find('[role="grid"]').trigger('keydown', { key, ...modifiers })
 }
 
-function cellNamed(wrapper: Wrapper, text: string) {
+function cellNamed(wrapper: CalendarWrapper, text: string) {
   return cells(wrapper).find(cell => cell.text() === text)!
 }
 
@@ -112,18 +111,18 @@ describe('bounds are floored to the period', () => {
   it('applies the predicates only to the unit being selected', () => {
     const wrapper = mountCalendar({
       period: 'quarter',
-      isDateDisabled: (d: Date) => d.getMonth() === 0,
+      isDateUnavailable: (d: Date) => d.getMonth() === 0,
     })
-    expect(cellNamed(wrapper, 'Q1').attributes('disabled')).toBeDefined()
-    expect(cellNamed(wrapper, 'Q2').attributes('disabled')).toBeUndefined()
+    expect(cellNamed(wrapper, 'Q1').attributes('aria-disabled')).toBe('true')
+    expect(cellNamed(wrapper, 'Q2').attributes('aria-disabled')).toBeUndefined()
   })
 
-  /** A day-level predicate must not disable whole months it was never asked about. */
+  /** A day-level predicate must not block whole months it was never asked about. */
   it('ignores the predicates on a navigational panel', async () => {
-    const wrapper = mountCalendar({ isDateDisabled: () => true })
-    await wrapper.find('[aria-label="Choose month"]').trigger('click')
+    const wrapper = mountCalendar({ isDateUnavailable: () => true })
+    await openMonthPanel(wrapper)
     await nextTick()
-    expect(cells(wrapper).every(c => c.attributes('disabled') === undefined)).toBe(true)
+    expect(cells(wrapper).every(c => c.attributes('aria-disabled') === undefined)).toBe(true)
   })
 
   it('renders an unavailable period struck through but focusable', () => {
@@ -187,7 +186,7 @@ describe('the terminal view', () => {
   /** Quarter is never a step in another chain — year drills straight past months. */
   it('drills from the year panel to quarters, skipping months', async () => {
     const wrapper = mountCalendar({ period: 'quarter' })
-    await wrapper.find('[aria-label="Choose year"]').trigger('click')
+    await openYearPanel(wrapper)
     await nextTick()
     expect(cellNamed(wrapper, '2020')).toBeTruthy()
 
@@ -200,7 +199,7 @@ describe('the terminal view', () => {
 
   it('still drills year to month to day at the default period', async () => {
     const wrapper = mountCalendar()
-    await wrapper.find('[aria-label="Choose year"]').trigger('click')
+    await openYearPanel(wrapper)
     await nextTick()
     await cellNamed(wrapper, '2020').trigger('click')
     await nextTick()
@@ -223,7 +222,7 @@ describe('the terminal view', () => {
 describe('panel cell signals never collide', () => {
   it('a navigational panel shows Current, not Selected or Today', async () => {
     const wrapper = mountCalendar({ modelValue: new Date(2026, 2, 14) })
-    await wrapper.find('[aria-label="Choose month"]').trigger('click')
+    await openMonthPanel(wrapper)
     await nextTick()
 
     expect(cellNamed(wrapper, 'Mar').attributes('data-current')).toBe('true')
@@ -250,7 +249,7 @@ describe('escape', () => {
 
   it('returns to the terminal view from a navigational panel', async () => {
     const wrapper = mountCalendar({ period: 'quarter' })
-    await wrapper.find('[aria-label="Choose year"]').trigger('click')
+    await openYearPanel(wrapper)
     await nextTick()
     await press(wrapper, 'Escape')
     await nextTick()
@@ -259,13 +258,26 @@ describe('escape', () => {
 })
 
 describe('keyboard in the quarter panel', () => {
-  it('moves one across and two down, then commits with Enter', async () => {
+  const tabStop = (wrapper: CalendarWrapper) => tabStopOf(wrapper)!.attributes('aria-label')
+
+  /** The arrows walk a timeline in every view, so they do not stop at the end of a year. */
+  it('moves by one and by a row, and pages at the edges', async () => {
     const wrapper = mountCalendar({ period: 'quarter' })
-    await press(wrapper, 'ArrowRight')
+    expect(tabStop(wrapper)).toBe('Q3 2026')
+    await press(wrapper, 'ArrowUp')
+    expect(tabStop(wrapper)).toBe('Q1 2026')
+    await press(wrapper, 'ArrowLeft')
+    expect(tabStop(wrapper)).toBe('Q4 2025')
     await press(wrapper, 'ArrowDown')
-    await press(wrapper, 'Enter')
-    // Q1 -> Q2 -> Q4
-    expect(emitted(wrapper)).toEqual(new Date(2026, 9, 1))
+    expect(tabStop(wrapper)).toBe('Q2 2026')
+  })
+
+  it('goes to the ends of the displayed row with Home and End', async () => {
+    const wrapper = mountCalendar({ period: 'month' })
+    await press(wrapper, 'Home')
+    expect(tabStop(wrapper)).toBe('July 2026')
+    await press(wrapper, 'End')
+    expect(tabStop(wrapper)).toBe('September 2026')
   })
 
   it('pages a year with PageDown', async () => {
@@ -341,7 +353,7 @@ describe('label overrides', () => {
       labels: { quarters: ['1Q', '2Q', '3Q', '4Q'], chooseYear: 'Pick year' },
     })
     expect(cells(wrapper).map(c => c.text())).toEqual(['1Q', '2Q', '3Q', '4Q'])
-    expect(wrapper.find('[aria-label="Pick year"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label$="Pick year"]').exists()).toBe(true)
   })
 })
 

@@ -22,7 +22,7 @@ const scalarBoundToMultiple = ref<Date | null>(null)
 
 const visibleDate = ref(new Date())
 
-function isDateDisabled(date: Date) {
+function isDateUnavailable(date: Date) {
   return date.getDay() === 0
 }
 </script>
@@ -41,17 +41,16 @@ function isDateDisabled(date: Date) {
     <!-- @vue-expect-error 'range' is not implemented yet; adding it later must not break the above -->
     <Calendar v-model="single" mode="range" />
 
-    <!-- The predicates take a `Date`, per ADR-0007's single date type. -->
+    <!-- The predicate takes a `Date`, per ADR-0007's single date type. -->
     <Calendar
       v-model="single"
-      :is-date-disabled="isDateDisabled"
-      :is-date-unavailable="(date: Date) => date.getDate() === 1"
+      :is-date-unavailable="isDateUnavailable"
       :min-date="new Date()"
       :max-date="new Date()"
     />
 
     <!-- @vue-expect-error the predicate takes a Date, never a dayjs object or a string -->
-    <Calendar v-model="single" :is-date-disabled="(date: string) => !date" />
+    <Calendar v-model="single" :is-date-unavailable="(date: string) => !date" />
 
     <!-- Visible Date is a plain Date, same as the model. -->
     <Calendar v-model="single" v-model:visible-date="visibleDate" />

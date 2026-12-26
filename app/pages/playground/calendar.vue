@@ -16,10 +16,6 @@ const multi = ref<Date[]>([
 function isDateUnavailable(date: Date) {
   return date.getDate() === 11 || date.getDate() === 12
 }
-
-function isDateDisabled(date: Date) {
-  return date.getDay() === 0 && date.getDate() > 20
-}
 </script>
 
 <template>
@@ -59,13 +55,13 @@ function isDateDisabled(date: Date) {
 
     <section>
       <h2 class="mb-2 text-sm font-semibold">
-        disabled &amp; unavailable days
+        bounds &amp; unavailable days
       </h2>
       <Calendar
         v-model="single"
-        :is-date-disabled="isDateDisabled"
         :is-date-unavailable="isDateUnavailable"
         :min-date="new Date(2026, 8, 2)"
+        :max-date="new Date(2026, 9, 10)"
         class="border border-ring"
       />
     </section>

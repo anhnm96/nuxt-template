@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { FactoryOpts } from 'imask'
-import type { CalendarLabels } from '~/components/base/calendar/useCalendar'
 import type { CalendarPeriod } from '~/components/base/calendar/utils'
 import MaskedRange from 'imask/masked/range'
 import Calendar from '~/components/base/calendar/Calendar.vue'
@@ -33,7 +32,6 @@ const props = withDefaults(defineProps<{
 /** The first day of the period. `Calendar` emits the same value. See ADR-0008. */
 const modelValue = defineModel<Date | undefined>()
 
-const { t } = useI18n()
 const isOpen = ref(false)
 const calendarRef = useTemplateRef('calendarRef')
 
@@ -66,8 +64,7 @@ async function handleFieldKeydown(event: KeyboardEvent) {
   event.preventDefault()
 
   isOpen.value = true
-  // Two ticks are necessary while the popover opens: one for the Teleport, one for Calendar.
-  await nextTick()
+  // The popover must mount the Calendar first. `focus()` then waits for its own render.
   await nextTick()
   calendarRef.value?.focus()
 }
@@ -77,11 +74,6 @@ const selected = computed<Date | null>({
   get: () => modelValue.value ?? null,
   set: value => (modelValue.value = value ?? undefined),
 })
-
-const labels = computed<Partial<CalendarLabels>>(() => ({
-  quarters: [1, 2, 3, 4].map(no => t('datepicker.quarter_no', { no })) as
-    [string, string, string, string],
-}))
 
 // #region mask
 /**
@@ -271,7 +263,6 @@ const maskOptions = computed<FactoryOpts>(() => {
         :min-date
         :max-date
         :disabled
-        :labels
         @select="dismiss()"
       />
     </template>

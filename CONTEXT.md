@@ -306,13 +306,13 @@ the keyboard is, the Selected Day is what the model holds.
 _Avoid_: Active day, chosen date, current day
 
 **Today**:
-The day the Calendar was mounted on, read from the system clock. Ambient — never supplied by
-a consumer. Independent of the selection; a day can be both.
+The current day, read from the system clock while the Calendar is mounted. Ambient — never supplied
+by a consumer. Independent of the selection; a day can be both.
 _Avoid_: Now, current date
 
 **Disabled Day**:
 A day that cannot be selected and cannot be reached by the keyboard — it is outside what the
-Calendar offers at all. Produced by the Calendar's bounds or by `isDateDisabled`.
+Calendar offers at all. Produced only by the Calendar's bounds.
 _Avoid_: Unavailable (see below), invalid, blocked
 
 **Unavailable Day**:

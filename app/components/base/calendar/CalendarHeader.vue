@@ -1,117 +1,91 @@
 <script setup lang="ts">
 import { injectCalendarContext } from './context'
+import { PAGE_MONTHS } from './utils'
 
-const ctx = injectCalendarContext()
-const { calendar } = ctx
-const labels = ctx.labels
+const calendar = injectCalendarContext()
+
+/** The paging buttons on each side, in visual order. Only the day grid has two. */
+const steps = computed(() => {
+  const labels = calendar.labels.value
+  if (calendar.view.value === 'date') {
+    return {
+      back: [
+        { icon: 'ph:caret-double-left', label: labels.previousYear, months: -12 },
+        { icon: 'ph:caret-left', label: labels.previousMonth, months: -1 },
+      ],
+      forward: [
+        { icon: 'ph:caret-right', label: labels.nextMonth, months: 1 },
+        { icon: 'ph:caret-double-right', label: labels.nextYear, months: 12 },
+      ],
+    }
+  }
+  const isYears = calendar.view.value === 'year'
+  const months = PAGE_MONTHS[calendar.view.value]
+  return {
+    back: [{ icon: 'ph:caret-left', label: isYears ? labels.previousYears : labels.previousYear, months: -months }],
+    forward: [{ icon: 'ph:caret-right', label: isYears ? labels.nextYears : labels.nextYear, months }],
+  }
+})
+
+/** The panel that a part of the heading opens. A part without one is text. */
+const panels = computed<Record<string, { view: 'month' | 'year', label: string } | undefined>>(() => ({
+  month: { view: 'month', label: calendar.labels.value.chooseMonth },
+  year: { view: 'year', label: calendar.labels.value.chooseYear },
+}))
 </script>
 
 <template>
   <div class="mb-2 flex items-center justify-between gap-1">
-    <!-- Day view: « ‹ [month][year] › » -->
-    <template v-if="calendar.view.value === 'day'">
-      <div class="flex items-center">
-        <button
-          type="button" class="calendar-nav" :aria-label="labels.previousYear"
-          :disabled="!calendar.canPagePrevYear.value" @click="calendar.pageBy(-12)"
-        >
-          <Icon name="ph:caret-double-left" />
-        </button>
-        <button
-          type="button" class="calendar-nav" :aria-label="labels.previousMonth"
-          :disabled="!calendar.canPagePrevMonth.value" @click="calendar.pageBy(-1)"
-        >
-          <Icon name="ph:caret-left" />
-        </button>
-      </div>
-
+    <!-- back -->
+    <div class="flex items-center">
       <!--
-        Rendered from `Intl.formatToParts`, so the two buttons appear in locale order:
-        [September][2026] in English, [2026]年[9]月 in Japanese, with no conditional here.
+        `aria-disabled` at a bound and not `disabled`: the user reaches the bound with this
+        button, and a button that becomes disabled drops its focus to the page.
       -->
-      <div class="flex items-center text-sm font-medium">
-        <template v-for="(part, index) in calendar.headingParts.value" :key="index">
-          <button
-            v-if="part.type === 'month'"
-            type="button" class="calendar-heading" :aria-label="labels.chooseMonth"
-            :disabled="ctx.disabled.value" @click="calendar.setView('month')"
-          >
-            {{ part.value }}
-          </button>
-          <button
-            v-else-if="part.type === 'year'"
-            type="button" class="calendar-heading" :aria-label="labels.chooseYear"
-            :disabled="ctx.disabled.value" @click="calendar.setView('year')"
-          >
-            {{ part.value }}
-          </button>
-          <!--
-            `whitespace-pre` keeps English's separating space, which flex would otherwise
-            collapse. Japanese's literals (年, 月) must sit flush against their numbers, so
-            the row carries no gap and the buttons only minimal padding.
-          -->
-          <span v-else class="whitespace-pre">{{ part.value }}</span>
-        </template>
-      </div>
+      <button
+        v-for="step in steps.back" :key="step.months"
+        type="button" class="calendar-nav" :aria-label="step.label"
+        :disabled="calendar.props.disabled" :aria-disabled="!calendar.canPageBack.value || undefined"
+        @click="calendar.pageBy(step.months)"
+      >
+        <Icon :name="step.icon" />
+      </button>
+    </div>
 
-      <div class="flex items-center">
+    <!-- heading -->
+    <div class="flex items-center text-sm font-medium">
+      <template v-for="(part, index) in calendar.heading.value" :key="index">
+        <!-- The name starts with the visible text, so that speech input can use what it shows. -->
         <button
-          type="button" class="calendar-nav" :aria-label="labels.nextMonth"
-          :disabled="!calendar.canPageNextMonth.value" @click="calendar.pageBy(1)"
+          v-if="panels[part.type]"
+          type="button" class="calendar-heading" :aria-label="`${part.value}, ${panels[part.type]!.label}`"
+          :disabled="calendar.props.disabled" @click="calendar.setView(panels[part.type]!.view)"
         >
-          <Icon name="ph:caret-right" />
+          {{ part.value }}
         </button>
-        <button
-          type="button" class="calendar-nav" :aria-label="labels.nextYear"
-          :disabled="!calendar.canPageNextYear.value" @click="calendar.pageBy(12)"
-        >
-          <Icon name="ph:caret-double-right" />
-        </button>
-      </div>
-    </template>
+        <!--
+          `whitespace-pre` keeps English's separating space, which flex would otherwise
+          collapse. Japanese's literals (年, 月) must sit flush against their numbers, so
+          the row carries no gap and the buttons only minimal padding.
+        -->
+        <span v-else aria-hidden="true" class="whitespace-pre">{{ part.value }}</span>
+      </template>
+    </div>
 
-    <!--
-      Month and quarter views: ‹ [year] › — the year label is the only way up to the year
-      panel, and both page by a year, so they share one header.
-    -->
-    <template v-else-if="calendar.view.value === 'month' || calendar.view.value === 'quarter'">
-      <button
-        type="button" class="calendar-nav" :aria-label="labels.previousYear"
-        :disabled="!calendar.canPagePrevYear.value" @click="calendar.pageBy(-12)"
-      >
-        <Icon name="ph:caret-left" />
-      </button>
-      <button
-        type="button" class="calendar-heading text-sm font-medium"
-        :aria-label="labels.chooseYear" :disabled="ctx.disabled.value"
-        @click="calendar.setView('year')"
-      >
-        {{ calendar.visibleYear.value }}
-      </button>
-      <button
-        type="button" class="calendar-nav" :aria-label="labels.nextYear"
-        :disabled="!calendar.canPageNextYear.value" @click="calendar.pageBy(12)"
-      >
-        <Icon name="ph:caret-right" />
-      </button>
-    </template>
+    <!-- A paging button keeps the focus, so only this tells a screen reader user what it did. -->
+    <span class="sr-only" aria-live="polite">{{ calendar.title.value }}</span>
 
-    <!-- Year view: ‹ [2016 - 2027] › — the label is text; there is nothing above it. -->
-    <template v-else>
+    <!-- forward -->
+    <div class="flex items-center">
       <button
-        type="button" class="calendar-nav" :aria-label="labels.previousYears"
-        :disabled="!calendar.canPagePrevYears.value" @click="calendar.pageYearsBy(-1)"
+        v-for="step in steps.forward" :key="step.months"
+        type="button" class="calendar-nav" :aria-label="step.label"
+        :disabled="calendar.props.disabled" :aria-disabled="!calendar.canPageForward.value || undefined"
+        @click="calendar.pageBy(step.months)"
       >
-        <Icon name="ph:caret-left" />
+        <Icon :name="step.icon" />
       </button>
-      <span class="text-sm font-medium">{{ calendar.yearPageLabel.value }}</span>
-      <button
-        type="button" class="calendar-nav" :aria-label="labels.nextYears"
-        :disabled="!calendar.canPageNextYears.value" @click="calendar.pageYearsBy(1)"
-      >
-        <Icon name="ph:caret-right" />
-      </button>
-    </template>
+    </div>
   </div>
 </template>
 
@@ -138,13 +112,19 @@ const labels = ctx.labels
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    &:not(:disabled):active {
+    &:not(:disabled, [aria-disabled='true']):active {
       scale: 0.92;
     }
   }
 
-  &:disabled {
-    @apply cursor-default opacity-40 hover:bg-transparent hover:text-muted;
+  &:disabled,
+  &[aria-disabled='true'] {
+    @apply cursor-default hover:bg-transparent hover:text-muted;
+  }
+
+  /* The buttons change sides in a right-to-left page, so the carets must turn too. */
+  &:dir(rtl) :deep(.iconify) {
+    transform: scaleX(-1);
   }
 }
 

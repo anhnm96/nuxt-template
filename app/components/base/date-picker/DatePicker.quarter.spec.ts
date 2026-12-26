@@ -143,7 +143,7 @@ describe('escape does one thing at a time', () => {
     const wrapper = mountPicker()
     await open(wrapper)
 
-    document.querySelector<HTMLElement>('[aria-label="Choose year"]')!.click()
+    document.querySelector<HTMLElement>('[aria-label$="Choose year"]')!.click()
     await nextTick()
     expect(quarterCells()).toHaveLength(12) // a page of years
 

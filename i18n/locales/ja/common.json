@@ -207,6 +207,20 @@
     "month_names": "[\"1月\", \"2月\", \"3月\", \"4月\", \"5月\", \"6月\", \"7月\", \"8月\", \"9月\", \"10月\", \"11月\", \"12月\"]",
     "month_names_short": "[\"1月\", \"2月\", \"3月\", \"4月\", \"5月\", \"6月\", \"7月\", \"8月\", \"9月\", \"10月\", \"11月\", \"12月\"]"
   },
+  "calendar": {
+    "previous_month": "前の月",
+    "next_month": "次の月",
+    "previous_year": "前の年",
+    "next_year": "次の年",
+    "previous_years": "前の12年",
+    "next_years": "次の12年",
+    "choose_month": "月を選択",
+    "choose_quarter": "四半期を選択",
+    "choose_year": "年を選択",
+    "week": "週",
+    "selected": "選択済み",
+    "unavailable": "選択不可"
+  },
   "timepicker": {
     "empty": "未入力"
   },

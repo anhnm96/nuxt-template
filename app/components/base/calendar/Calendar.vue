@@ -1,14 +1,12 @@
 <script setup lang="ts" generic="M extends CalendarMode = 'single'">
-import type { CalendarLabels, CalendarMode } from './useCalendar'
+import type { CalendarLabels, CalendarMode, UseCalendarOptions } from './useCalendar'
 import type { CalendarPeriod, WeekStartsOn } from './utils'
+import { defaults } from 'lodash-es'
 import CalendarDayGrid from './CalendarDayGrid.vue'
 import CalendarHeader from './CalendarHeader.vue'
-import CalendarMonthPanel from './CalendarMonthPanel.vue'
-import CalendarQuarterPanel from './CalendarQuarterPanel.vue'
-import CalendarYearPanel from './CalendarYearPanel.vue'
+import CalendarPanel from './CalendarPanel.vue'
 import { provideCalendarContext } from './context'
-import { DEFAULT_CALENDAR_LABELS, useCalendar } from './useCalendar'
-import { startOfPeriod } from './utils'
+import { useCalendar } from './useCalendar'
 
 /** What `v-model` carries. `mode` is a string prop, so no Boolean-casting trap — see ADR-0006. */
 type CalendarModel<Mode extends CalendarMode> = Mode extends 'multiple' ? Date[] : MaybeNull<Date>
@@ -23,9 +21,9 @@ const props = withDefaults(defineProps<{
   period?: CalendarPeriod
   /**
    * The Date the calendar is scrolled to. Omit it and Calendar owns it; pass
-   * `v-model:visibleDate` and the parent does — which also switches off the
-   * follow-the-model rule below. Not named `visibleMonth`: the paging unit is a month, a
-   * year or twelve years depending on `period`.
+   * `v-model:visibleDate` and the parent does. A model value from outside then no longer moves
+   * the grid. Not named `visibleMonth`: the paging unit is a month, a year or twelve years
+   * depending on the view.
    */
   visibleDate?: Date
   /** BCP 47 tag. Defaults to the locale of vue-i18n. */
@@ -45,12 +43,10 @@ const props = withDefaults(defineProps<{
   /** Inclusive, compared at day granularity — the time component is ignored. */
   minDate?: Date
   maxDate?: Date
-  /** Unreachable: skipped by the keyboard entirely. */
-  isDateDisabled?: (date: Date) => boolean
   /** Navigable and announced, but not selectable. Struck through. */
   isDateUnavailable?: (date: Date) => boolean
+  /** Replaces the translated texts one by one. */
   labels?: Partial<CalendarLabels>
-  id?: string
 }>(), {
   period: 'date',
   weekStartsOn: 0,
@@ -73,133 +69,71 @@ const emit = defineEmits<{
 
 const model = defineModel<CalendarModel<M>>()
 
-// `useId` must run during setup, not inside the computed that reads it.
-const generatedId = useId()
-const id = computed(() => props.id ?? generatedId)
-
-/**
- * `locale` is a formatting context, not a display string: it drives weekday names, month
- * names and the header's year/month ordering all at once, and there is exactly one correct
- * value app-wide. Forgetting to pass it is invisible to an English-reading developer, so
- * Calendar resolves it rather than defaulting to English.
- */
-const { locale: i18nLocale } = useI18n()
+const { t, locale: i18nLocale } = useI18n()
 const locale = computed(() => props.locale ?? i18nLocale.value)
 
-/**
- * A spread rather than `defu`, because `defu` widens the `quarters` tuple to `string[]` and
- * drops the compile-time guarantee that an override supplies all four names.
- *
- * Undefined values are filtered first. A bare spread lets an explicit `undefined` win over
- * the default — and `Partial<CalendarLabels>` accepts one, so `:labels="{ quarters: cond
- * ? names : undefined }"` type-checks and then throws when the quarter panel indexes it.
- */
-const labels = computed<CalendarLabels>(() => {
-  const overrides = Object.fromEntries(
-    Object.entries(props.labels ?? {}).filter(([, value]) => value !== undefined),
-  ) as Partial<CalendarLabels>
+// `defaults` and not a spread: an override that is `undefined` must leave the translated text.
+const labels = computed<CalendarLabels>(() => defaults({ ...props.labels }, {
+  previousMonth: t('calendar.previous_month'),
+  nextMonth: t('calendar.next_month'),
+  previousYear: t('calendar.previous_year'),
+  nextYear: t('calendar.next_year'),
+  previousYears: t('calendar.previous_years'),
+  nextYears: t('calendar.next_years'),
+  chooseMonth: t('calendar.choose_month'),
+  chooseQuarter: t('calendar.choose_quarter'),
+  chooseYear: t('calendar.choose_year'),
+  weekColumn: t('calendar.week'),
+  quarters: [1, 2, 3, 4].map(no => t('datepicker.quarter_no', { no })) as CalendarLabels['quarters'],
+  selected: t('calendar.selected'),
+  unavailable: t('calendar.unavailable'),
+}))
 
-  return { ...DEFAULT_CALENDAR_LABELS, ...overrides }
-})
-
-/**
- * Seeded from the first selected date, else today. `controlled` is derived from the *prop*
- * rather than from a `defineModel` ref: a local fallback would become defined the first
- * time we paged, and silently switch the follow rule off.
- */
-function seedMonth(): Date {
-  // `CalendarModel<M>` stays unresolved while `M` is generic, so widen before inspecting it.
-  const value = model.value as Date | Date[] | null | undefined
-  const first = Array.isArray(value) ? value[0] : value
-  return startOfPeriod(first ?? new Date(), 'month')
-}
-
-const localVisibleDate = ref(seedMonth())
-const controlled = computed(() => props.visibleDate !== undefined)
-
-const visibleDate = computed({
-  get: () => props.visibleDate ?? localVisibleDate.value,
-  set: (value: Date) => {
-    localVisibleDate.value = value
-    emit('update:visibleDate', value)
-  },
-})
+const bodyRef = useTemplateRef<HTMLElement>('bodyRef')
 
 const calendar = useCalendar({
-  model,
-  visibleDate,
-  followsModel: () => !controlled.value,
-  // `withDefaults` cannot type a generic prop's default, so the fallback is here.
-  mode: () => props.mode ?? 'single',
-  period: () => props.period,
+  props,
+  model: model as UseCalendarOptions['model'],
   locale,
-  weekStartsOn: () => props.weekStartsOn,
-  fixedWeeks: () => props.fixedWeeks,
-  showWeekNumbers: () => props.showWeekNumbers,
-  deselectable: () => props.deselectable,
-  disabled: () => props.disabled,
-  minDate: () => props.minDate,
-  maxDate: () => props.maxDate,
-  isDateDisabled: () => props.isDateDisabled,
-  isDateUnavailable: () => props.isDateUnavailable,
   labels,
+  body: bodyRef,
+  onVisibleDateChange: value => emit('update:visibleDate', value),
   onSelect: value => emit('select', value),
 })
 
-/**
- * `rowCount` tracks the visible month under `fixedWeeks: false`, so the pin follows the grid
- * instead of fighting it. The `1.25rem` is the weekday header row.
- */
+provideCalendarContext(calendar)
+
+/** The `1.25rem` is the weekday header row. */
 const bodyStyle = computed(() => props.autoHeight
   ? undefined
-  : { minHeight: `calc(${calendar.rowCount.value} * var(--calendar-cell) + 1.25rem)` })
+  : { minHeight: `calc(${calendar.dayRowCount.value} * var(--calendar-cell) + 1.25rem)` })
 
-/**
- * Hands focus to the roving cell — the selected day, or today, or the terminal panel's
- * current cell. A popover wrapper calls this when the user asks to enter the grid.
- *
- * It exists because the Calendar cannot simply focus itself on mount: it is used inline,
- * where stealing the page's focus on render is wrong — and in a Popover over a text field,
- * opening is not itself a request for focus. So the wrapper asks, and the roving cell
- * answers. A generic "focus the first focusable element" would reach the header's « button
- * rather than the grid, which is why the wrapper cannot do this itself.
- */
-function focus() {
-  calendar.requestFocus()
-}
-
-defineExpose({ focus })
-
-provideCalendarContext({
-  calendar,
-  labels,
-  disabled: computed(() => props.disabled),
-  showWeekNumbers: computed(() => props.showWeekNumbers),
+defineExpose({
+  /**
+   * Moves focus to the tab stop: the selected day, else today, else the first day in bounds. A
+   * popover wrapper calls this when the user asks to enter the grid. The Calendar never takes
+   * focus by itself; see DESIGN.md, "Handing focus to a popover wrapper".
+   */
+  focus: calendar.focusTabStop,
 })
 </script>
 
 <template>
   <div
-    :id="id"
     class="calendar"
     :data-disabled="disabled || undefined"
     :style="{ '--calendar-week-column': showWeekNumbers ? '2rem' : '0rem' }"
+    @keydown="calendar.handleKeydown"
   >
     <CalendarHeader />
 
     <!--
-      Views swap in place rather than in a popover: a popover would put `Dropdown` back
-      inside a control (see base/select/DESIGN.md) and give `Escape` two meanings at once.
-      That makes the body's size the Calendar's own problem — a month panel is 4 rows and
-      3 columns against the day grid's 6 and 7, so an unpinned box jumps in both axes as
-      you drill down.
-
-      Width is always pinned. Height is pinned to the day grid's *actual* row count, not to
-      a hardcoded 6, so the panels match the grid they replaced whether `fixedWeeks` is on
-      or off. `autoHeight` opts out of the height pin entirely.
+      Views swap in place, not in a popover, so the size of the body is the Calendar's own
+      problem. The width is always pinned, and the height is pinned to the rows of the day grid.
+      See DESIGN.md, "Views swap in place".
     -->
-    <div class="calendar-body" :style="bodyStyle">
-      <CalendarDayGrid v-if="calendar.view.value === 'day'">
+    <div ref="bodyRef" class="calendar-body" :style="bodyStyle">
+      <CalendarDayGrid v-if="calendar.view.value === 'date'">
         <template #day="slotProps">
           <slot name="day" v-bind="slotProps" />
         </template>
@@ -207,9 +141,7 @@ provideCalendarContext({
           <slot name="weekday" v-bind="slotProps" />
         </template>
       </CalendarDayGrid>
-      <CalendarMonthPanel v-else-if="calendar.view.value === 'month'" />
-      <CalendarQuarterPanel v-else-if="calendar.view.value === 'quarter'" />
-      <CalendarYearPanel v-else />
+      <CalendarPanel v-else />
     </div>
   </div>
 </template>
@@ -245,7 +177,7 @@ provideCalendarContext({
   @apply inline-block rounded-lg p-3 text-default select-none;
 
   &[data-disabled] {
-    @apply opacity-60;
+    opacity: var(--opacity-disabled);
   }
 }
 

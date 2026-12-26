@@ -25,25 +25,28 @@ It also serves a real use case on its own — `app/pages/schedule/` wants an alw
 
 ```
 base/calendar/
-  Calendar.vue             mode narrows v-model; owns view + Visible Date; provides context
-  CalendarHeader.vue       nav buttons; month/year buttons from Intl.formatToParts
-  CalendarDayGrid.vue      weekday header, week-number column, the day keymap
-  CalendarMonthPanel.vue   3×4
-  CalendarQuarterPanel.vue 2×2, only at period: 'quarter'
-  CalendarYearPanel.vue    4×3, 12-year pages
-  CalendarCell.vue         td + native button, data-* state
-  CalendarPanelCell.vue    one button for a month, a quarter or a year
-  useCalendar.ts           the deep module: state, grid derivation, movement, commit
-  usePanelKeyboard.ts      the keymap and the rows that the three panels share
-  useCellFocus.ts          moves DOM focus to the roving cell; day and panel cells share it
-  utils.ts                 pure date maths — no Vue, no props, fully testable alone
-  context.ts               createContext, per the accordion/carousel/dnd/select house pattern
+  Calendar.vue         mode narrows v-model; owns the texts; provides context
+  CalendarHeader.vue   paging buttons; month/year buttons from Intl.formatToParts; the live region
+  CalendarDayGrid.vue  weekday header, week-number column, the two slots
+  CalendarPanel.vue    the months, the quarters or the years
+  CalendarCell.vue     the button of one period, in every view
+  useCalendar.ts       the deep module: Visible Date, tab stop, cells, keymap, commit
+  utils.ts             pure date maths — no Vue, no props, fully testable alone
+  context.ts           createContext, per the accordion/carousel/dnd/select house pattern
 ```
 
-`utils.ts` exists because the fiddly correctness lives in pure functions of dates: matrix
-building under `weekStartsOn` and `fixedWeeks`, the Thursday rule, 12-year page arithmetic,
-the bounded skip scan. It is also in `nuxt.config.ts`'s component-scan ignore list, so it is
-not auto-registered.
+**The four views are one grid.** They differ in two numbers, both in `utils.ts`: the columns of a
+row, and the months of a page. A page is one month for days, twelve for months and quarters, and
+144 for years. A view also has the name of the period that its cells show, so the Terminal View is
+the view whose name is `period`, and there is no table that maps one to the other.
+
+The first version had a component, a roving state and a select function for each panel, and a
+second keymap beside the one of the day grid. Each rule was therefore written two to four times,
+and two of the copies were wrong: the year panel did not follow the model, and paging it did not
+report a new Visible Date.
+
+`utils.ts` is in `nuxt.config.ts`'s component-scan ignore list, so it is not auto-registered.
+`app/pages/schedule/` builds its month from `buildMonthMatrix` too.
 
 ## One date type
 
@@ -71,26 +74,30 @@ timestamps the parent supplied and we refuse to rewrite (ADR-0007). Nothing brea
 comparison is day-granular everywhere, but `dates.includes(someDate)` returns `false` and will
 confuse the first person who tries it.
 
-## Intl for display, dayjs for arithmetic
+## Intl for display, whole numbers for arithmetic
 
-dayjs does `startOf('month')`, `add(1, 'day')`, `isSame(d, 'day')` and `isoWeek()`. Every
-string a human reads comes from `Intl`.
+Every string a human reads comes from `Intl`. It is in the runtime, it works for locales the app has
+never heard of, and it gives the exact glyphs the design calls for: `S M T W T F S` for `en-US`,
+`日 月 火 水 木 金 土` for `ja-JP`. dayjs needs an import for each locale, and it can only change
+the first day of the week through `updateLocale`, which changes it for the whole app.
 
-This looks inconsistent in a dayjs codebase, so: dayjs *can* do locale display, at a worse
-price.
+### Period numbers
 
-1. **Bundle.** Each dayjs locale is a separate import someone must remember to add. `Intl` is
-   in the runtime and works for locales the app has never heard of, at zero cost.
-2. **`weekStartsOn` cannot be honoured through dayjs without `updateLocale`, which is global
-   mutation.** It permanently rewrites the shared locale object, so a single
-   `<Calendar :week-starts-on="1">` would change week behaviour in `DateRangePicker`,
-   `app/utils/schedule.ts` and everything else touching dayjs. A component reaching out to
-   mutate global state is a bug that would be miserable to trace back here.
-3. `Intl` already produces the exact glyphs the design calls for: `S M T W T F S` for `en-US`,
-   `日 月 火 水 木 金 土` for `ja-JP`.
+`periodNumber(date, period)` counts: days since 1970, months since year 0, quarters since year 0, or
+the year. Consecutive periods have consecutive numbers, and `periodStart` is the inverse. A
+comparison is then `<`, an arrow key is `+ 1` or `+ columns`, a bound is `Math.min`, and the
+selection is a `Set`. The same line of code is right for a day and for a quarter.
 
-`utils.ts` does call `dayjs.extend(isoWeek)`. That is additive — it adds a method and cannot
-change the behaviour of dayjs calls made elsewhere. `updateLocale` is the one that can.
+The idea is from ui-sdk, which counts days in this way under its ISO strings. The strings themselves
+did not come along; see "One date type".
+
+The count of days reads the local year, month and day, and then uses UTC. A UTC day always has 24
+hours, so a change to summer time cannot move a day.
+
+**dayjs did this work before.** It was correct for the start of a period and wrong for the end: in a
+time zone that sets its clock back at midnight, `endOf('day')` returns the first of the two
+23:59:59, one hour early. A `Set` of numbers is also much cheaper than `isSame` for each pair of a
+cell and a selected date.
 
 ### The header is built from `formatToParts`
 
@@ -109,40 +116,43 @@ would have been wrong: it hardcodes the English order for every locale.
 The literal spans carry `whitespace-pre` (flex would collapse English's separating space) and
 the buttons carry minimal horizontal padding, so 年 and 月 sit flush against their numbers.
 
-### The month panel's year label reads the Visible Date
+### The Visible Date is the only source of the page
 
-Not `focusedYear`. `focusedYear` is roving-focus state for the *year panel*; `pageBy` moves
-the Visible Date without touching it, so a label bound to it goes stale and the month
-panel's own paging buttons look like they do nothing — the grid's disabled states update
-underneath a label that does not.
+Every view computes its page from the Visible Date. A second state for the page of a panel goes
+stale: the year panel had one, so it did not follow a new model value or a controlled
+`visibleDate`. Paging a panel therefore changes the Visible Date, and `update:visibleDate` reports it.
 
-## `locale` is resolved, not defaulted
+A Navigational Panel must still let the user change their mind, so `Escape` undoes the paging in that
+panel. A year that the user picked stays: the pick opens the month panel, and that panel starts from
+the new date.
 
-Calendar takes user-facing text as props with English defaults, in its `labels` object. It does
-**not** do that for `locale`, which it resolves from `useI18n()`. Without the i18n plugin, `useI18n`
-throws, as in `Select`, `DatePicker` and `TransferList`.
+`Escape` undoes only what the user did. A date can arrive while a panel is open, for example when the
+user types one in the field of the `DatePicker`. It ends the paging, and `Escape` then shows its month.
 
-`locale` is a different kind of thing from a label. It is a *formatting context*, not a string
-to display: it drives weekday names, month names and the header's year/month ordering at once.
-There is exactly one correct value app-wide, and it changes at runtime with the language
-switcher. Most importantly the failure is **silent and invisible to the people writing the
-code**: an English-reading developer who forgets `:locale` sees a perfectly correct calendar,
-while a Japanese user sees "September 2026" and `S M T W T F S`. Nobody catches that in review.
+## `locale` and the texts come from vue-i18n
 
-There is no fallback for a missing plugin. The app always has it, so a guard would serve only the
-specs, and they install it with `testI18n` from `tests/utils/i18n.ts`.
+`locale` is a *formatting context*, not a string to display: it drives weekday names, month names
+and the header's year/month ordering at once. There is exactly one correct value app-wide, and it
+changes at runtime with the language switcher.
+
+The texts have the same source. `labels` replaces them one by one, and it once had English defaults
+with no lookup. Every consumer forgot it, so a Japanese page announced "Previous month" and
+"2026年9月14日月曜日, selected". The failure is **silent and invisible to the people writing the
+code**, because nobody sees an `aria-label` in review. A prop with an English default is the wrong
+shape for such a text.
+
+Without the i18n plugin, `useI18n` throws, as in `Select`, `DatePicker` and `TransferList`. There is no
+fallback for a missing plugin. The app always has it, so a guard would serve only the specs, and
+they install it with `testI18n` from `tests/utils/i18n.ts`.
 
 ## `weekStartsOn` is hardcoded to 0, not derived
 
-Deriving it from `locale` is the principled answer, and it was measured rather than assumed:
+Deriving it from `locale` is the principled answer, and `Intl.Locale.prototype.getWeekInfo()` can do
+it: Node 24 and Chromium have it. The payoff today is **zero**. Both locales of the app, `en` and
+`ja`, start on Sunday, so the derived value is `0` in every case the app can reach.
 
-- `Intl.Locale.prototype.getWeekInfo()` **is not available** in this runtime, so deriving needs
-  a hand-maintained locale→weekday map or a polyfill — new machinery with staleness risk.
-- The payoff today is **zero**. Neither dayjs locale declares a `weekStart`, so `en` and `ja`
-  both start Sunday; derivation would return `0` in every case the app can reach.
-
-Revisit it when a Monday-start locale is actually added. Until then the prop is the escape
-hatch.
+Do it when a Monday-start locale is added. It is one line, and a browser without the method gets the
+`0` of today. Until then the prop is the escape hatch.
 
 ## Fixed weeks
 
@@ -185,17 +195,21 @@ that row is good for.
 
 ## Visible Date ownership
 
-Internal by default; `v-model:visibleDate` is an opt-in override.
+Internal by default; `v-model:visibleDate` is an opt-in override. The follow rule reads **the prop**,
+not a `defineModel` ref: a `defineModel` fallback becomes defined the first time we page, which would
+silently switch the rule off after one click.
 
-`controlled` is derived from **the prop**, not from a `defineModel` ref. A `defineModel`
-fallback becomes defined the first time we page, which would silently switch the follow rule
-off after one click.
+The follow rule is: a model value from outside moves the grid, in single mode only, and never when
+the parent owns the Visible Date. **The single/multiple asymmetry is deliberate** and will look like
+something to simplify: in multiple mode the user is deliberately accumulating dates across months,
+and a grid that yanked itself back on every click would make that nearly unusable.
 
-The follow rule is: single mode only, only when the new value is not already in the Visible
-Month, and never when the parent owns it. **The single/multiple asymmetry is deliberate** and
-will look like something to simplify: in multiple mode the user is deliberately accumulating
-dates across months, and a grid that yanked itself back on every click would make that nearly
-unusable.
+A pick by the user is not the follow rule. A picked Outside Day always asks for its month with
+`update:visibleDate`, also when the parent owns the Visible Date. The parent decides, but it must know.
+
+With no selection, the grid opens on the month in bounds that is nearest to today. The month of today
+is wrong for a birth date or for a season next year: every day in it is disabled. With a selection it
+opens on that selection, also out of bounds, because ADR-0007 shows such a value.
 
 ## Week numbers
 
@@ -263,6 +277,14 @@ which a focusable `td` would have forced us to break.
 **Every cell's accessible name is the full date**, not "14". Announcing a bare number is the
 single most common calendar a11y failure.
 
+**Today has `aria-current="date"`.** Bold and colour do not reach a screen reader. `aria-selected` is
+left out of a cell that is not selected, as the APG example does. ui-sdk writes `false` there, and
+some screen readers then say "not selected" on each day.
+
+**The heading buttons are named after what they show**: "September, Choose month". With "Choose month"
+alone, a user of speech input who says "click September" finds nothing (WCAG 2.5.3), and nobody hears
+which month is open.
+
 Explicit `role="row"` / `columnheader` / `rowheader` are required: `role="grid"` on the
 `<table>` overrides native table semantics, and the implicit roles are stripped. A spec covers
 this — it is invisible in the rendered DOM.
@@ -272,9 +294,9 @@ wrappers, because a `gridcell` whose parent is the `grid` itself is invalid ARIA
 
 ## Disabled vs Unavailable
 
-Not a styling distinction. Adopted from react-aria / reka-ui, where:
+Not a styling distinction. Adopted from react-aria, where:
 
-- **Disabled** — outside the picture entirely. Not selectable, **not reachable by keyboard**.
+- **Disabled** — outside `minDate` and `maxDate`. Not selectable, **not reachable by keyboard**.
 - **Unavailable** — a real, relevant date you can't have. Not selectable, **but focusable and
   announced**.
 
@@ -283,122 +305,114 @@ The split earns its keep on the screen reader. Arrowing across a month and heari
 `maxDate` is noise. The strikethrough matches: you strike through something that is *there*
 and crossed out.
 
-Precedence is **disabled wins** — neither is selectable, so the only question is whether the
-keyboard stops there, and "not reachable" is the stronger claim.
+A bound wins over `isDateUnavailable`: neither is selectable, and "not reachable" is the stronger
+claim.
+
+An Invalid Date is no bound. A form with an empty date field gives one, and a comparison with it is
+always false, so without this rule it disabled every day.
 
 Selected + Unavailable exists (ADR-0007 forbids stripping invalid values) and renders as ring
 *and* strikethrough. The signals are independent, so they compose without a special case.
 
-## Movement, and why the scan is bounded
+### There is no predicate for Disabled
+
+A Calendar once had `isDateDisabled` too, for days that the keyboard skips. It is gone, and it should
+not come back without a consumer that needs it:
+
+- **It hides information.** Its days were skipped in silence, so a keyboard user could not find out
+  why Sunday is missing. `isDateUnavailable` answers that, and it is one way to say one thing.
+- **It breaks movement.** The days that the keyboard may reach were no longer one range. Each arrow
+  had to scan for the next usable day, the scan needed a cap so that it ended, and a gap longer than
+  the cap was a wall. With only bounds, the reachable days are one range, and a key is a clamp.
+
+No page of the app used it.
+
+## Movement
 
 Arrows page across month boundaries. This breaks `Select`'s "clamp, don't wrap" rule
 deliberately: a calendar's arrows navigate a *continuous* timeline that happens to be drawn a
 month at a time, and clamping at the month edge would leave keyboard users unable to reach any
-date outside it.
+date outside it. The same is true of a panel: January follows December.
 
-That combination is dangerous. `base/select/DESIGN.md` already warns *"arrow keys must not
-loop looking for an enabled option"*; here the scan is unbounded in principle, because there
-is no end of list to stop at. `ArrowRight` on Sep 30 with `maxDate = Sep 30` would walk
-forward forever.
+**A key goes to its target, or to the bound before it.** It never does nothing while a day in that
+direction can be picked. `PageDown` from 15 September with `maxDate` on 10 October goes to 10 October.
+The first version refused that move, while the button for the next month worked.
 
-Two bounds, both needed:
+A key with `Alt`, `Ctrl` or `Command` belongs to the browser: `Alt`+`←` is "back".
 
-1. **Movement never crosses `minDate`/`maxDate`**, which stops the scan at the ends.
-2. **`MAX_SKIP_SCAN_DAYS` (62) caps it within the bounds.** If nothing is found, focus stays.
+In a right-to-left page the next day is on the left, so `←` goes there. The direction is read from the
+computed style for each key, as `useSplitter` and `useColumnResize` do.
 
-`moveFocusBy` (the arrows) uses both. `moveFocusTo` (`Home`, `End`, `PageUp`, `PageDown`) uses
-the cap only, and an early return on the bound there is a bug: on the row that holds
-`minDate`, `Home` starts on a day *before* the bound and must scan forward into the range. A
-day past a bound is disabled, so the scan cannot land outside the range in any case. `Home`
-and `End` cap the scan at seven days, so they stay in the displayed row.
-
-`moveFocusBy` reapplies the *same* delta rather than stepping by one day, so `↑`/`↓` keep
-their column when skipping disabled weeks.
-
-`CalendarKeyboard.spec.ts` mounts a calendar with `isDateDisabled: () => true` purely to prove
-a keypress terminates.
+`Enter` and `Space` are not in the keymap. The cells are native buttons, which already have both keys.
 
 ## Moving real DOM focus
 
 The roving tabindex is only half the job: `tabindex="0"` says where focus *should* be, and
-something has to actually put it there. That turns out to be the part with all the teeth, and
-three separate bugs lived here before there were tests asserting `document.activeElement`.
-**Assert real focus, not the attribute** — the attribute was correct in every one of them.
+something has to actually put it there. **Assert real focus, not the attribute** — in the first
+version the attribute was correct in every focus bug.
 
-`focusRequest` is a counter bumped only by keyboard handlers, so paging driven by the model or
-by the parent never yanks focus. But a watcher on it is not enough: **the target cell often
-does not exist yet when the request is made.** `PageDown` from 15 Sep lands on 15 Oct, which
-September's grid never drew; `Escape` out of a panel re-creates the entire grid through
-`v-if`. In both cases every candidate cell mounts *after* the request, so a plain watcher
-never fires and focus falls to `<body>`.
+### The tab stop is derived
 
-So cells also try to take focus on **mount**, which needs `focusRequest` to behave as a
-one-shot **token** rather than a level:
+`tabStop` is a `computed`. It takes the first of these that is on the page and in bounds:
 
-- On first render no request has been made, so the Calendar does not steal focus.
-- Paging with the mouse mounts new cells without bumping the counter, so focus stays on the
-  nav button being clicked.
+1. the **cursor**, which is the period of the last arrow key or pick
+2. the selection — or, in a Navigational Panel, the Visible Date
+3. today
+4. the first period in bounds
 
-**The claim happens last, after the cell has checked it can actually focus.** This ordering is
-load-bearing and looks redundant. The mount callback is deferred by `nextTick`, so it can run
-*after* its own cell has been unmounted — the outgoing cell of a month page does exactly that,
-and it still reports the `isTabbable` it had before the page. Claiming there burns the token
-and leaves the incoming cell unable to focus at all, which is the original bug wearing a
-disguise. Hence the `isConnected` check before `claimFocusRequest()`.
+The cursor is the only state that the tab stop reads. The first version stored the result, in a separate ref for each view,
+and every event that could make it wrong had to write it again. Some did not: today as the tab stop
+while `minDate` was tomorrow, and yesterday's selection after the user typed another day in the
+`DatePicker`. **Do not store the tab stop, and do not add a watcher that seeds it.** Add a candidate to
+the list.
 
-`isTabbable` is also read *after* `nextTick`, so the guard sees the current render's props
-rather than the previous ones.
+A model value from outside clears the cursor in single mode, so the tab stop goes to the new
+selection. In multiple mode it stays on the day that the user clicked. "New" means another day and not
+another `Date`: `:model-value="toDate(form.date)"` gives a new object for each render of the parent.
 
-### A click moves the roving cell
+**A parent that owns the Visible Date can write it back late, or never.** A key can then ask for a day
+that no page draws yet. That day waits beside the cursor, and the tab stop and the focus stay where they
+are. When the page arrives, the cursor goes to that day. The next key counts from it in the meantime, so
+two quick `PageDown`s go two months.
 
-A click puts DOM focus on the clicked button, but the roving state is separate. If only the
-keyboard moves it, the next arrow starts from the day the keyboard was on, and focus jumps
-away from the day the user clicked. `select`, `selectMonth`, `selectQuarter` and `selectYear`
-therefore move the roving state before they commit. An Unavailable Day takes the roving state
-and commits nothing; a Disabled Day takes neither.
+### One element has the focus, and the root moves it
 
-### A `period` change does not request focus
+`focusTabStop` waits for the render, and then focuses the one `tabindex="0"` in the body. It waits
+because the cell often does not exist yet: `PageDown` draws another month, and `Escape` replaces the
+whole grid.
 
-The parent changes `period`, not the user. The watcher re-seeds the view and the roving cell
-and stops there. A focus request at that point moved the page's focus into an inline
-Calendar when a control beside it changed the period.
+Each cell once decided for itself whether to take the focus. A cell that mounts late must then know
+that a request is open, so there was a counter, a token that one cell could claim, and an order in
+which to claim it. The root knows all of that without a protocol.
 
-The limit: if `period` changes while a cell has focus, that cell is gone and focus falls to
-`<body>`. A control outside the Calendar makes the change, so focus is on that control.
+Only a key, a drill-down and the exposed `focus()` call it. Paging with a header button does not, so
+the button keeps the focus and `Enter` pages again.
 
-### A request that no cell claims stays pending
+### Focus does not leave the grid with its cell
 
-When every day is disabled, no day cell is tabbable, so a request from `focus()` has no
-taker. The first tabbable cell that mounts later claims it. The limit: after `focus()` on
-such a month, a click on a paging button moves focus from the button into the grid.
+The parent can remove or disable the focused cell: it changes `period` or a bound, or it writes a
+controlled `visibleDate` back late. When focus was in the grid before such a change, it goes to the tab
+stop after it. Focus outside the grid never moves, and neither does focus that the consumer moved to
+another element in the same change, such as the next field after a pick.
 
-### Header buttons page without a focus request
+The watcher reads `rows`, which changes each time that cells are replaced or disabled. It once read a
+list of causes (the view, the page and the bounds), and the list had no `weekStartsOn` and no
+`fixedWeeks`.
 
-`pageBy` and `pageYearsBy` do not request focus, so a paging button keeps the focus and
-`Enter` on it pages again. The panels' `PageUp`/`PageDown` handler makes the request, because
-a page can replace the roving cell or move it off a cell that is now out of bounds. The
-`visibleDate` watcher re-seeds the roving month or quarter for that reason, so a controlled
-`visibleDate` and a followed model value get the same re-seed as `pageBy`.
+### A paging button at the bound is `aria-disabled`
 
-### Panels are entry points too
+The user reaches the bound by pressing that button. A native `disabled` on a button that has the focus
+drops the focus to `<body>`, and the next `Tab` starts from another place.
 
-Both guards the day grid has — the claim token and bounds-checked seeding — were written
-when a panel could only be reached by a user action. `period` makes a panel the *initial*
-view, and neither guard came across; both had to be extended:
+### The live region
 
-- **Mount-time focus is claim-gated.** The panels' focus watcher was `{ immediate: true }`,
-  which meant an inline `<Calendar period="quarter">` took the page's focus the moment it
-  rendered — the playground, which shows one calendar per period, jumped focus into the
-  last one on load. They now use the same one-shot token as `CalendarCell`.
-- **The initial roving index is seeded, not assumed.** `focusedMonth` and friends were
-  initialised straight from the Visible Date. `setView` ran them through `seedFocusedMonth`,
-  but nothing else did — so `<Calendar period="month" :min-date="…">` could put its only
-  `tabindex="0"` on a disabled cell, with no grid-level fallback because that only fires
-  when *every* cell is disabled. Seeding now lives in `seedFocusFor`, called from `setView`,
-  from the initial refs, and from the `period` watcher.
+A paging button keeps the focus, so a screen reader has nothing new to say. The header has a hidden
+`aria-live` text with the month, the year or the range of years.
 
-The pattern worth remembering: **every way into a view needs the same treatment**, and
-adding a prop that changes which view opens is a new way in.
+### Safari and the click
+
+Safari does not focus a button on a click, so the arrow keys after a click went nowhere. The cell
+focuses itself. This is from ui-sdk, and it was not checked in Safari.
 
 ### Handing focus to a popover wrapper
 
@@ -419,35 +433,20 @@ the field.
 
 ### When nothing can take focus
 
-`isTabbable` requires `!isDisabled`, because a natively disabled button cannot hold focus —
-marking one `tabindex="0"` would produce a grid with no reachable entry point at all. When
-nothing in a view can take focus, **the view's own grid element becomes the tab stop**.
+Paging stops at the bounds, so the user cannot arrive at a page with nothing to pick. The parent still
+can: it owns `visibleDate`, or it sets a value that is out of bounds. The grid element is then the tab
+stop, and any key of the grid goes to the nearest day in bounds. Never while `disabled`, which must
+skip the Calendar entirely.
 
-This applies to all three views, and the panels need it at least as much as the day grid: a
-panel's `Escape` handler lives on the grid div itself, and the header's paging buttons are in
-a sibling subtree, so their `Escape` never reaches it. Without the fallback, a month or year
-panel where everything is out of bounds has no keyboard route back to the day view. Never
-while `disabled`, which must skip the Calendar entirely.
+### Paging asks about a direction, not a neighbour
 
-The panels also seed their focus to the nearest *enabled* cell — `setView`, `selectYear` and
-`pageYearsBy` — rather than to the Visible Date's own month or the page's first year, either
-of which is routinely out of bounds.
+A paging button works when a date in bounds is on *any* page in its direction, and it goes no further
+than the bound. Two other tests were wrong:
 
-### Year paging asks about a direction, not a neighbour
-
-`canPagePrevYears` / `canPageNextYears` test whether any selectable year lies that way at all.
-Two weaker tests were wrong:
-
-- **The adjacent page's boundary year.** With `minDate` in 2030 and the grid on 2026, the next
-  page (2028–2039) holds every selectable year — but its first year, 2028, is before the
-  bound, so the button went dead and the valid years were unreachable. Worse, the 2016–2027
-  page has no enabled cell either, so the year view had *no enabled control anywhere* and the
-  Calendar was stuck in it for mouse and keyboard alike.
-- **The adjacent page's contents.** Fixes that case, but still strands a range several pages
-  away, because every page in between is empty and each one blocks the next.
-
-Only the direction test lets the user travel across empty pages to the range. `minDate` a
-few decades out is not an exotic input.
+- **Is the next page in bounds?** With `minDate` in 2060 and the grid on 2026, every page between is
+  empty, and each one blocks the next. A range decades away is not an exotic input.
+- **Is the same month of the next year in bounds?** `«` from March 2026 with `minDate` on 15 December
+  2025 went to March 2025, where nothing can be picked. It now goes to December 2025.
 
 ## Three deliberate divergences from Select's keymap
 
@@ -589,14 +588,13 @@ default `period: 'date'` because the day grid is the terminal view.
 
 That deferral paid off as hoped. Because the view state and each panel's disabled logic
 already lived in the composable as separate concerns, `period` landed as a terminal-view flag
-rather than a rewrite. The four questions it was blocked on — what `isDateDisabled` means for
+rather than a rewrite. The four questions it was blocked on — what the predicate means for
 a month, how bounds clip a partially in-range month, what `mode: 'multiple'` means at a
 coarse unit, and whether a committed month is its 1st or its last — are answered below and in
 [ADR-0008](../../../../docs/adr/0008-calendar-period-value-is-the-period-start.md).
 
-Arrows inside a panel **clamp at the page edge** rather than paging. `PageUp`/`PageDown` and
-the nav buttons move between pages. Simple and predictable; the alternative needs cross-page
-focus bookkeeping for no clear gain.
+Arrows inside a panel page at its edges, as in the day grid. They once clamped, because paging needed
+its own bookkeeping for each panel. With one cursor it needs none.
 
 ## Periods
 
@@ -659,16 +657,14 @@ and bold-primary can serve Current and Today without ambiguity. No third look ha
 invented for a 40px cell, and the "month you came from" highlight is preserved byte-for-byte
 where it means something.
 
-### Predicates describe the unit being selected
+### The predicate describes the unit being selected
 
-`isDateDisabled` and `isDateUnavailable` keep their names and their single `Date` argument;
-they receive **the Date that identifies the period**, which at the default `period` is simply
-the day. Renaming them to `isPeriodDisabled` was considered and rejected: the default case is
-overwhelmingly dates, where the current name is exactly right and matches the react-aria
-vocabulary the disabled/unavailable split came from.
+`isDateUnavailable` receives **the Date that identifies the period**, which at the default `period`
+is simply the day. Renaming it to `isPeriodUnavailable` was considered and rejected: the default case
+is overwhelmingly dates, where the current name is exactly right and matches react-aria.
 
-They apply **only to the terminal unit**. A navigational month panel ignores them, because a
-day-level predicate cannot speak for a whole month — letting it try would disable months
+It applies **only to the terminal unit**. A navigational month panel ignores it, because a
+day-level predicate cannot speak for a whole month — letting it try would block months
 according to whatever their 1st happens to be.
 
 The matching trap, which the README warns about rather than the code preventing: a day-level
@@ -690,8 +686,8 @@ period. That is what stops the box resizing when you drill from a 4-row quarter 
 
 The paging unit is a month at `period: 'date'`, a year at `month` and `quarter`, and twelve
 years at `year`. A prop named for one of the four would be false in the other three, so it is
-`visibleDate` — "the Date the calendar is scrolled to" — normalised to the start of whatever
-unit the calendar pages by.
+`visibleDate` — "the Date the calendar is scrolled to". The Calendar emits the first day of a month
+at `period: 'date'`, and the first day of a year at the other three.
 
 ### What `period` costs its wrappers
 
@@ -710,10 +706,9 @@ different one per unit.
 ### Quarter names come from `labels.quarters`
 
 A panel that renders `Q{{ n }}` directly is wrong in `ja`: the translated name is
-第1四半期, and hardcoding the Latin form means the translation is built and then
-discarded. `labels.quarters` is what puts the name on the cell, and
-`DatePicker.quarter.spec.ts` asserts the Japanese rendering against the real locale files
-rather than a fixture.
+第1四半期. `Intl` has no quarter formatting, so the default is the message
+`datepicker.quarter_no`, and `DatePicker.quarter.spec.ts` asserts the Japanese rendering against the
+real locale files rather than a fixture.
 
 ## Year pages tile on 12
 
@@ -752,9 +747,13 @@ page is ever decade-aligned — boundaries land on 2004, 2016, 2028.
 
 ## Today is ambient
 
-Read once at setup from `new Date()`. It is deliberately **not a prop**: half the visual
-vocabulary keys off it, and a consumer-supplied `today` that disagrees with reality is a
-capability nobody has asked for. Specs pin it with `vi.setSystemTime`.
+It is read from the system clock each minute, through `useIntervalValue`, as the schedule's own views
+do. A Calendar in a sidebar stays open for days, and with one read at setup it marked yesterday
+beside a week view that marked today.
+
+It is deliberately **not a prop**: half the visual vocabulary keys off it, and a consumer-supplied
+`today` that disagrees with reality is a capability nobody has asked for. Specs pin it with
+`vi.setSystemTime`.
 
 `vi.useFakeTimers()` must be called as `{ toFake: ['Date'] }`. Faking `setTimeout` and
 `queueMicrotask` as well stalls Nuxt's async bootstrap and Vue's `nextTick`, and the whole
@@ -762,7 +761,7 @@ spec file times out with no useful error.
 
 ## Hover and press on a cell
 
-Three rules, shared by `CalendarCell` and `CalendarPanelCell`.
+Three rules for `CalendarCell`, in every view.
 
 **The fill transition is named and short.** `transition-colors` at its default speed leaves a
 trail of half-faded cells behind the cursor when the arrows walk the grid, because a grid is
@@ -781,23 +780,32 @@ round targets around 32px, where a button's 0.96 is invisible.
 
 ## Performance
 
-`isDateDisabled` and `isDateUnavailable` are consumer functions called ~42 times per grid
-build. There is no separate memo — **the `weeks` computed is the memo**. It runs again when
-the month, the bounds, the predicates or the selection change.
+`isDateUnavailable` is a consumer function called ~42 times per page. There is no separate memo —
+**the `rows` computed is the memo**. It runs again when the page, the bounds, the predicate, the
+locale or the day changes. It reads neither the selection nor the tab stop, so a pick and an arrow key
+call no predicate. The bounds reach it as numbers, because an inline `:max-date="new Date()"` is a new
+object for each render of the parent.
 
-The roving focus is not in the build. Each grid day has no `isTabbable`; `CalendarCell` gets
-it from `isDayTabbable`, which compares the day's key with a `focusedKey` string. A move in
-the Visible Month therefore calls no predicate for the grid, and only the two cells whose
-result changes render again. The scan in `moveFocusBy` still calls `isDateDisabled` once
-for each step. A move out of the month changes the Visible Date, so the grid builds again.
-`CalendarKeyboard.spec.ts` counts the calls.
+Each cell compares its `key` with `tabStop` and looks it up in `selectedKeys`, so an arrow key renders
+two cells. **Nothing that the day grid reads may change with the tab stop.** `gridAttrs` once read
+`tabStop` itself, and each arrow key then rendered all 42 cells; `Calendar.spec.ts` counts them.
 
-The `#day` slot still receives `isTabbable`. `CalendarCell` adds it to a copy of the day.
+A pick does render all the cells: the parent writes `v-model`, so the root renders, and Vue treats
+slots that a component passes on as dynamic. The DOM of 40 of them does not change. To avoid it, the
+slots would have to travel through the context.
+
+## High contrast
+
+A forced-colors theme removes `box-shadow`, and the ring of Selected is one. A selected day looked
+exactly like every other day. In such a theme Selected is a border.
 
 ## Out of scope
 
-- **`range` mode** — `mode` widens to `'range'` without breaking call sites (ADR-0006). It
-  needs tentative-range hover preview, two-anchor state and third-click semantics.
+- **`range` mode** — `mode` widens to `'range'` without breaking call sites (ADR-0006). ui-sdk has a
+  good model for it: the value is `[start, end]` and changes only when both ends are picked, the
+  start of an unfinished range is separate state, `Escape` drops that start before it closes
+  anything, and the preview follows the pointer or the focus. It fits here as one more ref beside
+  the cursor.
 - **Time of day.** `granularity` is reserved for it, in react-aria's sense (`day`/`hour`/`minute`/`second`) — which is why the selection-unit prop is called `period` and not that.
 - **Multiple months side by side** — compose two Calendars with `v-model:visibleDate`.
 - **`#heading` slot** — superseded by the built-in month/year panels. Adding a slot later is

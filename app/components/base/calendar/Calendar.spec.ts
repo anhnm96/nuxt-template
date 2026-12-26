@@ -1,5 +1,15 @@
-import { mountCalendar } from '../../../../tests/utils/mountCalendar'
-import { buildMonthMatrix, weekNumberForRow, yearPage, yearPageStart } from './utils'
+import type { CalendarWrapper } from '../../../../tests/utils/mountCalendar'
+import type { CalendarPeriod } from './utils'
+import dayjs from 'dayjs/esm'
+import isoWeek from 'dayjs/esm/plugin/isoWeek'
+import quarterOfYear from 'dayjs/esm/plugin/quarterOfYear'
+import { countUpdates } from '../../../../tests/utils/countUpdates'
+import { testI18n } from '../../../../tests/utils/i18n'
+import { mountCalendar, openMonthPanel } from '../../../../tests/utils/mountCalendar'
+import { addMonths, buildMonthMatrix, endOfPeriod, pageBounds, pageNumber, pageRows, periodNumber, periodStart, startOfPeriod, weekNumberForRow } from './utils'
+
+dayjs.extend(isoWeek)
+dayjs.extend(quarterOfYear)
 
 /** Pinned so the Today marker and the seeded Visible Date are deterministic. */
 const NOW = new Date(2026, 8, 26, 15, 42)
@@ -15,12 +25,12 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function dayButtons(wrapper: ReturnType<typeof mountCalendar>) {
+function dayButtons(wrapper: CalendarWrapper) {
   return wrapper.findAll('td[role="gridcell"] button')
 }
 
 /** The button for a day of the current Visible Date, ignoring Outside Days. */
-function findDay(wrapper: ReturnType<typeof mountCalendar>, dayOfMonth: number) {
+function findDay(wrapper: CalendarWrapper, dayOfMonth: number) {
   return dayButtons(wrapper).find(button =>
     button.text() === String(dayOfMonth) && button.attributes('data-outside') === undefined)!
 }
@@ -64,7 +74,7 @@ describe('grid shape', () => {
 })
 
 describe('body height', () => {
-  function minHeight(wrapper: ReturnType<typeof mountCalendar>) {
+  function minHeight(wrapper: CalendarWrapper) {
     return (wrapper.find('.calendar-body').element as HTMLElement).style.minHeight || null
   }
 
@@ -188,9 +198,32 @@ describe('multiple mode', () => {
   })
 })
 
+/** Each `Date` that leaves the Calendar is a new one, so a consumer can change it in place. */
+describe('a date that the consumer changes in place', () => {
+  it('changes no other event and no later pick', async () => {
+    const wrapper = mountCalendar({ onSelect: (date: Date) => date.setDate(date.getDate() + 7) })
+    for (const day of [14, 20, 14]) await findDay(wrapper, day).trigger('click')
+    expect(wrapper.emitted('update:modelValue')).toEqual([14, 20, 14].map(day => [new Date(2026, 8, day)]))
+  })
+
+  it('does not move the page', async () => {
+    const wrapper = mountCalendar({ 'onUpdate:visibleDate': (date: Date) => date.setMonth(0) })
+    await wrapper.find('[aria-label="Next month"]').trigger('click')
+    expect(wrapper.find('table[role="grid"]').attributes('aria-label')).toBe('October 2026')
+  })
+
+  it('does not reach the #day slot from the predicate', () => {
+    const wrapper = mountCalendar(
+      { isDateUnavailable: (date: Date) => date.setDate(1) < 0 },
+      { slots: { day: '{{ params.day.dayOfMonth }}' } },
+    )
+    expect(findDay(wrapper, 14).attributes('aria-label')).toContain('September 14')
+  })
+})
+
 describe('validity', () => {
   it('disables dates outside the bounds, inclusively and at day granularity', () => {
-    // maxDate carries a time; today must still be selectable. See Q9.
+    // maxDate carries a time; today must still be selectable.
     const wrapper = mountCalendar({ maxDate: NOW })
     expect(findDay(wrapper, 26).attributes('disabled')).toBeUndefined()
     expect(findDay(wrapper, 27).attributes('disabled')).toBeDefined()
@@ -206,9 +239,9 @@ describe('validity', () => {
     expect(cell.attributes('data-unavailable')).toBe('true')
   })
 
-  it('lets disabled win when both predicates match', () => {
+  it('lets a bound win over isDateUnavailable', () => {
     const wrapper = mountCalendar({
-      isDateDisabled: (date: Date) => date.getDate() === 15,
+      maxDate: new Date(2026, 8, 14),
       isDateUnavailable: (date: Date) => date.getDate() === 15,
     })
     const cell = findDay(wrapper, 15)
@@ -238,8 +271,8 @@ describe('validity', () => {
 })
 
 describe('paging buttons and the bounds', () => {
-  const isDead = (wrapper: ReturnType<typeof mountCalendar>, label: string) =>
-    wrapper.find(`[aria-label="${label}"]`).attributes('disabled') !== undefined
+  const isDead = (wrapper: CalendarWrapper, label: string) =>
+    wrapper.find(`[aria-label="${label}"]`).attributes('aria-disabled') === 'true'
 
   /** A controlled Visible Date need not be the first day of its month. */
   it('allows the next month when part of it is in bounds', () => {
@@ -301,23 +334,168 @@ describe('accessibility', () => {
   })
 })
 
-describe('pure date maths', () => {
-  it('tiles year pages on multiples of 12, with every year on exactly one page', () => {
-    expect(yearPageStart(2026)).toBe(2016)
-    expect(yearPage(2026)).toEqual([...Array.from({ length: 12 })].map((_, i) => 2016 + i))
-    expect(yearPageStart(2027)).toBe(2016)
-    expect(yearPageStart(2028)).toBe(2028)
+describe('accessibility of the header and the states', () => {
+  /** WCAG 2.5.3: speech input finds a button by the text that it shows. */
+  it('names the heading buttons with the text that they show', () => {
+    const buttons = mountCalendar().findAll('.calendar-heading')
+    expect(buttons.map(button => [button.text(), button.attributes('aria-label')])).toEqual([
+      ['September', 'September, Choose month'],
+      ['2026', '2026, Choose year'],
+    ])
   })
 
-  it('always finds a Thursday in a row, whatever the week start', () => {
+  /** Focus stays on the paging button, so nothing else tells what the button did. */
+  it('announces the page', async () => {
+    const wrapper = mountCalendar()
+    const live = wrapper.find('[aria-live="polite"]')
+    expect(live.text()).toBe('September 2026')
+
+    await wrapper.find('[aria-label="Next month"]').trigger('click')
+    expect(live.text()).toBe('October 2026')
+  })
+
+  it('marks today, in the day grid and in a terminal panel', () => {
+    const day = mountCalendar().findAll('[aria-current="date"]')
+    expect(day.map(cell => cell.text())).toEqual(['26'])
+
+    const month = mountCalendar({ period: 'month' }).findAll('[aria-current="date"]')
+    expect(month.map(cell => cell.text())).toEqual(['Sep'])
+  })
+
+  it('tells that several dates can be selected', async () => {
+    expect(mountCalendar().find('[role="grid"]').attributes('aria-multiselectable')).toBeUndefined()
+
+    const wrapper = mountCalendar({ mode: 'multiple' })
+    expect(wrapper.find('[role="grid"]').attributes('aria-multiselectable')).toBe('true')
+
+    // A month panel that only navigates takes one month.
+    await openMonthPanel(wrapper)
+    expect(wrapper.find('[role="grid"]').attributes('aria-multiselectable')).toBeUndefined()
+  })
+
+  /** No consumer passed `labels`, so a Japanese page had English names. */
+  it('translates every name', async () => {
+    const wrapper = mountCalendar({
+      locale: undefined,
+      modelValue: new Date(2026, 8, 14),
+      isDateUnavailable: (date: Date) => date.getDate() === 15,
+    }, { i18n: testI18n('ja') })
+    const names = () => wrapper.findAll('[aria-label]').map(element => element.attributes('aria-label')!)
+    expect(names().filter(name => /[a-z]/i.test(name))).toEqual([])
+    expect(findDay(wrapper, 14).attributes('aria-label')).toBe('2026年9月14日月曜日, 選択済み')
+
+    await wrapper.find('[aria-label$="月を選択"]').trigger('click')
+    expect(names().filter(name => /[a-z]/i.test(name))).toEqual([])
+    // The locale puts the year first.
+    expect(names()).toContain('2026年9月')
+  })
+})
+
+describe('today', () => {
+  /** The schedule page shows a Calendar all day, beside a week view with a live clock. */
+  it('moves at midnight without a new mount', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(new Date(2026, 8, 26, 23, 59, 30))
+    const wrapper = mountCalendar()
+    expect(wrapper.find('[data-today]').text()).toBe('26')
+
+    vi.advanceTimersByTime(60_000)
+    await nextTick()
+    expect(wrapper.find('[data-today]').text()).toBe('27')
+  })
+})
+
+describe('rendering', () => {
+  it('renders two cells for an arrow key', async () => {
+    const counter = countUpdates('CalendarCell')
+    const wrapper = mountCalendar({}, { mixins: [counter.mixin] })
+    counter.count = 0
+    await wrapper.find('[role="grid"]').trigger('keydown', { key: 'ArrowLeft' })
+    await nextTick()
+    expect(counter.count).toBe(2)
+  })
+
+  it('does not ask the predicate again for a pick', async () => {
+    const isDateUnavailable = vi.fn(() => false)
+    const wrapper = mountCalendar({ isDateUnavailable, modelValue: new Date(2026, 8, 14) })
+    isDateUnavailable.mockClear()
+    await findDay(wrapper, 20).trigger('click')
+    expect(isDateUnavailable).not.toHaveBeenCalled()
+  })
+
+  /** An inline `:max-date="new Date()"` gives another object for each render of the parent. */
+  it('does not build the page again for a new Date of the same day', async () => {
+    const isDateUnavailable = vi.fn(() => false)
+    const wrapper = mountCalendar({ isDateUnavailable, maxDate: new Date(2026, 8, 28, 10) })
+    isDateUnavailable.mockClear()
+
+    await wrapper.setProps({ maxDate: new Date(2026, 8, 28, 11) })
+    expect(isDateUnavailable).not.toHaveBeenCalled()
+
+    await wrapper.setProps({ maxDate: new Date(2026, 8, 27) })
+    expect(isDateUnavailable).toHaveBeenCalled()
+  })
+})
+
+/**
+ * dayjs is the oracle here. The Calendar itself does not use it. The specs compare days and not
+ * hours, because they must also pass in a time zone that changes its clock at midnight, where dayjs
+ * ends a day one hour early.
+ */
+describe('pure date maths', () => {
+  const UNITS = { date: 'day', month: 'month', quarter: 'quarter', year: 'year' } as const
+  const PERIODS = Object.keys(UNITS) as CalendarPeriod[]
+  /** A prime step, so that the days fall on every weekday and in every month. */
+  const days = Array.from({ length: 2000 }, (_, index) => new Date(1950, 0, 1 + index * 37, 13, 30))
+
+  it.each(PERIODS)('agrees with dayjs about the start and the last day of a %s', (period) => {
+    for (const day of days) {
+      expect(startOfPeriod(day, period)).toEqual(dayjs(day).startOf(UNITS[period]).toDate())
+      expect(endOfPeriod(day, period).toDateString()).toBe(dayjs(day).endOf(UNITS[period]).toDate().toDateString())
+    }
+  })
+
+  it.each(PERIODS)('gives consecutive numbers to consecutive %ss', (period) => {
+    for (const day of days) {
+      const number = periodNumber(day, period)
+      expect(periodNumber(endOfPeriod(day, period), period)).toBe(number)
+      expect(periodStart(number + 1, period)).toEqual(new Date(endOfPeriod(day, period).getTime() + 1))
+    }
+  })
+
+  /** `new Date(50, 0, 1)` is in 1950. */
+  it('keeps a year below 100', () => {
+    const date = new Date(2000, 0, 1)
+    date.setFullYear(50, 5, 15)
+    for (const period of PERIODS) expect(startOfPeriod(date, period).getFullYear()).toBe(50)
+  })
+
+  it('agrees with dayjs about months, and keeps the day where it can', () => {
+    for (const day of days) {
+      for (const amount of [-13, -1, 1, 12]) {
+        expect(addMonths(day, amount).toDateString()).toBe(dayjs(day).add(amount, 'month').toDate().toDateString())
+      }
+    }
+    expect(addMonths(new Date(2024, 0, 31), 1)).toEqual(new Date(2024, 1, 29))
+  })
+
+  it('tiles year pages on multiples of 12, with every year on exactly one page', () => {
+    const pageOf = (year: number) => pageBounds(pageNumber(new Date(year, 5, 1), 'year'), 'year')
+    expect(pageOf(2016)).toEqual({ first: 2016, last: 2027 })
+    expect(pageOf(2027)).toEqual({ first: 2016, last: 2027 })
+    expect(pageOf(2028)).toEqual({ first: 2028, last: 2039 })
+  })
+
+  it('labels a row with the ISO week of its Thursday, whatever the week start', () => {
     for (const weekStartsOn of [0, 1, 2, 3, 4, 5, 6] as const) {
-      const matrix = buildMonthMatrix({
-        visibleMonth: new Date(2026, 8, 1),
-        weekStartsOn,
-        fixedWeeks: true,
-      })
-      expect(matrix.every(row => row.some(d => d.getDay() === 4))).toBe(true)
-      expect(weekNumberForRow(matrix[0]!)).toBeGreaterThan(0)
+      for (let month = 0; month < 240; month++) {
+        const page = pageNumber(new Date(2015, month, 1), 'date')
+        for (const row of pageRows(page, 'date', { weekStartsOn, fixedWeeks: true })) {
+          const dates = row.map(day => periodStart(day, 'date'))
+          expect(dates[0]!.getDay()).toBe(weekStartsOn)
+          expect(weekNumberForRow(row)).toBe(dayjs(dates.find(date => date.getDay() === 4)).isoWeek())
+        }
+      }
     }
   })
 

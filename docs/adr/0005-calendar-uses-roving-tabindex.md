@@ -79,16 +79,13 @@ deliberately **not** a `<Button>`. Role follows structure, not habit.
 - **Arrow keys page across month boundaries**, breaking `Select`'s "clamp, don't wrap" rule.
   A calendar's arrows navigate a continuous timeline drawn a month at a time; clamping at the
   month edge would leave keyboard users unable to reach any date outside it.
-- **That makes the disabled-skip scan unbounded in principle**, which `Select`'s equivalent is
-  not — a list ends, a timeline does not. Two bounds are therefore load-bearing: movement never
-  crosses `minDate`/`maxDate`, and `MAX_SKIP_SCAN_DAYS` caps the scan within them.
-  `CalendarKeyboard.spec.ts` mounts a calendar with `isDateDisabled: () => true` purely to
-  prove a keypress terminates. That test is not decorative.
-- **A panel must not take focus just because it mounted.** `period` can make a panel the
-  initial view. A focus watcher with `{ immediate: true }` is safe for a user-initiated
-  drill-down, but it makes an inline `<Calendar period="quarter">` take the page's focus on
-  render. Panels use the same one-shot claim token as the day cells: focus on mount only when
-  a request is outstanding.
+- **Movement must not skip days, because a timeline does not end.** A predicate for days that the
+  keyboard skips makes each arrow a scan, and the scan needs a cap. The days that the keyboard
+  reaches are therefore one range, from `minDate` to `maxDate`, and a key stops on the bound. A day
+  that cannot be picked inside that range is unavailable, and it takes the focus.
+- **A Calendar must not take focus just because it mounted.** An inline
+  `<Calendar period="quarter">` once took the page's focus on render. Focus moves only for a key, a
+  drill-down or the exposed `focus()`, and the root moves it, not a cell that mounts.
 - **A panel that consumes `Escape` must also stop it propagating.** `Popover` closes on
   `Escape` anywhere in its surface, so a navigational panel stepping back to the terminal
   view would *also* shut the popup — one keypress doing two things. A Calendar-only test

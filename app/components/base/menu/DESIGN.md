@@ -80,11 +80,8 @@ It exists because the listbox needs the same arithmetic, and so does
 `app/components/base/tab/TabList.vue`, which calls `move` and the two edges directly because its
 arrow keys depend on the orientation.
 
-`calendar/utils.ts`'s `nextEnabledIndex` looks like a second copy and is not. It walks a 2D grid,
-and it *refuses* a step that would leave the panel rather than clamping into range — which
-is what stops `ArrowUp` in the top row sliding to another column. Folding it in would cost
-a `columns` option, horizontal keys and a second clamping mode to serve one call site.
-Leave it where it is.
+The Calendar does not use it. Its keyboard skips no day and its timeline has no end, so an arrow there
+is arithmetic on a date, not a search in a list.
 
 **`useSelect` has since been moved onto it**, as its own piece of work rather than inside the
 change that introduced `Menu` — a Select regression had to stay attributable. `Select` keeps

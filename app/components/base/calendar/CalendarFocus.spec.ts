@@ -2,10 +2,9 @@
  * DOM-focus regressions. The other specs assert `tabindex`, which was correct in every case
  * below while `document.activeElement` was `<body>` — so these assert real focus instead.
  */
-import { enableAutoUnmount, mount } from '@vue/test-utils'
-import { testI18n } from '../../../../tests/utils/i18n'
-import { mountCalendar } from '../../../../tests/utils/mountCalendar'
-import Calendar from './Calendar.vue'
+import type { CalendarWrapper } from '../../../../tests/utils/mountCalendar'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { mountCalendar, openMonthPanel, openYearPanel, tabStopOf } from '../../../../tests/utils/mountCalendar'
 
 const NOW = new Date(2026, 8, 26, 15, 42)
 
@@ -23,23 +22,39 @@ afterEach(() => {
   ;(document.activeElement as HTMLElement | null)?.blur?.()
 })
 
-type Wrapper = ReturnType<typeof mountCalendar>
-
 const activeLabel = () => document.activeElement?.getAttribute('aria-label') ?? ''
-const grid = (wrapper: Wrapper) => wrapper.find('table[role="grid"]')
-
-function tabbableCell(wrapper: Wrapper) {
-  return wrapper.findAll('td button').find(b => b.attributes('tabindex') === '0')
-}
+const grid = (wrapper: CalendarWrapper) => wrapper.find('table[role="grid"]')
+/** The button of a day. End `name` with a comma: "October 1" is also the start of "October 10". */
+const dayNamed = (wrapper: CalendarWrapper, name: string) => wrapper.find(`td button[aria-label*="${name}"]`)
 
 /** Put real focus where the roving tabindex already points, as a real user's Tab would. */
-function tabInto(wrapper: Wrapper) {
-  (tabbableCell(wrapper)!.element as HTMLElement).focus()
+function tabInto(wrapper: CalendarWrapper) {
+  (tabStopOf(wrapper)!.element as HTMLElement).focus()
 }
 
 async function settle() {
   await nextTick()
   await nextTick()
+}
+
+/** Sends keys to the grid of any view, and waits for the focus after each one. */
+async function press(wrapper: CalendarWrapper, ...keys: string[]) {
+  for (const key of keys) {
+    await wrapper.find('[role="grid"]').trigger('keydown', { key })
+    await settle()
+  }
+}
+
+/** Clicks a day in multiple mode, where a pick of an Outside Day does not page the grid. */
+async function pickDay(name: string, modelValue: Date[] = []) {
+  const wrapper = mountCalendar({
+    'mode': 'multiple',
+    modelValue,
+    'onUpdate:modelValue': (value: Date[]) => wrapper.setProps({ modelValue: value }),
+  })
+  await dayNamed(wrapper, name).trigger('click')
+  await settle()
+  return wrapper
 }
 
 describe('DOM focus follows the roving tabindex', () => {
@@ -52,8 +67,7 @@ describe('DOM focus follows the roving tabindex', () => {
   it('moves with the arrows inside one month', async () => {
     const wrapper = mountCalendar()
     tabInto(wrapper)
-    await grid(wrapper).trigger('keydown', { key: 'ArrowRight' })
-    await settle()
+    await press(wrapper, 'ArrowRight')
     expect(activeLabel()).toContain('September 27')
   })
 
@@ -61,18 +75,16 @@ describe('DOM focus follows the roving tabindex', () => {
   it('reaches a cell that did not exist when the request was made', async () => {
     const wrapper = mountCalendar({ modelValue: new Date(2026, 8, 15) })
     tabInto(wrapper)
-    await grid(wrapper).trigger('keydown', { key: 'PageDown' })
-    await settle()
+    await press(wrapper, 'PageDown')
     expect(activeLabel()).toContain('October 15')
   })
 
   /** `v-if` re-creates every cell, so all of them mount after the request. */
   it('returns focus to the grid on Escape out of a panel', async () => {
     const wrapper = mountCalendar()
-    await wrapper.find('[aria-label="Choose month"]').trigger('click')
+    await openMonthPanel(wrapper)
     await settle()
-    await wrapper.find('[role="grid"]').trigger('keydown', { key: 'Escape' })
-    await settle()
+    await press(wrapper, 'Escape')
     expect(activeLabel()).toContain('September')
   })
 
@@ -80,8 +92,7 @@ describe('DOM focus follows the roving tabindex', () => {
   it('leaves focus alone when the month is paged with the mouse', async () => {
     const wrapper = mountCalendar()
     tabInto(wrapper)
-    await grid(wrapper).trigger('keydown', { key: 'ArrowRight' })
-    await settle()
+    await press(wrapper, 'ArrowRight')
 
     const next = wrapper.find('[aria-label="Next month"]')
     ;(next.element as HTMLElement).focus()
@@ -93,11 +104,7 @@ describe('DOM focus follows the roving tabindex', () => {
 })
 
 describe('a terminal panel is still just a panel', () => {
-  /**
-   * `period` makes a panel the *initial* view, so its mount-time focus has to be gated by
-   * the same one-shot token the day cells use. Without it an inline coarse-period Calendar
-   * grabbed the page's focus the moment it rendered.
-   */
+  /** A panel can be the first view, and an inline Calendar must not take the focus of the page. */
   it.each(['month', 'quarter', 'year'])('does not steal focus on mount at period=%s', async (period) => {
     mountCalendar({ period })
     await settle()
@@ -108,7 +115,7 @@ describe('a terminal panel is still just a panel', () => {
     const wrapper = mountCalendar({ period: 'quarter' })
     await settle()
 
-    await wrapper.find('[aria-label="Choose year"]').trigger('click')
+    await openYearPanel(wrapper)
     await settle()
 
     expect(activeLabel()).toBe('2026')
@@ -132,7 +139,7 @@ describe('a terminal panel is still just a panel', () => {
     expect(tabbable[0]!.text()).toBe(expected)
   })
 
-  it('re-seeds when period changes underneath', async () => {
+  it('goes to a cell in bounds when period changes underneath', async () => {
     const wrapper = mountCalendar({ period: 'date', minDate: new Date(2026, 6, 1) })
     await settle()
 
@@ -171,18 +178,14 @@ describe('a terminal panel is still just a panel', () => {
       modelValue: new Date(2027, 2, 1),
       minDate: new Date(2026, 5, 1),
     })
-    ;(wrapper.find('[role="gridcell"][tabindex="0"]').element as HTMLElement).focus()
+    tabInto(wrapper)
 
-    await wrapper.find('[role="grid"]').trigger('keydown', { key: 'PageUp' })
-    await settle()
+    await press(wrapper, 'PageUp')
 
     expect(activeLabel()).toBe('June 2026')
   })
 
-  /**
-   * A controlled Visible Date arrives only after the parent writes it back. A re-seed that
-   * runs inside `pageBy` sees the old year, so it must run when the new value arrives.
-   */
+  /** A controlled Visible Date arrives only after the parent writes it back. */
   it('moves the roving cell off an out-of-bounds month with a controlled visibleDate', async () => {
     const wrapper = mountCalendar({
       'period': 'month',
@@ -190,13 +193,12 @@ describe('a terminal panel is still just a panel', () => {
       'minDate': new Date(2026, 5, 1),
       'onUpdate:visibleDate': (value: Date) => wrapper.setProps({ visibleDate: value }),
     })
-    ;(wrapper.find('[role="gridcell"][tabindex="0"]').element as HTMLElement).focus()
-    expect(activeLabel()).toBe('March 2027')
+    tabInto(wrapper)
+    expect(activeLabel()).toBe('January 2027')
 
-    await wrapper.find('[role="grid"]').trigger('keydown', { key: 'PageUp' })
-    await settle()
+    await press(wrapper, 'PageUp')
 
-    expect(wrapper.find('[role="gridcell"][tabindex="0"]').attributes('aria-label')).toBe('June 2026')
+    expect(tabStopOf(wrapper)!.attributes('aria-label')).toBe('June 2026')
     expect(activeLabel()).toBe('June 2026')
   })
 
@@ -205,13 +207,13 @@ describe('a terminal panel is still just a panel', () => {
     const wrapper = mountCalendar({
       period: 'month',
       visibleDate: new Date(2027, 2, 1),
-      minDate: new Date(2026, 5, 1),
+      minDate: new Date(2026, 9, 1),
     })
 
     await wrapper.setProps({ visibleDate: new Date(2026, 2, 1) })
     await settle()
 
-    expect(wrapper.find('[role="gridcell"][tabindex="0"]').attributes('aria-label')).toBe('June 2026')
+    expect(tabStopOf(wrapper)!.attributes('aria-label')).toBe('October 2026')
     // The parent made the change, so focus does not move into the grid.
     expect(document.activeElement).toBe(document.body)
   })
@@ -222,30 +224,57 @@ describe('a terminal panel is still just a panel', () => {
     await march.trigger('click')
     await settle()
 
-    await wrapper.find('[role="grid"]').trigger('keydown', { key: 'ArrowRight' })
-    await settle()
+    await press(wrapper, 'ArrowRight')
 
     expect(activeLabel()).toBe('April 2026')
   })
 })
 
 describe('there is always a way in', () => {
-  it('makes the grid itself the tab stop when every day is disabled', async () => {
-    const wrapper = mountCalendar({ isDateDisabled: () => true })
+  /** The Calendar shows a value that is out of bounds (ADR-0007), so its month can be dead. */
+  const DEAD = { modelValue: new Date(2026, 8, 14), minDate: new Date(2027, 0, 5) }
+
+  it('makes the grid itself the tab stop when the bounds leave no day in the month', async () => {
+    const wrapper = mountCalendar(DEAD)
     expect(wrapper.findAll('td button[tabindex="0"]')).toHaveLength(0)
     expect(grid(wrapper).attributes('tabindex')).toBe('0')
+
+    ;(wrapper.vm as any).focus()
+    await settle()
+    expect(document.activeElement).toBe(grid(wrapper).element)
   })
 
-  it('and the arrows can still page out of a dead month', async () => {
-    // Only October is selectable; September opens with nothing focusable.
-    const wrapper = mountCalendar({ isDateDisabled: (d: Date) => d.getMonth() !== 9 })
-    expect(grid(wrapper).attributes('tabindex')).toBe('0')
-
+  it.each(['ArrowRight', 'PageDown', 'Home'])('and %s goes from there into the range', async (key) => {
+    const wrapper = mountCalendar(DEAD)
     ;(grid(wrapper).element as HTMLElement).focus()
-    await grid(wrapper).trigger('keydown', { key: 'PageDown' })
-    await settle()
+    await press(wrapper, key)
+    expect(activeLabel()).toContain('January 5, 2027')
+  })
 
-    expect(activeLabel()).toContain('October')
+  /** Bookings from tomorrow. Today is the preferred tab stop, but it is out of bounds. */
+  it('starts on the first day in bounds when today is not in bounds', async () => {
+    const wrapper = mountCalendar({ minDate: new Date(2026, 8, 27) })
+    expect(tabStopOf(wrapper)!.attributes('aria-label')).toContain('September 27')
+
+    ;(wrapper.vm as any).focus()
+    await settle()
+    expect(activeLabel()).toContain('September 27')
+  })
+
+  it.each([
+    ['a birth date', { maxDate: new Date(2008, 8, 15) }, 'September 2008'],
+    ['a season next year', { minDate: new Date(2027, 5, 10) }, 'June 2027'],
+  ])('opens on the nearest month in bounds for %s', async (_name, props, month) => {
+    const wrapper = mountCalendar(props)
+    expect(grid(wrapper).attributes('aria-label')).toBe(month)
+    expect(tabStopOf(wrapper)).toBeDefined()
+  })
+
+  /** A form with an empty date gives `new Date('')`. */
+  it.each(['minDate', 'maxDate'])('ignores a %s that is not a date', (bound) => {
+    const wrapper = mountCalendar({ [bound]: new Date('') })
+    expect(wrapper.findAll('td button[disabled]')).toHaveLength(0)
+    expect(tabStopOf(wrapper)!.attributes('aria-label')).toContain('September 26')
   })
 
   it('still skips the whole calendar when disabled', () => {
@@ -256,7 +285,7 @@ describe('there is always a way in', () => {
   it('never puts the month panel tab stop on a disabled cell', async () => {
     // Visible month is September; nothing before December is in range.
     const wrapper = mountCalendar({ minDate: new Date(2026, 11, 1) })
-    await wrapper.find('[aria-label="Choose month"]').trigger('click')
+    await openMonthPanel(wrapper)
     await settle()
 
     const tabbable = wrapper.findAll('[role="gridcell"][tabindex="0"]')
@@ -268,7 +297,7 @@ describe('there is always a way in', () => {
   it('never puts the year panel tab stop on a disabled cell', async () => {
     // The 2016–2027 page opens with its first four years before minDate.
     const wrapper = mountCalendar({ minDate: new Date(2026, 0, 1) })
-    await wrapper.find('[aria-label="Choose year"]').trigger('click')
+    await openYearPanel(wrapper)
     await settle()
 
     const tabbable = wrapper.findAll('[role="gridcell"][tabindex="0"]')
@@ -279,23 +308,17 @@ describe('there is always a way in', () => {
 })
 
 describe('paging reaches a range that is pages away', () => {
-  /**
-   * The whole selectable range sits on the *next* page, whose first year is out of bounds.
-   * Gating on that boundary year strands the user on a page where nothing is selectable.
-   */
-  it('allows paging toward the range even when the adjacent boundary year is out of bounds', async () => {
+  it('goes to the page that holds the range, and shows its years', async () => {
     const wrapper = mountCalendar({
+      modelValue: new Date(2026, 8, 1),
       minDate: new Date(2030, 0, 1),
       maxDate: new Date(2035, 11, 31),
     })
-    await wrapper.find('[aria-label="Choose year"]').trigger('click')
+    await openYearPanel(wrapper)
     await settle()
-
     expect(wrapper.findAll('[role="gridcell"]')[0]!.text()).toBe('2016')
-    const next = wrapper.find('[aria-label="Next years"]')
-    expect(next.attributes('disabled')).toBeUndefined()
 
-    await next.trigger('click')
+    await wrapper.find('[aria-label="Next years"]').trigger('click')
     await settle()
 
     const cells = wrapper.findAll('[role="gridcell"]')
@@ -304,98 +327,258 @@ describe('paging reaches a range that is pages away', () => {
       .toEqual(['2030', '2031', '2032', '2033', '2034', '2035'])
   })
 
-  it('crosses several empty pages to reach a distant range', async () => {
-    const wrapper = mountCalendar({ minDate: new Date(2060, 0, 1) })
-    await wrapper.find('[aria-label="Choose year"]').trigger('click')
+  it('jumps over the empty pages before a distant range', async () => {
+    const wrapper = mountCalendar({ modelValue: new Date(2026, 8, 1), minDate: new Date(2060, 0, 1) })
+    await openYearPanel(wrapper)
     await settle()
-
-    // 2016 -> 2028 -> 2040 -> 2052 -> 2064; every page in between is entirely disabled.
-    for (let page = 0; page < 4; page++) {
-      const next = wrapper.find('[aria-label="Next years"]')
-      expect(next.attributes('disabled')).toBeUndefined()
-      await next.trigger('click')
-      await settle()
-    }
-    expect(wrapper.findAll('[role="gridcell"]').some(c => c.attributes('disabled') === undefined))
-      .toBe(true)
+    await wrapper.find('[aria-label="Next years"]').trigger('click')
+    await settle()
+    expect(tabStopOf(wrapper)!.text()).toBe('2060')
   })
 
   it('still stops paging past the range', async () => {
     const wrapper = mountCalendar({ maxDate: new Date(2027, 11, 31) })
-    await wrapper.find('[aria-label="Choose year"]').trigger('click')
+    await openYearPanel(wrapper)
     await settle()
     // The 2016-2027 page already reaches maxDate.
-    expect(wrapper.find('[aria-label="Next years"]').attributes('disabled')).toBeDefined()
+    const next = wrapper.find('[aria-label="Next years"]')
+    expect(next.attributes('aria-disabled')).toBe('true')
+    await next.trigger('click')
+    expect(wrapper.findAll('[role="gridcell"]')[0]!.text()).toBe('2016')
+  })
+})
+
+describe('the tab stop is derived', () => {
+  /** A user types another day of the same month while the `DatePicker` is open. */
+  it('goes to a new model value in the same month', async () => {
+    const wrapper = mountCalendar({ modelValue: new Date(2026, 8, 14) })
+    await wrapper.setProps({ modelValue: new Date(2026, 8, 20) })
+    expect(tabStopOf(wrapper)!.attributes('aria-label')).toContain('September 20')
+  })
+
+  it('leaves a day that a new bound disables', async () => {
+    const wrapper = mountCalendar()
+    await wrapper.setProps({ maxDate: new Date(2026, 8, 10) })
+    expect(tabStopOf(wrapper)!.attributes('aria-label')).toContain('September 1,')
+  })
+
+  /** `:model-value="toDate(form.date)"` gives another object for each render of the parent. */
+  it('stays on the page and the day of the last key when the parent gives the same day again', async () => {
+    const wrapper = mountCalendar({ modelValue: new Date(2026, 8, 14) })
+    await press(wrapper, 'PageDown')
+    await wrapper.setProps({ modelValue: new Date(2026, 8, 14, 9) })
+    expect(tabStopOf(wrapper)!.attributes('aria-label')).toContain('October 14')
+  })
+
+  it('stays on a day that the user added in multiple mode', async () => {
+    const wrapper = await pickDay('September 20', [new Date(2026, 8, 5)])
+    expect(tabStopOf(wrapper)!.attributes('aria-label')).toContain('September 20')
+  })
+})
+
+/** In multiple mode the grid stays, so the picked day is still an Outside Day after the pick. */
+describe('the tab stop on an Outside Day', () => {
+  it('is the picked day, and the arrows continue from it', async () => {
+    const wrapper = await pickDay('October 1,')
+    expect(grid(wrapper).attributes('aria-label')).toBe('September 2026')
+    expect(tabStopOf(wrapper)!.attributes('aria-label')).toContain('October 1,')
+
+    await press(wrapper, 'ArrowRight')
+    expect(activeLabel()).toContain('October 2,')
+    expect(grid(wrapper).attributes('aria-label')).toBe('October 2026')
+  })
+
+  /** The sixth row, which holds October 8, is gone without `fixedWeeks`. */
+  it('goes back into the month when the grid no longer draws that day', async () => {
+    const wrapper = await pickDay('October 8,')
+    expect(tabStopOf(wrapper)!.attributes('aria-label')).toContain('October 8,')
+    await wrapper.setProps({ fixedWeeks: false })
+    expect(tabStopOf(wrapper)!.attributes('aria-label')).toContain('September 26,')
+  })
+
+  /** August draws September 1, but a page that the user opens starts on a day of its own. */
+  it('does not go to an Outside Day of a page that the user opens', async () => {
+    const wrapper = mountCalendar({ modelValue: new Date(2026, 8, 1) })
+    await tabStopOf(wrapper)!.trigger('click')
+    await wrapper.find('[aria-label="Previous month"]').trigger('click')
+    expect(tabStopOf(wrapper)!.attributes('aria-label')).toContain('August 1,')
+  })
+})
+
+describe('focus stays in the grid when its cell goes away', () => {
+  it('goes to the new view when the parent changes period', async () => {
+    const wrapper = mountCalendar()
+    tabInto(wrapper)
+    await wrapper.setProps({ period: 'month' })
+    await settle()
+    expect(activeLabel()).toBe('September 2026')
+  })
+
+  it('leaves a cell that a new bound disables', async () => {
+    const wrapper = mountCalendar()
+    tabInto(wrapper)
+    await wrapper.setProps({ maxDate: new Date(2026, 8, 10) })
+    await settle()
+    expect(activeLabel()).toContain('September 1,')
+  })
+
+  it('goes to the same day when a new week start replaces the rows', async () => {
+    const wrapper = mountCalendar()
+    tabInto(wrapper)
+    await wrapper.setProps({ weekStartsOn: 1 })
+    await settle()
+    expect(activeLabel()).toContain('September 26,')
+  })
+
+  /** The sixth row, which holds October 8, is gone without `fixedWeeks`. */
+  it('goes back into the month when the row of its day goes away', async () => {
+    const wrapper = await pickDay('October 8,')
+    expect(activeLabel()).toContain('October 8,')
+    await wrapper.setProps({ fixedWeeks: false })
+    await settle()
+    expect(activeLabel()).toContain('September 26,')
+  })
+})
+
+/** The parent stores the Visible Date in the route, for example, so it comes back after a while. */
+describe('a page that the parent has not shown yet', () => {
+  /** The 14th is selected, and the keyboard goes to the 21st. */
+  async function mountOn21() {
+    const wrapper = mountCalendar({ modelValue: new Date(2026, 8, 14), visibleDate: new Date(2026, 8, 1) })
+    tabInto(wrapper)
+    await press(wrapper, 'ArrowDown')
+    return wrapper
+  }
+  async function showAskedPage(wrapper: CalendarWrapper) {
+    await wrapper.setProps({ visibleDate: wrapper.emitted('update:visibleDate')!.at(-1)![0] })
+    await settle()
+  }
+
+  it('leaves the focus on its day, and does not move it to the selected day', async () => {
+    const wrapper = await mountOn21()
+    await press(wrapper, 'PageDown')
+    expect(activeLabel()).toContain('September 21')
+    expect(tabStopOf(wrapper)!.element).toBe(document.activeElement)
+  })
+
+  it('counts the next key from the day that the key before it asked for', async () => {
+    const wrapper = await mountOn21()
+    await press(wrapper, 'PageDown', 'PageDown')
+    await showAskedPage(wrapper)
+    expect(activeLabel()).toContain('November 21')
+  })
+
+  /** October also draws September 30, so the old cell stays and keeps the focus. */
+  it('takes the focus to the asked day when the page still draws the old day', async () => {
+    const wrapper = mountCalendar({ modelValue: new Date(2026, 8, 30), visibleDate: new Date(2026, 8, 1) })
+    tabInto(wrapper)
+    await press(wrapper, 'PageDown')
+    await showAskedPage(wrapper)
+    expect(activeLabel()).toContain('October 30')
+  })
+
+  it('counts the next key from an Outside Day that the user picked', async () => {
+    const wrapper = await mountOn21()
+    await dayNamed(wrapper, 'October 6,').trigger('click')
+    await press(wrapper, 'ArrowRight')
+    expect(activeLabel()).toContain('October 7')
+  })
+
+  it('is forgotten when the user clicks a day', async () => {
+    const wrapper = await mountOn21()
+    await press(wrapper, 'PageDown')
+    await dayNamed(wrapper, 'September 8,').trigger('click')
+    await press(wrapper, 'ArrowRight')
+    expect(activeLabel()).toContain('September 9')
+  })
+})
+
+/** An inline `isDateUnavailable` is another function for each render, so a pick builds the rows again. */
+it('leaves the focus in a field that the consumer goes to after a pick', async () => {
+  const field = document.body.appendChild(document.createElement('input'))
+  const wrapper = mountCalendar({
+    'isDateUnavailable': () => false,
+    'onUpdate:modelValue': (value: Date) => wrapper.setProps({ modelValue: value, isDateUnavailable: () => false }),
+    'onSelect': async () => {
+      await nextTick()
+      field.focus()
+    },
+  })
+  await tabStopOf(wrapper)!.trigger('click')
+  await flushPromises()
+  expect(document.activeElement).toBe(field)
+  field.remove()
+})
+
+describe('escape', () => {
+  it('steps back from the header of a panel, not only from its cells', async () => {
+    const wrapper = mountCalendar()
+    await openMonthPanel(wrapper)
+    await settle()
+    const next = wrapper.find('[aria-label="Next year"]')
+    ;(next.element as HTMLElement).focus()
+
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    const outer = vi.fn()
+    document.body.addEventListener('keydown', outer, { once: true })
+    next.element.dispatchEvent(event)
+    await settle()
+    document.body.removeEventListener('keydown', outer)
+
+    expect(outer).not.toHaveBeenCalled()
+    expect(activeLabel()).toContain('September 26')
   })
 })
 
 describe('a panel with nothing selectable is still escapable', () => {
   it('makes the year panel itself the tab stop, and Escape still works there', async () => {
-    const wrapper = mountCalendar({ minDate: new Date(2060, 0, 1) })
-    await wrapper.find('[aria-label="Choose year"]').trigger('click')
+    const wrapper = mountCalendar({ modelValue: new Date(2026, 8, 1), minDate: new Date(2060, 0, 1) })
+    await openYearPanel(wrapper)
     await settle()
 
     const panel = wrapper.find('[role="grid"]')
     expect(wrapper.findAll('[role="gridcell"]:not([disabled])')).toHaveLength(0)
-    expect(panel.attributes('tabindex')).toBe('0')
+    expect(document.activeElement).toBe(panel.element)
 
-    await panel.trigger('keydown', { key: 'Escape' })
-    await settle()
+    await press(wrapper, 'Escape')
     expect(wrapper.find('table[role="grid"]').exists()).toBe(true)
-  })
-
-  it('makes the month panel itself the tab stop', async () => {
-    const wrapper = mountCalendar({ minDate: new Date(2030, 0, 1) })
-    await wrapper.find('[aria-label="Choose month"]').trigger('click')
-    await settle()
-
-    expect(wrapper.findAll('[role="gridcell"]:not([disabled])')).toHaveLength(0)
-    expect(wrapper.find('[role="grid"]').attributes('tabindex')).toBe('0')
   })
 
   it('does not add a tab stop when the panel has usable cells', async () => {
     const wrapper = mountCalendar()
-    await wrapper.find('[aria-label="Choose month"]').trigger('click')
+    await openMonthPanel(wrapper)
     await settle()
     expect(wrapper.find('[role="grid"]').attributes('tabindex')).toBeUndefined()
-  })
-
-  it('never adds one while disabled', async () => {
-    const wrapper = mountCalendar({ disabled: true, minDate: new Date(2060, 0, 1) })
-    // `disabled` blocks setView, so the day grid stays put and keeps no tab stop either.
-    await wrapper.find('[aria-label="Choose month"]').trigger('click')
-    await settle()
-    expect(wrapper.find('table[role="grid"]').attributes('tabindex')).toBeUndefined()
   })
 })
 
 describe('the month panel header tracks the Visible Date', () => {
   it('updates when its own paging buttons are used', async () => {
     const wrapper = mountCalendar()
-    await wrapper.find('[aria-label="Choose month"]').trigger('click')
+    await openMonthPanel(wrapper)
     await settle()
-    expect(wrapper.find('[aria-label="Choose year"]').text()).toBe('2026')
+    expect(wrapper.find('[aria-label$="Choose year"]').text()).toBe('2026')
 
     await wrapper.find('[aria-label="Next year"]').trigger('click')
     await settle()
 
     expect(wrapper.emitted('update:visibleDate')!.at(-1)![0]).toEqual(new Date(2027, 8, 1))
-    expect(wrapper.find('[aria-label="Choose year"]').text()).toBe('2027')
+    expect(wrapper.find('[aria-label$="Choose year"]').text()).toBe('2027')
   })
 
   it('reflects a year paged in the day view before the panel was opened', async () => {
     const wrapper = mountCalendar()
     await wrapper.find('[aria-label="Next year"]').trigger('click')
     await settle()
-    await wrapper.find('[aria-label="Choose month"]').trigger('click')
+    await openMonthPanel(wrapper)
     await settle()
 
-    expect(wrapper.find('[aria-label="Choose year"]').text()).toBe('2027')
+    expect(wrapper.find('[aria-label$="Choose year"]').text()).toBe('2027')
   })
 })
 
 describe('every dimension derives from --calendar-cell', () => {
-  const classesOf = (wrapper: Wrapper, selector: string) =>
+  const classesOf = (wrapper: CalendarWrapper, selector: string) =>
     wrapper.find(selector).attributes('class')!.split(/\s+/)
 
   /**
@@ -429,13 +612,8 @@ describe('every dimension derives from --calendar-cell', () => {
 
 describe('the #weekday slot stays presentational', () => {
   it('announces the long name once, not the override as well', () => {
-    const wrapper = mount(Calendar as any, {
-      props: { locale: 'en-US' },
-      // A bare text node — the shape README documents, and the one that defeats `Slot`.
-      slots: { weekday: '{{ params.short }}' },
-      attachTo: document.body,
-      global: { plugins: [testI18n()] },
-    })
+    // A bare text node — the shape README documents, and the one that defeats `Slot`.
+    const wrapper = mountCalendar({}, { slots: { weekday: '{{ params.short }}' } })
 
     const header = wrapper.findAll('thead th')[0]!
     expect(header.text()).toContain('Sun')

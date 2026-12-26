@@ -223,6 +223,20 @@
     "month_names": "[\"January\", \"February\", \"March\", \"April\", \"May\", \"June\", \"July\", \"August\", \"September\", \"October\", \"November\", \"December\"]",
     "month_names_short": "[\"Jan.\", \"Feb.\", \"Mar.\", \"Apr.\", \"May.\", \"Jun.\", \"Jul.\", \"Aug.\", \"Sep.\", \"Oct.\", \"Nov.\", \"Dec.\"]"
   },
+  "calendar": {
+    "previous_month": "Previous month",
+    "next_month": "Next month",
+    "previous_year": "Previous year",
+    "next_year": "Next year",
+    "previous_years": "Previous years",
+    "next_years": "Next years",
+    "choose_month": "Choose month",
+    "choose_quarter": "Choose quarter",
+    "choose_year": "Choose year",
+    "week": "Week",
+    "selected": "selected",
+    "unavailable": "unavailable"
+  },
   "timepicker": {
     "empty": "Empty"
   },

@@ -1,51 +1,26 @@
-import type { MaybeRefOrGetter, Ref } from 'vue'
+import type { Ref } from 'vue'
 import type { CalendarPeriod, WeekStartsOn } from './utils'
 import {
-  addDays,
   addMonths,
-  buildMonthMatrix,
-  compareDay,
-  isSameDay,
-  isSameMonth,
+  clampDate,
+  columnOf,
+  COLUMNS,
+  DAYS_IN_WEEK,
   isSamePeriod,
-  isWithinPeriodBounds,
-  MAX_SKIP_SCAN_DAYS,
+  PAGE_MONTHS,
+  pageBounds,
+  pageNumber,
+  pageRows,
+  periodNumber,
+  periodStart,
   quarterIndexOf,
-  quartersOfYear,
-  startOfDay,
   startOfPeriod,
   weekNumberForRow,
-  yearPage,
-  yearPageStart,
-  YEARS_PER_PAGE,
 } from './utils'
 
-export type { CalendarPeriod } from './utils'
-
 export type CalendarMode = 'single' | 'multiple'
-export type CalendarView = 'day' | 'month' | 'quarter' | 'year'
 
-/**
- * The view that commits, for a given period. Views coarser than it stay navigational;
- * finer ones do not exist. Quarter is deliberately absent from the `date` chain — nobody
- * wants a four-step drill-down to pick a day.
- */
-const TERMINAL_VIEW: Record<CalendarPeriod, CalendarView> = {
-  date: 'day',
-  month: 'month',
-  quarter: 'quarter',
-  year: 'year',
-}
-
-/** The unit the header's arrows page by, which is not always a month. */
-const PAGING_UNIT: Record<CalendarPeriod, CalendarPeriod> = {
-  date: 'month',
-  month: 'year',
-  quarter: 'year',
-  year: 'year',
-}
-
-/** Every user-facing string. Props, not `useI18n` lookups — see DESIGN.md. */
+/** Every user-facing string. The defaults come from vue-i18n. */
 export interface CalendarLabels {
   previousMonth: string
   nextMonth: string
@@ -57,42 +32,22 @@ export interface CalendarLabels {
   chooseQuarter: string
   chooseYear: string
   weekColumn: string
-  /**
-   * Quarter names, Q1–Q4. A prop rather than a lookup because `Intl` has no quarter
-   * formatting and dayjs's `Q` token is not localised — there is nothing to derive.
-   */
+  /** Quarter names, Q1–Q4. `Intl` has no quarter formatting to derive them from. */
   quarters: [string, string, string, string]
   /** Appended to a day's `aria-label`. */
   selected: string
   unavailable: string
 }
 
-export const DEFAULT_CALENDAR_LABELS: CalendarLabels = {
-  previousMonth: 'Previous month',
-  nextMonth: 'Next month',
-  previousYear: 'Previous year',
-  nextYear: 'Next year',
-  previousYears: 'Previous years',
-  nextYears: 'Next years',
-  chooseMonth: 'Choose month',
-  chooseQuarter: 'Choose quarter',
-  chooseYear: 'Choose year',
-  weekColumn: 'Week',
-  quarters: ['Q1', 'Q2', 'Q3', 'Q4'],
-  selected: 'selected',
-  unavailable: 'unavailable',
-}
-
 /** One day cell, as the `#day` slot receives it. */
 export interface CalendarDay {
   date: Date
-  key: string
   dayOfMonth: number
   /** Belongs to the previous or next month. Dimmed, but fully selectable. */
   isOutside: boolean
   isToday: boolean
   isSelected: boolean
-  /** Unreachable: native `disabled`, skipped by the keyboard. */
+  /** Outside `minDate` and `maxDate`: native `disabled`, never focused. */
   isDisabled: boolean
   /** Navigable but not selectable: `aria-disabled`, struck through. */
   isUnavailable: boolean
@@ -103,746 +58,473 @@ export interface CalendarDay {
 }
 
 /**
- * A day as the grid build makes it. `isTabbable` is not here: it depends on the roving
- * focus, and the build must not run again for each arrow key. `CalendarCell` adds it.
+ * One cell of any view. It has no selection and no tab stop: both change on each interaction,
+ * and the page must not build again for them. `CalendarCell` compares its `key` instead.
  */
-export type CalendarGridDay = Omit<CalendarDay, 'isTabbable'>
-
-export interface CalendarWeek {
-  key: string
-  /** ISO week of this row's Thursday. `null` when the column is hidden. */
-  weekNumber: number | null
-  days: CalendarGridDay[]
-}
-
-export interface CalendarPanelCell {
-  value: number
-  /** The Date this cell stands for — the period's first day. */
+export interface CalendarGridCell {
+  /** The period number. */
+  key: number
+  /** The first day of the period. */
   date: Date
-  label: string
-  /** Label plus the year, for the accessible name: "Q3 2026". */
-  ariaLabel: string
+  /** "14", "Sep", "Q3" or "2026". */
+  text: string
+  /** The accessible name: "Monday, 14 September 2026", "September 2026", "Q3 2026" or "2026". */
+  name: string
+  isOutside: boolean
+  isToday: boolean
   isDisabled: boolean
   isUnavailable: boolean
-  /**
-   * Only ever set on a *navigational* panel: the period the Visible Date points at, i.e.
-   * where the view below is parked. Meaningless on a terminal panel, because nothing below
-   * consumes the Visible Date there — so Current and Today never collide.
-   */
-  isCurrent: boolean
-  isSelected: boolean
-  isToday: boolean
-  isTabbable: boolean
+}
+
+interface CalendarGridRow {
+  key: number
+  /** ISO week of this row's Thursday. `null` when the column is hidden. */
+  weekNumber: number | null
+  cells: CalendarGridCell[]
 }
 
 export interface UseCalendarOptions {
-  /** `Date | null` in single mode, `Date[]` in multiple. Written through on selection. */
-  model: Ref<any>
-  /** Owned by Calendar.vue — local state, or the parent's `v-model:visibleDate`. */
-  visibleDate: Ref<Date>
-  /** False when the parent owns `visibleDate`; suppresses the follow-the-model rule. */
-  followsModel: MaybeRefOrGetter<boolean>
-  mode: MaybeRefOrGetter<CalendarMode>
-  /** The unit one selection covers. Drives the terminal view and every comparison. */
-  period: MaybeRefOrGetter<CalendarPeriod>
-  locale: MaybeRefOrGetter<string>
-  weekStartsOn: MaybeRefOrGetter<WeekStartsOn>
-  fixedWeeks: MaybeRefOrGetter<boolean>
-  showWeekNumbers: MaybeRefOrGetter<boolean>
-  deselectable: MaybeRefOrGetter<boolean>
-  disabled: MaybeRefOrGetter<boolean>
-  minDate: MaybeRefOrGetter<Date | undefined>
-  maxDate: MaybeRefOrGetter<Date | undefined>
-  isDateDisabled: MaybeRefOrGetter<((date: Date) => boolean) | undefined>
-  isDateUnavailable: MaybeRefOrGetter<((date: Date) => boolean) | undefined>
-  labels: MaybeRefOrGetter<CalendarLabels>
-  /** Called for each pick that passes the disabled and unavailable checks. */
+  props: Readonly<{
+    mode?: CalendarMode
+    period: CalendarPeriod
+    weekStartsOn: WeekStartsOn
+    fixedWeeks: boolean
+    showWeekNumbers: boolean
+    deselectable: boolean
+    disabled: boolean
+    visibleDate?: Date
+    minDate?: Date
+    maxDate?: Date
+    isDateUnavailable?: (date: Date) => boolean
+  }>
+  model: Ref<MaybeNull<Date> | Date[] | undefined>
+  locale: Ref<string>
+  labels: Ref<CalendarLabels>
+  /** The element that holds the grid and not the header. Focus moves only inside it. */
+  body: Readonly<Ref<HTMLElement | null>>
+  /** Called when the Calendar moves the Visible Date. A parent that owns it decides. */
+  onVisibleDateChange: (value: Date) => void
+  /** Called for each pick that leaves its period selected. */
   onSelect: (value: Date) => void
 }
 
-function toKey(date: Date): string {
-  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`
-}
-
 export function useCalendar(options: UseCalendarOptions) {
-  const {
-    model,
-    visibleDate,
-    followsModel,
-    mode,
-    period,
-    locale,
-    weekStartsOn,
-    fixedWeeks,
-    showWeekNumbers,
-    deselectable,
-    disabled,
-    minDate,
-    maxDate,
-    isDateDisabled,
-    isDateUnavailable,
-    labels,
-    onSelect,
-  } = options
+  const { props, model, locale, labels, body, onVisibleDateChange, onSelect } = options
 
-  /**
-   * Read once at setup, deliberately not a prop. Tests pin it with `vi.setSystemTime`;
-   * see DESIGN.md, "Today is ambient".
-   */
-  const today = startOfDay(new Date())
+  /** A number, so the page builds again only when the day changes. */
+  const today = useIntervalValue(() => periodNumber(new Date(), 'date'), 60_000)
 
-  /** Which view commits. Everything coarser stays navigational. */
-  const terminalView = computed(() => TERMINAL_VIEW[toValue(period)])
-  /** Month at `period: 'date'`, otherwise a year — what the header's arrows move by. */
-  const pagingUnit = computed(() => PAGING_UNIT[toValue(period)])
-
-  const view = ref<CalendarView>(TERMINAL_VIEW[toValue(period)])
-
-  function isTerminal(candidate: CalendarView): boolean {
-    return candidate === terminalView.value
-  }
-  /** First year of the year panel's current page. */
-  const yearPageAnchor = ref(yearPageStart(visibleDate.value.getFullYear()))
-
-  // #region formatters
-  // One Intl instance per locale per format; rebuilt only when the locale changes.
-  const monthYearFormat = computed(() =>
-    new Intl.DateTimeFormat(toValue(locale), { year: 'numeric', month: 'long' }))
-  const monthShortFormat = computed(() =>
-    new Intl.DateTimeFormat(toValue(locale), { month: 'short' }))
-  const monthLongFormat = computed(() =>
-    new Intl.DateTimeFormat(toValue(locale), { month: 'long' }))
-  const dayLabelFormat = computed(() =>
-    new Intl.DateTimeFormat(toValue(locale), {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    }))
-  const weekdayFormats = computed(() => ({
-    narrow: new Intl.DateTimeFormat(toValue(locale), { weekday: 'narrow' }),
-    short: new Intl.DateTimeFormat(toValue(locale), { weekday: 'short' }),
-    long: new Intl.DateTimeFormat(toValue(locale), { weekday: 'long' }),
-  }))
-
-  /**
-   * The header's month and year as ordered parts, so the two buttons render in locale
-   * order — "September 2026" in English, "2026年9月" in Japanese, with no conditional.
-   */
-  const headingParts = computed(() => monthYearFormat.value.formatToParts(visibleDate.value))
-
-  const headingLabel = computed(() => monthYearFormat.value.format(visibleDate.value))
-
-  /**
-   * The year the grid is actually showing. The month panel's header reads this, never
-   * `focusedYear` — `pageBy` moves the Visible Date without touching the roving-focus
-   * state, so a label bound to `focusedYear` goes stale and its own paging buttons look
-   * like they do nothing.
-   */
-  const visibleYear = computed(() => visibleDate.value.getFullYear())
-  // #endregion formatters
-
-  // #region selection
   const selectedDates = computed<Date[]>(() => {
     const value = model.value
-    if (toValue(mode) === 'multiple') return Array.isArray(value) ? value : []
+    if (props.mode === 'multiple') return Array.isArray(value) ? value : []
     return value ? [value as Date] : []
   })
 
-  /** Compared at period granularity — a stored 15 August matches Q3 without being rewritten. */
-  function isSelected(date: Date): boolean {
-    return selectedDates.value.some(selected => isSamePeriod(selected, date, toValue(period)))
+  // #region page
+  /** Named after the period that its cells show, so the Terminal View is the one named `period`. */
+  const view = ref<CalendarPeriod>(props.period)
+  const isTerminal = computed(() => view.value === props.period)
+
+  /** The first day of a period of this view. Each call makes a new `Date`: a consumer can change its own. */
+  const dateOf = (key: number) => periodStart(key, view.value)
+
+  /**
+   * Starts in the month of the first selected date, also when the date is out of bounds (ADR-0007).
+   * With no selection, it starts in the month in bounds that is nearest to today.
+   */
+  const localVisibleDate = ref(startOfPeriod(
+    selectedDates.value[0] ?? clampDate(new Date(), props.minDate, props.maxDate),
+    'month',
+  ))
+  const visibleDate = computed(() => props.visibleDate ?? localVisibleDate.value)
+
+  /** The one source of the page is the Visible Date, in every view. */
+  const page = computed(() => pageNumber(visibleDate.value, view.value))
+  const pageRange = computed(() => pageBounds(page.value, view.value))
+  /** What the page draws. In the day grid that is more than `pageRange`: it has Outside Days. */
+  const pageKeys = computed(() => pageRows(page.value, view.value, props))
+
+  /** An Invalid Date is no bound. A form with an empty date field gives one. */
+  const boundNumber = (date: Date | undefined, open: number) =>
+    date && !Number.isNaN(date.getTime()) ? periodNumber(date, view.value) : open
+  // Numbers and not one object: a parent often gives a new `Date` for the same day.
+  const min = computed(() => boundNumber(props.minDate, -Infinity))
+  const max = computed(() => boundNumber(props.maxDate, Infinity))
+  const todayKey = computed(() => periodNumber(periodStart(today.value, 'date'), view.value))
+
+  const isInBounds = (key: number) => key >= min.value && key <= max.value
+  const isOnPage = (key: number) => key >= pageRange.value.first && key <= pageRange.value.last
+  const isDrawn = (key: number) => pageKeys.value.some(row => row.includes(key))
+
+  /** The Visible Date names a month, or a year at a coarse period. */
+  const visibleUnit = computed<CalendarPeriod>(() => props.period === 'date' ? 'month' : 'year')
+  const isVisible = (date: Date) => isSamePeriod(date, visibleDate.value, visibleUnit.value)
+
+  function showDate(date: Date) {
+    if (isVisible(date)) return
+    localVisibleDate.value = startOfPeriod(date, visibleUnit.value)
+    onVisibleDateChange(new Date(localVisibleDate.value))
   }
+  // #endregion page
+
+  // #region selection
+  /**
+   * The selection as period numbers, so a stored 15 August matches Q3 without a rewrite. Empty in
+   * a Navigational Panel, which shows no selection.
+   */
+  const selectedKeys = computed(() => new Set(isTerminal.value
+    ? selectedDates.value.map(date => periodNumber(date, props.period))
+    : []))
+
+  /** In a Navigational Panel, the period that holds the Visible Date. */
+  const currentKey = computed(() => isTerminal.value
+    ? null
+    : periodNumber(visibleDate.value, view.value))
   // #endregion selection
 
-  // #region unit state
-  /**
-   * Is the `unit`-sized period holding `date` unreachable?
-   *
-   * Bounds are compared at `unit` granularity, so a period that merely overlaps the range
-   * counts as in bounds — with `minDate` on 15 June, June is selectable.
-   *
-   * The consumer predicates describe the unit being *selected*, so they only apply to the
-   * terminal unit. A day-level predicate cannot speak for a whole month, and letting it try
-   * would disable months because of whatever their 1st happens to be.
-   */
-  function unitIsDisabled(date: Date, unit: CalendarPeriod): boolean {
-    if (toValue(disabled)) return true
-    if (!isWithinPeriodBounds(date, unit, toValue(minDate), toValue(maxDate))) return true
-    if (unit !== toValue(period)) return false
-    return toValue(isDateDisabled)?.(startOfPeriod(date, unit)) ?? false
-  }
-
-  /** Disabled wins: not selectable either way, and "unreachable" is the stronger claim. */
-  function unitIsUnavailable(date: Date, unit: CalendarPeriod): boolean {
-    if (unitIsDisabled(date, unit)) return false
-    if (unit !== toValue(period)) return false
-    return toValue(isDateUnavailable)?.(startOfPeriod(date, unit)) ?? false
-  }
-
-  const dayIsDisabled = (date: Date) => unitIsDisabled(date, 'date')
-  const dayIsUnavailable = (date: Date) => unitIsUnavailable(date, 'date')
-  // #endregion unit state
-
   // #region focus
-  /** Seeds the roving tabindex: the selection, else today, else the first usable day. */
-  function seedFocus(month: Date): Date {
-    const inMonth = selectedDates.value.find(date => isSameMonth(date, month))
-    if (inMonth) return startOfDay(inMonth)
-    if (isSameMonth(today, month)) return today
+  /** The period of the last arrow key or pick. `null` gives the tab stop back to the selection. */
+  const cursor = ref<MaybeNull<number>>(null)
 
-    const monthStart = startOfPeriod(month, 'month')
-    const daysInMonth = new Date(
-      monthStart.getFullYear(),
-      monthStart.getMonth() + 1,
-      0,
-    ).getDate()
-    for (let offset = 0; offset < daysInMonth; offset++) {
-      const candidate = addDays(monthStart, offset)
-      if (!dayIsDisabled(candidate)) return candidate
-    }
-    // Every day disabled: the grid still needs an entry point.
-    return monthStart
-  }
-
-  const focusedDate = ref<Date>(seedFocus(visibleDate.value))
-  /** A string, so a cell that compares with it updates only when its own result changes. */
-  const focusedKey = computed(() => toKey(focusedDate.value))
-
-  /** The single `tabindex="0"` day. A disabled button cannot take focus. */
-  function isDayTabbable(day: CalendarGridDay): boolean {
-    return !day.isDisabled && day.key === focusedKey.value
-  }
   /**
-   * Seeded through the same bounds check `setView` uses, not straight from the Visible
-   * Date. A panel is the *initial* view whenever `period` is not `date`, so these are a
-   * real entry point rather than a placeholder — and a `tabindex="0"` on a natively
-   * disabled button leaves the panel with nothing focusable at all.
+   * The period of a key whose page is not here yet, because the parent owns the Visible Date and
+   * writes it back later. The tab stop stays on its cell until then, and the next key counts from
+   * this period.
    */
-  const focusedMonth = ref(seedFocusedMonth(
-    visibleDate.value.getFullYear(),
-    visibleDate.value.getMonth(),
-  ))
-  const focusedYear = ref(seedFocusedYear(
-    yearPageAnchor.value,
-    visibleDate.value.getFullYear(),
-  ))
-  /** Index 0–3 within the visible year. */
-  const focusedQuarter = ref(seedFocusedQuarter(
-    visibleDate.value.getFullYear(),
-    quarterIndexOf(visibleDate.value),
-  ))
-  /**
-   * Incremented by keyboard movement, by `setView` and by the exposed `focus()`. Cells watch
-   * it to move real DOM focus, so paging driven by the model, by the parent or by a header
-   * button never takes focus from elsewhere.
-   */
-  const focusRequest = ref(0)
-  /**
-   * The last request some cell actually acted on. A request is a one-shot token rather than
-   * a level, because a cell must also be able to take focus when it *mounts* — the target
-   * of `PageDown`, or of `Escape` out of a panel, does not exist yet when the request is
-   * made. Without the token, that mount-time path would fire on every later remount and
-   * yank focus into the grid while the user was clicking a nav button.
-   */
-  let claimedFocusRequest = 0
+  let awaited: MaybeNull<number> = null
 
-  function requestFocus() {
-    focusRequest.value++
-  }
-
-  /** True at most once per `requestFocus()`; the first tabbable cell to ask wins. */
-  function claimFocusRequest(): boolean {
-    if (claimedFocusRequest === focusRequest.value) return false
-    claimedFocusRequest = focusRequest.value
-    return true
-  }
-
-  function setVisibleDate(date: Date) {
-    const unit = pagingUnit.value
-    const next = startOfPeriod(date, unit)
-    if (isSamePeriod(next, visibleDate.value, unit)) return
-    visibleDate.value = next
-  }
-
-  /** Moves the roving focus, paging the Visible Date when it leaves it. */
-  function focusOn(date: Date) {
-    focusedDate.value = startOfDay(date)
-    setVisibleDate(date)
-    requestFocus()
+  // `null` and not falsy: 1 January 1970 is day 0.
+  function setCursor(key: MaybeNull<number>) {
+    awaited = key === null || isDrawn(key) ? null : key
+    if (awaited === null) cursor.value = key
   }
 
   /**
-   * Repeated-delta scan: `delta` is reapplied until a non-disabled day is found, so the
-   * up/down arrows keep their column. Bounded by `MAX_SKIP_SCAN_DAYS` and by min/max —
-   * without both, arrowing out of a fully disabled range never terminates, because arrows
-   * page across month boundaries.
+   * The one cell with `tabindex="0"`, or `null` when the bounds leave no cell on this page. It is
+   * derived and never stored, so a change of the model, the bounds or the page cannot leave it on
+   * a cell that is gone or disabled. See DESIGN.md, "The tab stop is derived".
    */
-  function moveFocusBy(delta: number) {
-    if (toValue(disabled) || delta === 0) return
-    let candidate = focusedDate.value
-    for (let travelled = 0; travelled < MAX_SKIP_SCAN_DAYS; travelled += Math.abs(delta)) {
-      candidate = addDays(candidate, delta)
-      if (!isWithinPeriodBounds(candidate, 'date', toValue(minDate), toValue(maxDate))) return
-      if (!dayIsDisabled(candidate)) {
-        focusOn(candidate)
-        return
-      }
-    }
+  const tabStop = computed<number | null>(() => {
+    if (props.disabled) return null
+
+    // A pick in multiple mode does not page, so only the cursor can be on an Outside Day.
+    const key = cursor.value
+    if (key !== null && isInBounds(key) && isDrawn(key)) return key
+
+    const first = Math.max(pageRange.value.first, min.value)
+    const last = Math.min(pageRange.value.last, max.value)
+    if (first > last) return null
+    // A Navigational Panel has no selected keys, and its current period takes the place of today.
+    return [...selectedKeys.value, currentKey.value ?? todayKey.value]
+      .find(key => key >= first && key <= last) ?? first
+  })
+
+  // A new page starts on a day of its own, not on an Outside Day where the cursor was before.
+  watch(page, () => {
+    const key = awaited ?? cursor.value
+    awaited = null
+    cursor.value = key !== null && isOnPage(key) ? key : null
+  })
+
+  /** No cell can take the focus. A boolean, so an arrow key does not render the grid. */
+  const isDeadPage = computed(() => !props.disabled && tabStop.value === null)
+
+  function focusDrawnTabStop() {
+    const element = body.value?.querySelector<HTMLElement>('[tabindex="0"]')
+    // A second `focus()` on the same cell can scroll the page back to it.
+    if (element !== document.activeElement) element?.focus()
   }
 
-  /**
-   * Jumps to `target`, then scans one day at a time in `direction` for a usable day.
-   *
-   * The cap alone ends this scan. A bounds check must not end it: `Home` on the row that
-   * holds `minDate` starts before the bound and scans into the range. `Home` and `End` pass
-   * a `maxSteps` of one row, so that they stay in the displayed row.
-   */
-  function moveFocusTo(target: Date, direction: 1 | -1, maxSteps = MAX_SKIP_SCAN_DAYS) {
-    if (toValue(disabled)) return
-    let candidate = startOfDay(target)
-    for (let step = 0; step < maxSteps; step++) {
-      if (!dayIsDisabled(candidate)) {
-        focusOn(candidate)
-        return
-      }
-      candidate = addDays(candidate, direction)
-    }
+  /** Waits for the render, because a new page or view creates the cell that takes the focus. */
+  async function focusTabStop() {
+    await nextTick()
+    focusDrawnTabStop()
   }
   // #endregion focus
 
-  // #region grid
-  const matrix = computed(() => buildMonthMatrix({
-    visibleMonth: visibleDate.value,
-    weekStartsOn: toValue(weekStartsOn),
-    fixedWeeks: toValue(fixedWeeks),
-  }))
+  // #region cells
+  const format = (parts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale.value, parts)
+  // Separate, because each view uses only some of them.
+  const monthAndYear = computed(() => format({ year: 'numeric', month: 'long' }))
+  const shortMonth = computed(() => format({ month: 'short' }))
+  const fullDate = computed(() => format({ weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }))
 
-  /**
-   * The rendered grid. `isDateDisabled` / `isDateUnavailable` are consumer functions called
-   * ~42 times per build; this `computed` is the memo. It runs again when the month, the
-   * bounds, the predicates or the selection change. It must not read the roving focus;
-   * see `isDayTabbable`.
-   */
-  const weeks = computed<CalendarWeek[]>(() => matrix.value.map((row) => {
-    const days = row.map<CalendarGridDay>((date) => {
-      const isDisabled = dayIsDisabled(date)
-      const isUnavailable = dayIsUnavailable(date)
-      const selected = isSelected(date)
-      const parts = [dayLabelFormat.value.format(date)]
-      if (selected) parts.push(toValue(labels).selected)
-      if (isUnavailable) parts.push(toValue(labels).unavailable)
-
-      return {
-        date,
-        key: toKey(date),
-        dayOfMonth: date.getDate(),
-        isOutside: !isSameMonth(date, visibleDate.value),
-        isToday: isSameDay(date, today),
-        isSelected: selected,
-        isDisabled,
-        isUnavailable,
-        label: parts.join(', '),
+  function namesOf(date: Date): Pick<CalendarGridCell, 'text' | 'name'> {
+    const year = String(date.getFullYear())
+    switch (view.value) {
+      case 'date': return { text: String(date.getDate()), name: fullDate.value.format(date) }
+      case 'month': return { text: shortMonth.value.format(date), name: monthAndYear.value.format(date) }
+      case 'quarter': {
+        const quarter = labels.value.quarters[quarterIndexOf(date)]!
+        return { text: quarter, name: `${quarter} ${year}` }
       }
-    })
-
-    return {
-      key: toKey(row[0]!),
-      weekNumber: toValue(showWeekNumbers) ? weekNumberForRow(row) : null,
-      days,
+      case 'year': return { text: year, name: year }
     }
-  }))
+  }
+
+  function toCell(key: number): CalendarGridCell {
+    const date = dateOf(key)
+    const isDisabled = props.disabled || !isInBounds(key)
+    return {
+      key,
+      date,
+      ...namesOf(date),
+      isOutside: !isOnPage(key),
+      isToday: isTerminal.value && key === todayKey.value,
+      isDisabled,
+      // The predicate describes the period that is selected, so a Navigational Panel ignores it.
+      isUnavailable: !isDisabled && isTerminal.value && !!props.isDateUnavailable?.(dateOf(key)),
+    }
+  }
 
   /**
-   * How many rows the day grid draws — 6 under `fixedWeeks`, else the month's natural 4–6.
-   * The body's pinned height derives from this rather than assuming 6, so the panels match
-   * the grid they replaced even when `fixedWeeks` is off.
+   * The rows of the current page. This `computed` is the memo of `isDateUnavailable`, which the
+   * consumer writes and which can be slow. It must not read the selection or the tab stop.
    */
-  const rowCount = computed(() => matrix.value.length)
+  const rows = computed<CalendarGridRow[]>(() =>
+    pageKeys.value.map(keys => ({
+      key: keys[0]!,
+      weekNumber: view.value === 'date' && props.showWeekNumbers ? weekNumberForRow(keys) : null,
+      cells: keys.map(toCell),
+    })))
 
-  /**
-   * False when nothing in the grid can take focus — every day is disabled by the bounds or
-   * by `isDateDisabled`. `seedFocus` still names an entry point, but a natively disabled
-   * button cannot be focused, so the grid itself has to become the tab stop or the user
-   * cannot reach the arrow keys that would page out of the dead month.
-   */
-  const hasTabbableDay = computed(() =>
-    weeks.value.some(week => week.days.some(isDayTabbable)))
+  // The parent can replace or disable the cell that has the focus: it can change `period`, a
+  // bound, or a Visible Date that it writes back late. Focus then goes to the tab stop. The rows
+  // change each time that this happens, so no cause needs a name here.
+  watch(rows, async () => {
+    if (!isNodeInside(body.value, document.activeElement)) return
+    await nextTick()
+    // A cell that is gone leaves the focus on `<body>`. On any other element, the consumer put it
+    // there, for example on the next field after a pick.
+    const active = document.activeElement
+    if (active === document.body || isNodeInside(body.value, active)) focusDrawnTabStop()
+  })
+
+  /** The rows of the day grid, also while a panel shows. The height of the body follows it. */
+  const dayRowCount = computed(() =>
+    pageRows(pageNumber(visibleDate.value, 'date'), 'date', props).length)
 
   /** Weekday column headers, in `weekStartsOn` order. */
   const weekdays = computed(() => {
-    // 2024-01-07 is a Sunday, so offsetting from it lands on the right weekday names.
-    const sunday = new Date(2024, 0, 7)
-    const formats = weekdayFormats.value
-    return Array.from({ length: 7 }, (_, index) => {
-      const date = addDays(sunday, (toValue(weekStartsOn) + index) % 7)
-      return {
-        key: date.getDay(),
-        date,
-        narrow: formats.narrow.format(date),
-        short: formats.short.format(date),
-        long: formats.long.format(date),
-      }
-    })
-  })
-  // #endregion grid
-
-  // #region panels
-  /**
-   * One shape for every panel cell. `isCurrent` is set only on a *navigational* panel and
-   * Selected/Today only on a *terminal* one, so bold-primary can serve both roles without
-   * ever meaning two things on the same grid.
-   */
-  function panelCell(date: Date, unit: CalendarPeriod, parts: {
-    value: number
-    label: string
-    ariaLabel: string
-    isCurrent: boolean
-    isTabbable: boolean
-  }): CalendarPanelCell {
-    const terminal = toValue(period) === unit
-    return {
-      value: parts.value,
-      date,
-      label: parts.label,
-      ariaLabel: parts.ariaLabel,
-      isDisabled: unitIsDisabled(date, unit),
-      isUnavailable: unitIsUnavailable(date, unit),
-      isCurrent: !terminal && parts.isCurrent,
-      isSelected: terminal && isSelected(date),
-      isToday: terminal && isSamePeriod(date, today, unit),
-      isTabbable: parts.isTabbable,
-    }
-  }
-
-  /**
-   * Nearest selectable index to `preferred`, searching outward. A panel's single
-   * `tabindex="0"` must not land on a natively disabled button — that button cannot take
-   * focus, so `Tab` would skip the whole panel and its arrow keys would be unreachable.
-   */
-  function seedIndex(count: number, preferred: number, isDisabled: (i: number) => boolean) {
-    if (!isDisabled(preferred)) return preferred
-    for (let step = 1; step < count; step++) {
-      const after = preferred + step
-      if (after < count && !isDisabled(after)) return after
-      const before = preferred - step
-      if (before >= 0 && !isDisabled(before)) return before
-    }
-    // Everything out of range: the header's paging buttons are the way out.
-    return preferred
-  }
-
-  function seedFocusedMonth(year: number, preferred: number): number {
-    return seedIndex(12, preferred, i => unitIsDisabled(new Date(year, i, 1), 'month'))
-  }
-
-  function seedFocusedQuarter(year: number, preferred: number): number {
-    const quarters = quartersOfYear(year)
-    return seedIndex(4, preferred, i => unitIsDisabled(quarters[i]!, 'quarter'))
-  }
-
-  /** The same, over the year panel's current page. */
-  function seedFocusedYear(anchor: number, preferred: number): number {
-    const years = yearPage(anchor)
-    const usable = (year: number) => !unitIsDisabled(new Date(year, 0, 1), 'year')
-    if (years.includes(preferred) && usable(preferred)) return preferred
-    return years.find(usable) ?? years[0]!
-  }
-
-  const monthCells = computed<CalendarPanelCell[]>(() => {
-    const year = visibleDate.value.getFullYear()
-    return Array.from({ length: 12 }, (_, month) => {
-      const date = new Date(year, month, 1)
-      return panelCell(date, 'month', {
-        value: month,
-        label: monthShortFormat.value.format(date),
-        ariaLabel: `${monthLongFormat.value.format(date)} ${year}`,
-        isCurrent: month === visibleDate.value.getMonth(),
-        isTabbable: month === focusedMonth.value,
-      })
+    const narrow = format({ weekday: 'narrow' })
+    const short = format({ weekday: 'short' })
+    const long = format({ weekday: 'long' })
+    return Array.from({ length: DAYS_IN_WEEK }, (_, column) => {
+      // 7 January 2024 is a Sunday.
+      const date = new Date(2024, 0, 7 + (props.weekStartsOn + column) % DAYS_IN_WEEK)
+      return { date, narrow: narrow.format(date), short: short.format(date), long: long.format(date) }
     })
   })
 
-  const quarterCells = computed<CalendarPanelCell[]>(() => {
-    const year = visibleDate.value.getFullYear()
-    const names = toValue(labels).quarters
-    return quartersOfYear(year).map((date, index) => panelCell(date, 'quarter', {
-      value: index,
-      label: names[index]!,
-      // "Q3 2026" — a bare "Q3" is the announce-a-naked-number problem the day cells avoid.
-      ariaLabel: `${names[index]} ${year}`,
-      isCurrent: false,
-      isTabbable: index === focusedQuarter.value,
-    }))
-  })
-
-  const yearCells = computed<CalendarPanelCell[]>(() =>
-    yearPage(yearPageAnchor.value).map((year) => {
-      const date = new Date(year, 0, 1)
-      return panelCell(date, 'year', {
-        value: year,
-        label: String(year),
-        ariaLabel: String(year),
-        isCurrent: year === visibleDate.value.getFullYear(),
-        isTabbable: year === focusedYear.value,
-      })
-    }))
-
-  const yearPageLabel = computed(() => {
-    const cells = yearCells.value
-    return `${cells[0]!.value} - ${cells[cells.length - 1]!.value}`
-  })
-
   /**
-   * Where a view's roving tabindex should start. Split out of `setView` because a view can
-   * also be entered without it — at mount, and when `period` changes underneath.
+   * The heading as ordered parts. `Intl` gives the month and the year in the order of the locale:
+   * "September 2026" in English, "2026年9月" in Japanese.
    */
-  function seedFocusFor(next: CalendarView) {
-    const year = visibleDate.value.getFullYear()
-    if (next === 'month') {
-      focusedMonth.value = seedFocusedMonth(year, visibleDate.value.getMonth())
-    }
-    if (next === 'quarter') {
-      focusedQuarter.value = seedFocusedQuarter(year, quarterIndexOf(visibleDate.value))
-    }
-    if (next === 'year') {
-      const anchor = yearPageStart(year)
-      yearPageAnchor.value = anchor
-      focusedYear.value = seedFocusedYear(anchor, year)
-    }
-  }
+  const heading = computed<{ type: string, value: string }[]>(() => {
+    const { first, last } = pageRange.value
+    if (view.value === 'date') return monthAndYear.value.formatToParts(periodStart(first, 'date'))
+    if (view.value === 'year') return [{ type: 'literal', value: `${first} - ${last}` }]
+    return [{ type: 'year', value: String(periodStart(first, view.value).getFullYear()) }]
+  })
+  const title = computed(() => heading.value.map(part => part.value).join(''))
 
-  function setView(next: CalendarView) {
-    if (toValue(disabled)) return
-    view.value = next
-    seedFocusFor(next)
-    requestFocus()
-  }
-
-  /** `Escape` returns here. From the terminal view itself it bubbles — see DESIGN.md. */
-  function returnToTerminalView() {
-    if (isTerminal(view.value)) return false
-    setView(terminalView.value)
-    return true
-  }
-
-  /**
-   * A panel either commits or drills down, depending on whether it is the terminal view for
-   * the current `period`. Only the terminal view ever touches the model.
-   */
-  function selectMonth(month: number) {
-    const date = new Date(visibleDate.value.getFullYear(), month, 1)
-    if (unitIsDisabled(date, 'month')) return
-    focusedMonth.value = month
-    if (isTerminal('month')) {
-      commit(date)
-      return
-    }
-    setVisibleDate(date)
-    focusedDate.value = seedFocus(visibleDate.value)
-    view.value = 'day'
-    requestFocus()
-  }
-
-  /** Quarter is terminal or it does not exist — it is never a step in another chain. */
-  function selectQuarter(index: number) {
-    const date = quartersOfYear(visibleDate.value.getFullYear())[index]
-    if (!date || unitIsDisabled(date, 'quarter')) return
-    focusedQuarter.value = index
-    commit(date)
-  }
-
-  function selectYear(year: number) {
-    const date = new Date(year, 0, 1)
-    if (unitIsDisabled(date, 'year')) return
-    focusedYear.value = year
-    if (isTerminal('year')) {
-      commit(date)
-      return
-    }
-    setVisibleDate(new Date(year, visibleDate.value.getMonth(), 1))
-    // Drill to whichever view sits directly below the year panel for this period.
-    const next: CalendarView = toValue(period) === 'quarter' ? 'quarter' : 'month'
-    setView(next)
-  }
-  // #endregion panels
+  const gridAttrs = computed(() => ({
+    'role': 'grid',
+    'aria-label': {
+      date: title.value,
+      month: labels.value.chooseMonth,
+      quarter: labels.value.chooseQuarter,
+      year: labels.value.chooseYear,
+    }[view.value],
+    'aria-disabled': props.disabled || undefined,
+    'aria-multiselectable': (isTerminal.value && props.mode === 'multiple') || undefined,
+    // On a dead page the grid is the tab stop, so that the keys can leave the page.
+    'tabindex': isDeadPage.value ? 0 : undefined,
+  }))
+  // #endregion cells
 
   // #region navigation
+  /** Whether a date in bounds is on an earlier or a later page. */
+  const canPageBack = computed(() => !props.disabled && min.value < pageRange.value.first)
+  const canPageForward = computed(() => !props.disabled && max.value > pageRange.value.last)
+
+  /** The paging by the user since the view opened. */
+  let paging: { from: Date, to: Date } | null = null
+
+  /**
+   * Where `Escape` goes back to. The paging counts only while the Visible Date is on `to`. After a move
+   * from outside it is over, so `Escape` does not hide the date that arrived.
+   */
+  const returnDate = () => paging && isVisible(paging.to) ? paging.from : visibleDate.value
+
+  /** Stops at the bound, so the user never arrives at a page with nothing to pick. */
+  function moveVisibleDate(months: number) {
+    const to = clampDate(addMonths(visibleDate.value, months), props.minDate, props.maxDate)
+    paging = { from: returnDate(), to }
+    showDate(to)
+  }
+
+  /** The header buttons: one page of the view, or a year in the day grid. */
   function pageBy(months: number) {
-    if (toValue(disabled)) return
-    setVisibleDate(addMonths(visibleDate.value, months))
+    if (months < 0 ? canPageBack.value : canPageForward.value) moveVisibleDate(months)
   }
 
-  /** Does not request focus. The keyboard caller does; a header button keeps the focus. */
-  function pageYearsBy(pages: number) {
-    if (toValue(disabled)) return
-    const anchor = yearPageAnchor.value + pages * YEARS_PER_PAGE
-    yearPageAnchor.value = anchor
-    // The first year of a page is often out of bounds; land on one that can take focus.
-    focusedYear.value = seedFocusedYear(anchor, anchor)
+  function setView(next: CalendarPeriod) {
+    if (props.disabled) return
+    paging = null
+    view.value = next
+    setCursor(null)
+    focusTabStop()
+  }
+
+  const isRtl = () => getComputedStyle(body.value!).direction === 'rtl'
+
+  /** The period that a key moves to, or `undefined` for a key that the grid does not use. */
+  function targetOf(event: KeyboardEvent, from: number): number | undefined {
+    const columns = COLUMNS[view.value]
+    const column = columnOf(from, view.value, props.weekStartsOn)
+    switch (event.key) {
+      // A right-to-left page draws the next period on the left.
+      case 'ArrowLeft': return from + (isRtl() ? 1 : -1)
+      case 'ArrowRight': return from + (isRtl() ? -1 : 1)
+      case 'ArrowUp': return from - columns
+      case 'ArrowDown': return from + columns
+      case 'Home': return from - column
+      case 'End': return from - column + columns - 1
+      case 'PageUp':
+      case 'PageDown': {
+        // `Shift` jumps a year in the day grid. A page of a panel is a year or more already, so
+        // there the key moves nothing, but it also must not scroll the document.
+        if (event.shiftKey && view.value !== 'date') return from
+        const months = event.shiftKey ? 12 : PAGE_MONTHS[view.value]
+        const target = addMonths(dateOf(from), event.key === 'PageUp' ? -months : months)
+        return periodNumber(target, view.value)
+      }
+    }
   }
 
   /**
-   * A nav button is dead when the month or year it would reach is past the bound in that
-   * direction. Only that bound counts: a Visible Date after `maxDate` must still page back
-   * into the range. The comparison is at `unit` granularity, so a controlled Visible Date
-   * need not be the first day of its month.
+   * One keymap for every view, on the root. `Enter` and `Space` are not here: the cells are native
+   * buttons. `Escape` works in the header too, and bubbles from the Terminal View to the wrapper.
    */
-  function canPageBy(months: number, unit: 'month' | 'year'): boolean {
-    if (toValue(disabled)) return false
-    const target = addMonths(visibleDate.value, months)
-    return months < 0
-      ? isWithinPeriodBounds(target, unit, toValue(minDate))
-      : isWithinPeriodBounds(target, unit, undefined, toValue(maxDate))
+  function handleKeydown(event: KeyboardEvent) {
+    // Alt+ArrowLeft is "back" in the browser, and Ctrl or Command with a key is a shortcut.
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    if (event.key === 'Escape') {
+      if (isTerminal.value) return
+      // A `Popover` around the Calendar closes on Escape. One key must not do both.
+      event.stopPropagation()
+      event.preventDefault()
+      showDate(returnDate())
+      setView(props.period)
+      return
+    }
+    if (props.disabled || !isNodeInside(body.value, event.target)) return
+
+    const target = targetOf(event, awaited ?? tabStop.value ?? pageRange.value.first)
+    if (target === undefined) return
+    event.preventDefault()
+
+    const key = clamp(target, min.value, max.value)
+    // Whole pages, so a Navigational Panel keeps the month that the user came from.
+    const pages = pageNumber(dateOf(key), view.value) - page.value
+    if (pages) moveVisibleDate(pages * PAGE_MONTHS[view.value])
+    setCursor(key)
+    focusTabStop()
   }
-
-  const canPagePrevMonth = computed(() => canPageBy(-1, 'month'))
-  const canPageNextMonth = computed(() => canPageBy(1, 'month'))
-  const canPagePrevYear = computed(() => canPageBy(-12, 'year'))
-  const canPageNextYear = computed(() => canPageBy(12, 'year'))
-
-  /**
-   * Year paging asks whether any selectable year lies in that *direction*, not whether the
-   * adjacent page's boundary year happens to be selectable.
-   *
-   * Testing the boundary year strands the user: with `minDate` in 2030 and the grid on 2026,
-   * the next page (2028–2039) holds every selectable year, but its first year — 2028 — is
-   * before the bound, so the button would be dead and the valid years unreachable. Testing
-   * the adjacent page's *contents* fixes that one case but still blocks a range several
-   * pages away, since every page in between is empty. Only the direction test lets the user
-   * travel across those empty pages to the range.
-   */
-  const canPagePrevYears = computed(() => {
-    if (toValue(disabled)) return false
-    const min = toValue(minDate)
-    return !min || min.getFullYear() <= yearPageAnchor.value - 1
-  })
-
-  const canPageNextYears = computed(() => {
-    if (toValue(disabled)) return false
-    const max = toValue(maxDate)
-    return !max || max.getFullYear() >= yearPageAnchor.value + YEARS_PER_PAGE
-  })
   // #endregion navigation
 
   // #region commit
   /**
-   * The single place the model changes. Emits `startOf(period)` — which at the default
-   * `period: 'date'` is exactly the local midnight this component always emitted.
-   *
-   * Never rewrites the model to enforce validity: only the user's own click or keypress
-   * changes it, and an incoming value is matched at period granularity rather than
-   * corrected. See ADR-0007 and ADR-0008.
+   * The only place that changes the model, and only for a pick by the user. An incoming value is
+   * matched and never corrected. See ADR-0007 and ADR-0008.
    */
-  function commit(date: Date) {
-    const unit = toValue(period)
-    const value = startOfPeriod(date, unit)
-    if (unitIsDisabled(value, unit) || unitIsUnavailable(value, unit)) return
+  function commit(key: number) {
+    const wasSelected = selectedKeys.value.has(key)
 
-    if (toValue(mode) === 'multiple') {
-      const current = selectedDates.value
-      const without = current.filter(selected => !isSamePeriod(selected, value, unit))
-      const isRemoval = without.length !== current.length
-      model.value = (isRemoval ? without : [...current, value]).sort(compareDay)
-      if (!isRemoval) onSelect(value)
+    if (props.mode === 'multiple') {
+      const others = selectedDates.value.filter(selected => periodNumber(selected, props.period) !== key)
+      model.value = (wasSelected ? others : [...others, dateOf(key)])
+        .sort((a, b) => periodNumber(a, 'date') - periodNumber(b, 'date'))
+      if (!wasSelected) onSelect(dateOf(key))
       return
     }
 
-    if (isSelected(value)) {
-      if (toValue(deselectable)) {
-        model.value = null
-        return
-      }
-      // A second pick of the Selected period writes nothing; a wrapper still closes on it.
-      onSelect(value)
+    if (wasSelected && props.deselectable) {
+      model.value = null
       return
     }
-
-    model.value = value
-    // The Visible Date follows an Outside Day into its own month.
-    if (toValue(followsModel)) setVisibleDate(value)
-    onSelect(value)
+    // A second pick of the Selected period writes nothing; a wrapper still closes on it.
+    if (!wasSelected) model.value = dateOf(key)
+    // An Outside Day brings its own month, so the new selection does not stay dimmed.
+    showDate(dateOf(key))
+    onSelect(dateOf(key))
   }
 
   /**
-   * What the day grid calls. A click also moves the roving tabindex, so the arrows continue
-   * from the clicked day. An Unavailable Day takes the focus and commits nothing.
+   * A press on a cell. The Terminal View commits and a panel above it goes one view down. The
+   * tab stop moves too, so the arrows continue from the pressed cell. An Unavailable period takes
+   * the tab stop and commits nothing.
    */
-  function select(date: Date) {
-    if (dayIsDisabled(date)) return
-    focusedDate.value = startOfDay(date)
-    commit(date)
+  function select({ key, isDisabled, isUnavailable }: CalendarGridCell) {
+    if (isDisabled) return
+    setCursor(key)
+    if (isTerminal.value) {
+      if (!isUnavailable) commit(key)
+      return
+    }
+    // From the start of one period to the start of the other, so a picked year keeps the month.
+    const currentStart = startOfPeriod(visibleDate.value, view.value)
+    moveVisibleDate(periodNumber(dateOf(key), 'month') - periodNumber(currentStart, 'month'))
+    // Only a day has a step between the years and the Terminal View. Quarter is not that step:
+    // nobody wants a four-step drill-down to pick a day.
+    setView(view.value === 'year' && props.period === 'date' ? 'month' : props.period)
   }
   // #endregion commit
 
-  // Re-seed the roving tabindex whenever the Visible Date changes under it — paging, a
-  // controlled `visibleDate` and a followed model value must all leave exactly one usable
-  // entry point. A panel keeps its index when that cell is usable in the new year; else it
-  // takes the nearest usable cell. The year panel seeds in `pageYearsBy` and `seedFocusFor`.
-  watch(visibleDate, (next) => {
-    const year = next.getFullYear()
-    if (view.value === 'month') {
-      focusedMonth.value = seedFocusedMonth(year, focusedMonth.value)
-    } else if (view.value === 'quarter') {
-      focusedQuarter.value = seedFocusedQuarter(year, focusedQuarter.value)
-    }
-    if (terminalView.value !== 'day') return
-    if (!isSameMonth(focusedDate.value, next)) focusedDate.value = seedFocus(next)
+  /** The day of the model, as a number for the same reason as the bounds. */
+  const modelDay = computed(() => {
+    // In multiple mode the user adds dates and pages on purpose, so nothing follows the model.
+    const date = props.mode === 'multiple' ? undefined : selectedDates.value[0]
+    return date ? periodNumber(date, 'date') : null
   })
 
-  // Single mode only: a value set from outside pulls the grid to it, but only when it is
-  // not already in the Visible Date. Multiple mode never follows — the user is
-  // accumulating dates and paging deliberately.
-  watch(() => model.value, (value) => {
-    if (!toValue(followsModel) || toValue(mode) !== 'single' || !value) return
-    setVisibleDate(value as Date)
+  // A value from outside takes the tab stop. After a pick, the cursor is on the value already.
+  watch(modelDay, (day) => {
+    if (day === null) return
+    const date = periodStart(day, 'date')
+    if (cursor.value !== periodNumber(date, view.value)) setCursor(null)
+    paging = null
+    // From the prop: a parent that owns the Visible Date also decides when it follows.
+    if (props.visibleDate === undefined) showDate(date)
   })
 
-  // Switching period mid-life must not strand the user in a view that no longer commits,
-  // nor leave the new view's tab stop on a cell the new bounds disable. The parent made
-  // this change, so it does not request focus.
-  watch(terminalView, (next) => {
+  // The user must not stay in a view that no longer commits.
+  watch(() => props.period, (next) => {
     view.value = next
-    seedFocusFor(next)
+    setCursor(null)
   })
 
   return {
+    props,
+    labels,
     view,
-    returnToTerminalView,
-    weeks,
-    rowCount,
-    hasTabbableDay,
-    isDayTabbable,
+    rows,
+    dayRowCount,
     weekdays,
-    monthCells,
-    quarterCells,
-    yearCells,
-    yearPageLabel,
-    headingParts,
-    headingLabel,
-    visibleYear,
-    focusedDate,
-    focusedMonth,
-    focusedQuarter,
-    focusedYear,
-    focusRequest,
-    canPagePrevMonth,
-    canPageNextMonth,
-    canPagePrevYear,
-    canPageNextYear,
-    canPagePrevYears,
-    canPageNextYears,
+    heading,
+    title,
+    gridAttrs,
+    selectedKeys,
+    currentKey,
+    tabStop,
+    canPageBack,
+    canPageForward,
     select,
-    selectMonth,
-    selectQuarter,
-    selectYear,
     setView,
     pageBy,
-    pageYearsBy,
-    moveFocusBy,
-    moveFocusTo,
-    requestFocus,
-    claimFocusRequest,
+    handleKeydown,
+    focusTabStop,
   }
 }
 

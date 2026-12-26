@@ -68,8 +68,8 @@ Quarter is never a step on the way to a date — picking a day still goes year �
 period, decided only by `mode`. `mode="multiple"` with `period="quarter"` means several
 quarters.
 
-Quarter names come from `labels.quarters` (`['Q1','Q2','Q3','Q4']` by default) because `Intl`
-has no quarter formatting to localise.
+Quarter names come from the message `datepicker.quarter_no`, because `Intl` has no quarter
+formatting to localise. `labels.quarters` replaces them.
 
 `fixedWeeks`, `showWeekNumbers` and `weekStartsOn` configure the day grid only, so they are
 inert at a coarse period.
@@ -103,11 +103,11 @@ startOfPeriod(minDate, 'quarter') // floor your own bound to match
 | `showWeekNumbers` | `boolean` | `false` | ISO week column |
 | `deselectable` | `boolean` | `false` | single mode only |
 | `disabled` | `boolean` | `false` | whole calendar |
-| `minDate` / `maxDate` | `Date` | — | inclusive, day granularity |
-| `isDateDisabled` | `(date: Date) => boolean` | — | unreachable |
+| `minDate` / `maxDate` | `Date` | — | inclusive, day granularity; the keyboard stops there |
 | `isDateUnavailable` | `(date: Date) => boolean` | — | navigable, struck through |
-| `labels` | `Partial<CalendarLabels>` | English | merged over the defaults |
-| `id` | `string` | `useId()` | |
+| `labels` | `Partial<CalendarLabels>` | vue-i18n | replaces the translated texts one by one |
+
+Other attributes, such as `id` and `class`, go to the root element.
 
 ### Events
 
@@ -124,28 +124,28 @@ single-mode wrapper that closes after a pick listens to `select`.
 
 ### Exposed
 
-`focus()` moves focus to the roving cell. A wrapper calls it when the user asks to enter the
-grid; the Calendar never takes focus by itself.
+`focus()` moves focus to the tab stop: the selected day, else today, else the first day in bounds. A
+wrapper calls it when the user asks to enter the grid; the Calendar never takes focus by itself.
 
-### `isDateDisabled` vs `isDateUnavailable`
+### Bounds vs `isDateUnavailable`
 
 Both prevent selection. They differ in whether the date is *reachable*:
 
 ```vue
 <Calendar
   v-model="date"
-  :is-date-disabled="(d) => d < seasonStart"
+  :min-date="seasonStart"
   :is-date-unavailable="(d) => fullyBookedDays.has(d.getTime())"
 />
 ```
 
 | | keyboard | screen reader | style |
 | --- | --- | --- | --- |
-| **disabled** | skipped entirely | not announced | muted, no hover |
-| **unavailable** | focusable | "…, unavailable" | struck through |
+| past `minDate` or `maxDate` | not reachable | not announced | muted, no hover |
+| `isDateUnavailable` | focusable | "…, unavailable" | struck through |
 
-Use *disabled* for dates outside what you offer at all, and *unavailable* for real dates
-someone can't have — a closed holiday, a booked-out day. If both return `true`, disabled wins.
+Use the bounds for dates outside what you offer at all, and `isDateUnavailable` for real dates
+someone can't have — a weekend, a closed holiday, a booked-out day. A bound wins over it.
 
 > [!NOTE]
 > Calendar **never rewrites `v-model`** to enforce validity. Move `minDate` past an
@@ -154,11 +154,12 @@ someone can't have — a closed holiday, a booked-out day. If both return `true`
 
 ### The Visible Date
 
-Omit `visibleDate` and Calendar owns it: seeded from the first selected date, else today,
-and it follows the model when a date outside the current month arrives — **in single mode
-only**, since multiple mode means the user is paging deliberately.
+Omit `visibleDate` and Calendar owns it. It opens on the first selected date, else on the month in
+bounds that is nearest to today. It follows the model when a date outside the current page
+arrives — **in single mode only**, since multiple mode means the user is paging deliberately.
 
-Pass `v-model:visibleDate` and you own it. Following is then off entirely.
+Pass `v-model:visibleDate` and you own it. A new model value then moves nothing. The Calendar still
+emits `update:visibleDate` when the user pages, or picks a day of another month in single mode.
 
 ```vue
 <!-- two calendars kept one month apart -->
@@ -213,26 +214,37 @@ Focus is a roving tabindex: exactly one cell is in the tab order.
 
 | key | |
 | --- | --- |
-| `←` `→` | ∓1 day, paging the month at the edges |
+| `←` `→` | ∓1 day, paging the month at the edges; `±1` in a right-to-left page |
 | `↑` `↓` | ∓7 days |
 | `Home` / `End` | first / last day of the **displayed row** |
 | `PageUp` / `PageDown` | ∓1 month |
 | `Shift` + `PageUp` / `PageDown` | ∓1 year |
 | `Enter` / `Space` | select |
 
-Movement skips disabled days and never crosses `minDate`/`maxDate`. On the row that holds a
-bound, `Home` and `End` go to the first and last day in the range. A click moves the roving
-cell too, so the arrows continue from the clicked day. `Escape` is not handled here — it
-bubbles, so a wrapper can use it.
+A key never crosses `minDate`/`maxDate`: it stops on the bound. With `maxDate` on 10 October,
+`PageDown` from 15 September goes to 10 October. Unavailable days take the focus. A click moves the
+roving cell too, so the arrows continue from the clicked day. A key with `Alt`, `Ctrl` or `Command`
+stays with the browser. `Escape` is not handled here — it bubbles, so a wrapper can use it.
 
-**Month, quarter and year panels**: arrows move within the page and clamp at its edges;
-`PageUp`/`PageDown` changes page; `Enter` drills down (year → month → day) or, in the panel
-that matches `period`, selects; `Escape` returns to the view that matches `period`. Only that
-view changes `v-model` — **a panel above it only navigates**.
+**Month, quarter and year panels** use the same keys. An arrow moves one period or one row and pages
+at the edges, and `PageUp`/`PageDown` change the page. `Enter` drills down (year → month → day) or,
+in the panel that matches `period`, selects. Only that view changes `v-model` — **a panel above it
+only navigates**. `Escape` leaves such a panel, from its cells or from the header, and goes back to
+the month that was visible before. A date that arrived in the meantime stays visible.
 
 `Shift` + `PageUp`/`PageDown` is a day-grid gesture and does nothing in a panel: a panel's
 plain page is already a year (months, quarters) or twelve of them (years), so there is
 nothing coarser for the modifier to mean.
+
+## Accessibility
+
+- The grid is named by its month, and every cell by its full date or period. Today has
+  `aria-current="date"`.
+- A paging button announces the new month or year and keeps the focus. At a bound it is
+  `aria-disabled`, so it does not lose the focus.
+- The names are translated: `en` and `ja` ship. Add the `calendar` messages for another locale, or
+  pass `labels`.
+- In a high-contrast theme the selected day has a border.
 
 ## Sizing
 
@@ -280,7 +292,8 @@ at the width above. Override `--calendar-font-size` to break that link.
 
 Every state is a `data-*` attribute on the cell button, so variants compose:
 
-`data-selected` · `data-today` · `data-outside` · `data-unavailable` · `:disabled`
+`data-selected` · `data-today` · `data-outside` · `data-unavailable` · `:disabled`, and
+`data-current` in a panel that only navigates
 
 Focus is drawn on a `::after` pseudo-element, not an `outline`.
 

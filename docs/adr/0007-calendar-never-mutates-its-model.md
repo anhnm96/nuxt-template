@@ -4,9 +4,9 @@ status: accepted
 
 # Calendar never writes to its model to enforce validity
 
-Only a user's click or keypress changes `Calendar`'s `v-model`. When `minDate`, `maxDate`,
-`isDateDisabled` or `isDateUnavailable` change such that an already-selected date becomes
-invalid, Calendar **renders it as selected-and-disabled and emits nothing**.
+Only a user's click or keypress changes `Calendar`'s `v-model`. When `minDate`, `maxDate` or
+`isDateUnavailable` change such that an already-selected date becomes invalid, Calendar **renders
+it as selected and disabled, or as selected and unavailable, and emits nothing**.
 
 The alternative is a `watch` on `minDate` and `maxDate` that reassigns `modelValue` to the
 clamped value. It is the first thing a picker with bounds reaches for, and Calendar

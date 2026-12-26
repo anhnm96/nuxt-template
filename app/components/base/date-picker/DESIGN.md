@@ -91,7 +91,8 @@ implement it:
   grid at close. The directive's own restore also ran after a click on empty page space, and
   pulled focus back into the field.
 
-Entering the grid waits two ticks: one for the Teleport, one for the Calendar inside it.
+Entering the grid waits one tick, for the popover to mount the Calendar. `focus()` then waits for the
+Calendar's own render.
 
 ## Closing after a pick
 
