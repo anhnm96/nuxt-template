@@ -1,22 +1,14 @@
-import type { ModelRef, ShallowRef } from 'vue'
+import type { Ref } from 'vue'
+import type { HeadingLevel } from '../collapsible/context'
 
 interface AccordionContext {
-  disabled: boolean
-  expandedKeys: ModelRef<Set<Key>>
-  toggleExpanded: (value: Key) => void
+  isOpen: (key: Key) => boolean
+  isLocked: (key: Key) => boolean
+  setOpen: (key: Key, open: boolean) => void
+  disabled: Readonly<Ref<boolean>>
+  level: Readonly<Ref<HeadingLevel>>
+  region: Readonly<Ref<boolean>>
 }
 
 export const [provideAccordionContext, injectAccordionContext]
-  = createContext<AccordionContext>('AccordionContext')
-
-interface AccordionPanelContext {
-  triggerId: string
-  contentId: string
-  panelContentRef: ShallowRef<HTMLElement | null>
-  expanded: ComputedRef<boolean>
-  toggleExpanded: (value?: boolean) => void
-  disabled: boolean
-}
-
-export const [provideAccordionPanelContext, injectAccordionPanelContext]
-  = createContext<AccordionPanelContext>('AccordionPanelContext')
+  = createContext<AccordionContext>('Accordion')

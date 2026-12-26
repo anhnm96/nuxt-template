@@ -382,7 +382,7 @@ _Avoid_: Start, base, zero, anchor
 
 **Panel**:
 One region of a Splitter, sized by the user through the handles beside it. The term means
-only this. `AccordionPanel` is a component name, and the surface a Popover draws is a Popover.
+only this. The surface a Popover draws is a Popover.
 _Avoid_: Pane, section, column
 
 **Layout**:

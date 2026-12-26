@@ -69,7 +69,7 @@ const currentLanguage = computed(() => {
         :key="group.id"
         v-model:selected="selectedCalendarIds"
         :group
-        class="not-first:mt-6"
+        class="not-first:mt-2"
       />
     </div>
   </aside>

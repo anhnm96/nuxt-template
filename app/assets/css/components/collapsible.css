@@ -1,0 +1,32 @@
+.collapsible-content {
+  height: var(--collapsible-content-height, auto);
+  transition: height 250ms ease-in-out;
+
+  /* Only a moving height needs a clip. A clip at rest cuts halos and popups at the edges. */
+  &[data-animating] {
+    overflow: clip;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* Defaults in the components layer, so that any utility class replaces them. */
+.collapsible-header {
+  @apply gap-1.5;
+}
+
+.collapsible-trigger {
+  @apply justify-start gap-1.5 py-2 text-start font-medium;
+}
+
+/* An open item that cannot close is `aria-disabled`, but its section is in use. */
+.collapsible-trigger[aria-disabled="true"]:not([data-disabled]) {
+  opacity: 1;
+}
+
+/* A margin that leaves the body is not part of the measured height, so the page would jump by it. */
+.collapsible-body {
+  @apply flow-root pb-2;
+}

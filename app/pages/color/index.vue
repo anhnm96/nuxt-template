@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import Accordion from '~/components/base/accordion/Accordion.vue'
-import AccordionContent from '~/components/base/accordion/AccordionContent.vue'
-import AccordionHeader from '~/components/base/accordion/AccordionHeader.vue'
-import AccordionPanel from '~/components/base/accordion/AccordionPanel.vue'
+import AccordionItem from '~/components/base/accordion/AccordionItem.vue'
+import Collapsible from '~/components/base/collapsible/Collapsible.vue'
+import CollapsibleContent from '~/components/base/collapsible/CollapsibleContent.vue'
+import CollapsibleHeader from '~/components/base/collapsible/CollapsibleHeader.vue'
 import ColorPicker from '~/components/color/ColorPicker.vue'
 import ColorPickerField from '~/components/color/ColorPickerField.vue'
 
@@ -83,11 +84,11 @@ const textareaValue = ref('')
         Test
       </button>
     </div>
-    <AccordionPanel>
-      <AccordionHeader>
+    <Collapsible>
+      <CollapsibleHeader>
         Trigger
-      </AccordionHeader>
-      <AccordionContent>
+      </CollapsibleHeader>
+      <CollapsibleContent>
         <p>Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?  </p>
         <p>Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?</p>
         <p>Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?</p>
@@ -96,33 +97,33 @@ const textareaValue = ref('')
         <p>Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?</p>
         <p>Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?</p>
         <p>Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?</p>
-      </AccordionContent>
-    </AccordionPanel>
-    <Accordion multiple-expanded>
-      <AccordionPanel>
-        <AccordionHeader>
+      </CollapsibleContent>
+    </Collapsible>
+    <Accordion multiple>
+      <AccordionItem>
+        <CollapsibleHeader>
           Trigger 1
-        </AccordionHeader>
-        <AccordionContent>
+        </CollapsibleHeader>
+        <CollapsibleContent>
           <p>1 Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?  </p>
           <p>1 Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?</p>
           <p>1 Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?</p>
           <p>1 Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?</p>
           <p>1  ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?</p>
-        </AccordionContent>
-      </AccordionPanel>
-      <AccordionPanel>
-        <AccordionHeader>
+        </CollapsibleContent>
+      </AccordionItem>
+      <AccordionItem>
+        <CollapsibleHeader>
           Trigger 2
-        </AccordionHeader>
-        <AccordionContent>
+        </CollapsibleHeader>
+        <CollapsibleContent>
           <p>2 Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?  </p>
           <p>2 Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?</p>
           <p>2 Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?</p>
           <p>2 Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?</p>
           <p>2  ipsum dolor, sit amet consectetur adipisicing elit. Aperiam, assumenda?</p>
-        </AccordionContent>
-      </AccordionPanel>
+        </CollapsibleContent>
+      </AccordionItem>
     </Accordion>
     <div class="mt-4 flex w-100 flex-col gap-2">
       <Textarea

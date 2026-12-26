@@ -6,9 +6,9 @@ import type { CalendarGroup, CalendarItem, ScheduleEventUI } from '~/services/sc
 import type { AllDayDisplay } from '~/utils/schedule'
 import dayjs from 'dayjs/esm'
 import Accordion from '~/components/base/accordion/Accordion.vue'
-import AccordionContent from '~/components/base/accordion/AccordionContent.vue'
-import AccordionHeader from '~/components/base/accordion/AccordionHeader.vue'
-import AccordionPanel from '~/components/base/accordion/AccordionPanel.vue'
+import AccordionItem from '~/components/base/accordion/AccordionItem.vue'
+import CollapsibleContent from '~/components/base/collapsible/CollapsibleContent.vue'
+import CollapsibleHeader from '~/components/base/collapsible/CollapsibleHeader.vue'
 import { ALL_DAY_DISPLAY } from '~/utils/schedule'
 import useTimelineGestures from '../composables/useTimelineGestures'
 import { assignLanes, clampEventToRangeMinutes, computeOffscreenChips } from '../utils'
@@ -173,16 +173,11 @@ const layout = computed(() =>
       rows,
     }
   }))
-const expandedGroups = ref<Set<string>>(new Set())
-// Initially expand all groups with visible calendars
-const clean = watch(layout, (newVal) => {
-  if (!newVal.length) return
-  if (expandedGroups.value.size) {
-    clean?.()
-    return
-  }
-  expandedGroups.value = new Set(layout.value.map(group => group.id))
-}, { immediate: true })
+const expandedGroups = ref<Key[]>([])
+// Expand every group when the first groups arrive. The user decides after that.
+whenever(() => layout.value.length > 0, () => {
+  expandedGroups.value = layout.value.map(group => group.id)
+}, { immediate: true, once: true })
 
 // All pointer interaction (resize by edge, move the bar, drag empty space to
 // create) lives in one composable: the three share a single drag state.
@@ -257,7 +252,7 @@ const dragVisual = computed(() => {
       const badgeX = drag.edge === 'start' ? left : drag.edge === 'end' ? right : (left + right) / 2
       // Default to above the bar; overflowing upward merely overlaps the row
       // above, which is harmless. The first row is the exception: without room
-      // above it would be clipped by AccordionContent/the header, so flip below.
+      // above it would overlap the group header, so flip below.
       const above = rowIndex > 0 || top - BADGE_GAP - BADGE_HEIGHT >= 0
       // Both ends are shown with their day once the drag crosses midnight.
       const from = minutesToDate(drag.startMin)
@@ -460,7 +455,7 @@ watch(weekStart, () => nextTick(() => scrollToFocus('smooth')))
       <!-- main -->
       <div class="relative">
         <!-- Rows for each calendar group -->
-        <Accordion v-model="expandedGroups" class="relative bg-surface/60" multiple-expanded>
+        <Accordion v-model:expanded="expandedGroups" class="relative bg-surface/60" multiple>
           <!-- Hourly grid lines -->
           <div
             class="pointer-events-none absolute inset-y-0 z-(--z-grid)"
@@ -487,9 +482,9 @@ watch(weekStart, () => nextTick(() => scrollToFocus('smooth')))
             class="pointer-events-none absolute inset-y-0 z-(--z-now-line) w-px bg-rose-500 forced-colors:bg-[Highlight]"
             :style="{ left: `${timelineLeft + nowLeft}px` }"
           />
-          <AccordionPanel v-for="group in layout" :key="group.title" :value="group.id">
+          <AccordionItem v-for="group in layout" :key="group.title" :value="group.id">
             <!-- group heading -->
-            <AccordionHeader class="items-center gap-0! border-b border-elevated/80" :style="{ height: `${groupHeight}px` }">
+            <CollapsibleHeader class="items-center gap-0 border-b border-elevated/80 py-0" :style="{ height: `${groupHeight}px` }">
               <template #custom>
                 <div
                   class="sticky left-0 z-(--z-sticky) flex h-full shrink-0 items-center gap-2 border-r border-elevated/80 bg-elevated/20 px-3 font-semibold backdrop-blur-xs transition-colors group-hover:bg-elevated/50"
@@ -505,10 +500,10 @@ watch(weekStart, () => nextTick(() => scrollToFocus('smooth')))
                 </div>
                 <div class="h-full bg-elevated/20 transition-colors group-hover:bg-elevated/50" :style="{ width: `${timelineWidth}px` }" />
               </template>
-            </AccordionHeader>
+            </CollapsibleHeader>
 
             <!-- Each calendar's row (one calendar = one row; overlaps split into lanes) -->
-            <AccordionContent class="*:relative *:py-0">
+            <CollapsibleContent class="relative py-0">
               <div
                 v-for="row in group.rows"
                 :key="row.calendar.id"
@@ -614,8 +609,8 @@ watch(weekStart, () => nextTick(() => scrollToFocus('smooth')))
                   </div>
                 </div>
               </div>
-            </AccordionContent>
-          </AccordionPanel>
+            </CollapsibleContent>
+          </AccordionItem>
         </Accordion>
       </div>
     </div>

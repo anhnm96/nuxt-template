@@ -22,7 +22,7 @@ const SKILL = '.agents/skills/component-docs/scripts'
  * Folders in `app/components/base/` that have no README yet. Remove a folder here when it gets one.
  * Do not add a new component: write its README with the `component-docs` skill.
  */
-const NO_README = ['accordion', 'sidebar', 'swap-button', 'textarea']
+const NO_README = ['sidebar', 'swap-button', 'textarea']
 
 /** Returns whether the check passed. */
 function run(script, targets = []) {

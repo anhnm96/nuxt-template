@@ -48,7 +48,10 @@ const individualSelectedCountryLocale = ref(ALL_COUNTRY_LOCALE)
 const regionList = ref<CommonRegion[]>([])
 const countryCodeMap = ref<CountryCodeMap>({})
 const allCountryLocales = computed(() => Object.keys(countryCodeMap.value))
-const regionsAccordionValue = ref<number[]>([])
+
+function selectedCount(region: CommonRegion) {
+  return region.countryCodes.filter(code => selectedCountryLocales.value.includes(code)).length
+}
 
 // check/uncheck all countries of region
 function handleSelectRegion(region: CommonRegion, isChecked: boolean) {
@@ -190,9 +193,6 @@ async function init() {
     setDisplayCountries()
   }
 
-  // set accordion open by default
-  regionsAccordionValue.value = regionList.value.map((_, index) => index)
-
   // is select all as default
   if (props.shouldSelectAllAsDefault && !props.defaultCountryLocales?.length) {
     handleCheckAllCountries(true)
@@ -224,36 +224,29 @@ init()
         <!-- tab select region -->
         <TabPanel value="0">
           <div class="flex max-h-[50vh] flex-col overflow-y-auto px-4" :class="!readonly && isSelectAllCheckboxVisible ? 'h-91' : 'h-100'">
-            <AccordionPanel
-              v-for="(region, index) in regionList"
+            <Collapsible
+              v-for="region in regionList"
               :key="region.code"
-              :value="index"
+              open
             >
-              <AccordionHeader class="bg-abg px-4 py-3">
-                <template #label>
-                  <div class="flex items-center gap-1.5">
-                    <!-- select all countries in region -->
-                    <Checkbox
-                      v-if="!readonly"
-                      :model-value="isSubset(region.countryCodes.filter(i => !disabledCountryCodes?.includes(i)), selectedCountryLocales)"
-                      :label="$t(`region_${region.code}`)"
-                      @update:model-value="handleSelectRegion(region, $event)"
-                    />
-                    <!-- selected countries in region counter -->
-                    <Badge
-                      severity="primary"
-                      :class="{ 'opacity-60': region.countryCodes.filter((item: string) =>
-                        selectedCountryLocales.includes(item),
-                      ).length <= 0 }"
-                    >
-                      {{ `${region.countryCodes.filter((item: string) =>
-                        selectedCountryLocales.includes(item),
-                      ).length} / ${region.countryCodes.length} ${$t('country_select.counter_unit')}` }}
-                    </Badge>
-                  </div>
+              <CollapsibleHeader :level="3" row-props="bg-abg px-4" class="items-center py-3">
+                <!-- select all countries in region -->
+                <template v-if="!readonly" #leading>
+                  <Checkbox
+                    :model-value="isSubset(region.countryCodes.filter(i => !disabledCountryCodes?.includes(i)), selectedCountryLocales)"
+                    :aria-label="$t('select_all_in', { name: $t(`region_${region.code}`) })"
+                    @update:model-value="handleSelectRegion(region, $event)"
+                  />
                 </template>
-              </AccordionHeader>
-              <AccordionContent wrapper-props="flex flex-wrap gap-4 px-4 py-3">
+                <span class="flex items-center gap-1.5">
+                  {{ $t(`region_${region.code}`) }}
+                  <!-- selected countries in region counter -->
+                  <Badge severity="primary" :class="{ 'opacity-60': !selectedCount(region) }">
+                    {{ `${selectedCount(region)} / ${region.countryCodes.length} ${$t('country_select.counter_unit')}` }}
+                  </Badge>
+                </span>
+              </CollapsibleHeader>
+              <CollapsibleContent class="flex flex-wrap gap-4 px-4 py-3">
                 <template v-for="countryCodeItem in region.countryCodes" :key="countryCodeItem">
                   <div
                     v-if="props.readonly && selectedCountryLocales.includes(countryCodeItem)"
@@ -281,8 +274,8 @@ init()
                     />
                   </div>
                 </template>
-              </AccordionContent>
-            </AccordionPanel>
+              </CollapsibleContent>
+            </Collapsible>
           </div>
           <!-- select all countries -->
           <div v-if="!readonly && isSelectAllCheckboxVisible" class="flex h-9 items-end px-8">
