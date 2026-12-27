@@ -6,6 +6,8 @@ const month = ref<Date | null>(new Date(2026, 8, 1))
 const quarter = ref<Date | null>(new Date(2026, 6, 1))
 const year = ref<Date | null>(new Date(2026, 0, 1))
 const quarters = ref<Date[]>([new Date(2026, 0, 1), new Date(2026, 6, 1)])
+const range = ref<[Date, Date] | null>([new Date(2026, 8, 9), new Date(2026, 8, 17)])
+const monthRange = ref<[Date, Date] | null>([new Date(2026, 1, 1), new Date(2026, 4, 1)])
 const multi = ref<Date[]>([
   new Date(2026, 8, 16),
   new Date(2026, 8, 17),
@@ -37,6 +39,39 @@ function isDateUnavailable(date: Date) {
       <Calendar v-model="multi" mode="multiple" class="border border-ring" />
       <p class="mt-2 max-w-60 text-xs text-muted">
         {{ multi.map(d => d.toLocaleDateString()).join(', ') }}
+      </p>
+    </section>
+
+    <section>
+      <h2 class="mb-2 text-sm font-semibold">
+        range
+      </h2>
+      <Calendar v-model="range" mode="range" class="border border-ring" />
+      <p class="mt-2 text-xs text-muted">
+        {{ range?.map(d => d.toLocaleDateString()).join(' – ') }}
+      </p>
+    </section>
+
+    <section>
+      <h2 class="mb-2 text-sm font-semibold">
+        range · two months · unavailable days
+      </h2>
+      <Calendar
+        v-model="range"
+        mode="range"
+        :months="2"
+        :is-date-unavailable="date => date.getDate() === 24"
+        class="border border-ring"
+      />
+    </section>
+
+    <section>
+      <h2 class="mb-2 text-sm font-semibold">
+        range · period="month"
+      </h2>
+      <Calendar v-model="monthRange" mode="range" period="month" class="border border-ring" />
+      <p class="mt-2 text-xs text-muted">
+        {{ monthRange?.map(d => d.toLocaleDateString()).join(' – ') }}
       </p>
     </section>
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CalendarDay, CalendarGridCell } from './useCalendar'
+import type { CalendarDay, CalendarGridCell, CalendarRangePosition } from './useCalendar'
 import { injectCalendarContext } from './context'
 
 const props = defineProps<{ cell: CalendarGridCell }>()
@@ -7,30 +7,54 @@ const props = defineProps<{ cell: CalendarGridCell }>()
 const calendar = injectCalendarContext()
 
 // Computed booleans, so an arrow key or a pick renders only the cells whose result changes.
-const isSelected = computed(() => calendar.selectedKeys.value.has(props.cell.key))
+const isSelected = computed(() => calendar.isSelected(props.cell.key))
 const isCurrent = computed(() => calendar.currentKey.value === props.cell.key)
 const isTabbable = computed(() => calendar.tabStop.value === props.cell.key)
 
+const range = computed<CalendarRangePosition | undefined>(() => {
+  const { key } = props.cell
+  const shown = calendar.shownRange.value
+  if (!shown || key < shown.first || key > shown.last) return undefined
+  if (shown.first === shown.last) return 'single'
+  if (key === shown.first) return 'start'
+  return key === shown.last ? 'end' : 'middle'
+})
+const isPreview = computed(() => calendar.startKey.value !== null && !!range.value)
+
 const isDay = computed(() => calendar.view.value === 'date')
 
-/** In the day grid, focus is on a button inside the `gridcell`, so the name also has the state. */
 const label = computed(() => {
-  const { name, isUnavailable } = props.cell
-  if (!isDay.value) return name
-  const { selected, unavailable } = calendar.labels.value
-  return [name, isSelected.value && selected, isUnavailable && unavailable].filter(Boolean).join(', ')
+  const { name } = props.cell
+  const { selected, unavailable, rangeStart, rangeEnd } = calendar.labels.value
+  // `aria-selected` does not tell an end from a day in the middle. A preview is not an end yet.
+  // `isSelected` is first, so that the pointer does not run `describeDate` again for a preview.
+  const isStart = isSelected.value && (range.value === 'start' || range.value === 'single')
+  const isEnd = isSelected.value && !isPreview.value && (range.value === 'end' || range.value === 'single')
+  return [
+    name,
+    // In the day grid, focus is on a button inside the `gridcell`, so the name also has the state.
+    isDay.value && isSelected.value && selected,
+    isStart && rangeStart,
+    isEnd && rangeEnd,
+    isDay.value && props.cell.refusal === 'unavailable' && unavailable,
+    // A copy, so that the consumer cannot change the date of the cell.
+    calendar.isTerminal.value && calendar.props.describeDate?.(new Date(props.cell.date)),
+  ].filter(Boolean).join(', ')
 })
 
 const day = computed<CalendarDay>(() => {
-  const { date, isOutside, isToday, isDisabled, isUnavailable } = props.cell
+  const { date, isOutside, isToday, isDisabled, refusal } = props.cell
   return {
     date,
     dayOfMonth: date.getDate(),
     isOutside,
     isToday,
     isSelected: isSelected.value,
+    range: range.value,
+    isPreview: isPreview.value,
     isDisabled,
-    isUnavailable,
+    isUnavailable: refusal === 'unavailable',
+    isOutOfReach: refusal === 'out-of-reach',
     isTabbable: isTabbable.value,
     label: label.value,
   }
@@ -47,7 +71,7 @@ function handleClick(event: MouseEvent) {
   <!--
     Two vocabularies, never both on one grid:
       navigational panel  data-current  — the period the view below is parked on
-      terminal view       data-selected / data-today / data-unavailable
+      terminal view       data-selected / data-range / data-today / data-unavailable / data-out-of-reach
     Because they cannot co-occur, bold-primary can serve Current and Today without ambiguity.
   -->
   <button
@@ -56,17 +80,21 @@ function handleClick(event: MouseEvent) {
     :class="isDay ? 'is-day' : 'is-period'"
     :role="isDay ? undefined : 'gridcell'"
     :disabled="cell.isDisabled"
-    :aria-disabled="cell.isUnavailable || undefined"
+    :aria-disabled="!!cell.refusal || undefined"
     :aria-label="label"
     :aria-selected="(!isDay && (isSelected || isCurrent)) || undefined"
     :aria-current="cell.isToday ? 'date' : undefined"
     :tabindex="isTabbable ? 0 : -1"
     :data-selected="isSelected || undefined"
+    :data-range="range"
+    :data-preview="isPreview || undefined"
     :data-current="isCurrent || undefined"
     :data-today="cell.isToday || undefined"
     :data-outside="cell.isOutside || undefined"
-    :data-unavailable="cell.isUnavailable || undefined"
+    :data-unavailable="cell.refusal === 'unavailable' || undefined"
+    :data-out-of-reach="cell.refusal === 'out-of-reach' || undefined"
     @click="handleClick"
+    @pointermove="calendar.hovered.value = cell.key"
   >
     <slot :day>
       {{ cell.text }}
@@ -79,8 +107,9 @@ function handleClick(event: MouseEvent) {
 
 /*
   One signal per concept (see DESIGN.md):
-  ring = Selected · bold+primary = Today or Current · focus halo = Active · opacity = Outside
-  muted + dead hover = Disabled · strikethrough = Unavailable
+  ring = Selected · fill = an end of a Date Range · band = between the ends
+  bold+primary = Today or Current · focus halo = Active · opacity = Outside
+  muted + dead hover = Disabled or Out of Reach · strikethrough = Unavailable
 
   Outside and Disabled must not look alike — they behave oppositely. The hover response is
   the discriminator: an Outside Day responds, a Disabled Day does not.
@@ -169,13 +198,31 @@ function handleClick(event: MouseEvent) {
     @apply font-semibold text-primary;
   }
 
-  /* The ring is a shadow, and forced colors, such as a Windows contrast theme, remove each shadow. */
-  &[data-selected] {
-    @apply text-primary ring-1 ring-primary forced-colors:system-outline;
+  &[data-selected]:not([data-range]),
+  &[data-range='end']:not([data-selected]) {
+    @apply text-primary ring-1 ring-primary;
+  }
+
+  /* A panel has gaps between its cells, so there the band is on each cell. */
+  &.is-period[data-range='middle'] {
+    background: var(--calendar-range);
+  }
+
+  &[data-selected][data-range]:not([data-range='middle']) {
+    @apply bg-primary font-semibold text-surface;
   }
 
   &[data-unavailable] {
     @apply cursor-default text-muted line-through;
+  }
+
+  &[data-out-of-reach]:not([data-selected]) {
+    @apply cursor-default text-muted hover:bg-transparent;
+  }
+
+  /* `main.css` dims each `aria-disabled` button with this token. A valid end of the selected range is not dim. */
+  &[data-out-of-reach][data-selected] {
+    --opacity-disabled: 1;
   }
 
   &:disabled {
@@ -183,8 +230,8 @@ function handleClick(event: MouseEvent) {
   }
 
   /* A value we refuse to strip (ADR-0007) can be selected and out of bounds at once. */
-  &:disabled[data-selected] {
-    @apply text-muted ring-muted;
+  &:disabled[data-selected]:not([data-range='middle']) {
+    @apply bg-transparent text-muted ring-1 ring-muted;
   }
 
   /* A high-contrast theme removes `box-shadow`, and with it the ring of Selected. */
@@ -195,6 +242,10 @@ function handleClick(event: MouseEvent) {
 
     &:disabled[data-selected] {
       border-color: GrayText;
+    }
+
+    &[data-preview]:not([data-selected]) {
+      border: 1px dashed Highlight;
     }
   }
 }

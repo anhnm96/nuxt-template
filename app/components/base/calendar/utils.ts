@@ -65,6 +65,11 @@ export function periodStart(number: number, period: CalendarPeriod): Date {
 // #endregion period numbers
 
 // #region dates
+/** `false` for an Invalid Date, which `new Date('')` gives for an empty form field. */
+export function isValidDate(date: Date | Nullish): date is Date {
+  return !!date && !Number.isNaN(date.getTime())
+}
+
 /**
  * The canonical encoding of a period: its first instant, at local midnight. Every value the
  * Calendar emits is one of these. See ADR-0008.

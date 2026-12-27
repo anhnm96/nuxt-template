@@ -4,7 +4,7 @@
  */
 import type { CalendarWrapper } from '../../../../tests/utils/mountCalendar'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
-import { mountCalendar, openMonthPanel, openYearPanel, tabStopOf } from '../../../../tests/utils/mountCalendar'
+import { activeLabel, dayNamed, monthOf, mountCalendar, openMonthPanel, openYearPanel, press, tabStopOf } from '../../../../tests/utils/mountCalendar'
 
 const NOW = new Date(2026, 8, 26, 15, 42)
 
@@ -22,10 +22,7 @@ afterEach(() => {
   ;(document.activeElement as HTMLElement | null)?.blur?.()
 })
 
-const activeLabel = () => document.activeElement?.getAttribute('aria-label') ?? ''
 const grid = (wrapper: CalendarWrapper) => wrapper.find('table[role="grid"]')
-/** The button of a day. End `name` with a comma: "October 1" is also the start of "October 10". */
-const dayNamed = (wrapper: CalendarWrapper, name: string) => wrapper.find(`td button[aria-label*="${name}"]`)
 
 /** Put real focus where the roving tabindex already points, as a real user's Tab would. */
 function tabInto(wrapper: CalendarWrapper) {
@@ -35,14 +32,6 @@ function tabInto(wrapper: CalendarWrapper) {
 async function settle() {
   await nextTick()
   await nextTick()
-}
-
-/** Sends keys to the grid of any view, and waits for the focus after each one. */
-async function press(wrapper: CalendarWrapper, ...keys: string[]) {
-  for (const key of keys) {
-    await wrapper.find('[role="grid"]').trigger('keydown', { key })
-    await settle()
-  }
 }
 
 /** Clicks a day in multiple mode, where a pick of an Outside Day does not page the grid. */
@@ -266,7 +255,7 @@ describe('there is always a way in', () => {
     ['a season next year', { minDate: new Date(2027, 5, 10) }, 'June 2027'],
   ])('opens on the nearest month in bounds for %s', async (_name, props, month) => {
     const wrapper = mountCalendar(props)
-    expect(grid(wrapper).attributes('aria-label')).toBe(month)
+    expect(monthOf(wrapper)).toBe(month)
     expect(tabStopOf(wrapper)).toBeDefined()
   })
 
@@ -380,12 +369,12 @@ describe('the tab stop is derived', () => {
 describe('the tab stop on an Outside Day', () => {
   it('is the picked day, and the arrows continue from it', async () => {
     const wrapper = await pickDay('October 1,')
-    expect(grid(wrapper).attributes('aria-label')).toBe('September 2026')
+    expect(monthOf(wrapper)).toBe('September 2026')
     expect(tabStopOf(wrapper)!.attributes('aria-label')).toContain('October 1,')
 
     await press(wrapper, 'ArrowRight')
     expect(activeLabel()).toContain('October 2,')
-    expect(grid(wrapper).attributes('aria-label')).toBe('October 2026')
+    expect(monthOf(wrapper)).toBe('October 2026')
   })
 
   /** The sixth row, which holds October 8, is gone without `fixedWeeks`. */

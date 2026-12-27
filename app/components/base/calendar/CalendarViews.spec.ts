@@ -1,5 +1,5 @@
 import type { CalendarWrapper } from '../../../../tests/utils/mountCalendar'
-import { mountCalendar, openMonthPanel, openYearPanel } from '../../../../tests/utils/mountCalendar'
+import { monthOf, mountCalendar, openMonthPanel, openYearPanel } from '../../../../tests/utils/mountCalendar'
 
 const NOW = new Date(2026, 8, 26, 15, 42)
 
@@ -14,8 +14,6 @@ afterEach(() => {
 
 const panelCells = (w: CalendarWrapper) => w.findAll('[role="gridcell"]')
 const escape = (w: CalendarWrapper) => w.find('[role="grid"]').trigger('keydown', { key: 'Escape' })
-/** The name of the day grid, such as "September 2026". */
-const month = (w: CalendarWrapper) => w.find('table[role="grid"]').attributes('aria-label')
 
 describe('the header', () => {
   it('renders month and year as separate buttons in locale order', () => {
@@ -110,7 +108,7 @@ describe('escape drops the paging of a panel', () => {
     await wrapper.find(`[aria-label$="${panel}"]`).trigger('click')
     await wrapper.find('[role="grid"]').trigger('keydown', { key: 'PageDown' })
     await escape(wrapper)
-    expect(month(wrapper)).toBe('September 2026')
+    expect(monthOf(wrapper)).toBe('September 2026')
   })
 
   it('keeps a year that the user picked', async () => {
@@ -118,7 +116,7 @@ describe('escape drops the paging of a panel', () => {
     await openYearPanel(wrapper)
     await panelCells(wrapper)[4]!.trigger('click') // 2020, which opens the months
     await escape(wrapper)
-    expect(month(wrapper)).toBe('September 2020')
+    expect(monthOf(wrapper)).toBe('September 2020')
   })
 })
 
@@ -130,7 +128,7 @@ describe('escape keeps a page that arrives while a panel is open', () => {
     await openMonthPanel(wrapper)
     await wrapper.setProps({ modelValue: new Date(2027, 2, 10) })
     await escape(wrapper)
-    expect(month(wrapper)).toBe('March 2027')
+    expect(monthOf(wrapper)).toBe('March 2027')
   })
 
   /** The user pages to 2027 and then types a day of the same month there. */
@@ -140,7 +138,7 @@ describe('escape keeps a page that arrives while a panel is open', () => {
     await wrapper.find('[aria-label="Next year"]').trigger('click')
     await wrapper.setProps({ modelValue: new Date(2027, 8, 10) })
     await escape(wrapper)
-    expect(month(wrapper)).toBe('September 2027')
+    expect(monthOf(wrapper)).toBe('September 2027')
   })
 
   it('of a controlled visibleDate, and asks for nothing', async () => {
@@ -148,7 +146,7 @@ describe('escape keeps a page that arrives while a panel is open', () => {
     await openMonthPanel(wrapper)
     await wrapper.setProps({ visibleDate: new Date(2027, 2, 1) })
     await escape(wrapper)
-    expect(month(wrapper)).toBe('March 2027')
+    expect(monthOf(wrapper)).toBe('March 2027')
     expect(wrapper.emitted('update:visibleDate')).toBeUndefined()
   })
 
@@ -167,7 +165,7 @@ describe('escape keeps a page that arrives while a panel is open', () => {
     await wrapper.find('[aria-label="Next year"]').trigger('click')
     await wrapper.setProps({ modelValue: new Date(2027, 8, 10) })
     await escape(wrapper)
-    expect(month(wrapper)).toBe('September 2027')
+    expect(monthOf(wrapper)).toBe('September 2027')
   })
 
   it('and drops only the paging after it', async () => {
@@ -177,7 +175,7 @@ describe('escape keeps a page that arrives while a panel is open', () => {
     await wrapper.setProps({ visibleDate: new Date(2030, 2, 1) })
     await wrapper.find('[aria-label="Next year"]').trigger('click')
     await escape(wrapper)
-    expect(month(wrapper)).toBe('March 2030')
+    expect(monthOf(wrapper)).toBe('March 2030')
   })
 })
 

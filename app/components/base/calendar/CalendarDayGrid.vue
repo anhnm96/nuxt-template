@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import type { CalendarGridRow } from './useCalendar'
 import CalendarCell from './CalendarCell.vue'
 import { injectCalendarContext } from './context'
+
+defineProps<{ rows: CalendarGridRow[] }>()
 
 const calendar = injectCalendarContext()
 </script>
 
 <template>
-  <table v-bind="calendar.gridAttrs.value" class="table-fixed border-collapse">
+  <table class="table-fixed border-collapse">
     <thead>
       <tr role="row">
         <!-- Named so the week column is not announced as an unlabelled column. -->
@@ -40,7 +43,7 @@ const calendar = injectCalendarContext()
       </tr>
     </thead>
     <tbody>
-      <tr v-for="row in calendar.rows.value" :key="row.key" role="row">
+      <tr v-for="row in rows" :key="row.key" role="row">
         <th
           v-if="row.weekNumber !== null"
           scope="row"
@@ -51,13 +54,14 @@ const calendar = injectCalendarContext()
         </th>
         <!-- `aria-selected` is invalid on a button, so it is on the cell around it. -->
         <td
-          v-for="cell in row.cells"
-          :key="cell.key"
+          v-for="(cell, column) in row.cells"
+          :key="column"
           role="gridcell"
-          :aria-selected="calendar.selectedKeys.value.has(cell.key) || undefined"
-          class="p-0 text-center"
+          :aria-selected="(cell && calendar.isSelected(cell.key)) || undefined"
+          class="calendar-day relative p-0 text-center"
+          :class="{ 'is-first': !row.cells[column - 1], 'is-last': !row.cells[column + 1] }"
         >
-          <CalendarCell :cell>
+          <CalendarCell v-if="cell" :cell>
             <template #default="slotProps">
               <slot name="day" v-bind="slotProps" />
             </template>
@@ -67,3 +71,50 @@ const calendar = injectCalendarContext()
     </tbody>
   </table>
 </template>
+
+<style scoped>
+/*
+  The band of a Date Range is behind the buttons and fills the whole column, so it is on the `td`. It
+  reads the state from the button with `:has()`: the pointer then renders the cells that it changes,
+  and not this table.
+*/
+.calendar-day:has(> [data-range])::before {
+  content: '';
+  position: absolute;
+  inset-block: calc(var(--calendar-cell-gap) / 2);
+  inset-inline: 0;
+  background: var(--calendar-range);
+}
+
+/*
+  `is-first` and `is-last` are where a row or a month interrupts the band. No band beside a lone day,
+  and no stub of one between an end and such a place.
+*/
+.calendar-day:has(> [data-range='single'])::before,
+.calendar-day.is-last:has(> [data-range='start'])::before,
+.calendar-day.is-first:has(> [data-range='end'])::before {
+  content: none;
+}
+
+.calendar-day:has(> [data-range='start'])::before {
+  inset-inline-start: 50%;
+}
+
+.calendar-day:has(> [data-range='end'])::before {
+  inset-inline-end: 50%;
+}
+
+.calendar-day:has(> [data-preview])::before {
+  opacity: 0.6;
+}
+
+.calendar-day.is-first::before {
+  border-start-start-radius: 0.375rem;
+  border-end-start-radius: 0.375rem;
+}
+
+.calendar-day.is-last::before {
+  border-start-end-radius: 0.375rem;
+  border-end-end-radius: 0.375rem;
+}
+</style>

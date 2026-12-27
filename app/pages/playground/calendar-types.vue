@@ -12,9 +12,12 @@
  * vue-tsc reports the directives as unused. Either direction fails the build.
  */
 import Calendar from '~/components/base/calendar/Calendar.vue'
+import { isSameDay } from '~/components/base/calendar/utils'
 
 const single = ref<Date | null>(null)
 const multi = ref<Date[]>([])
+const range = ref<[Date, Date] | null>(null)
+const pendingStart = ref<Date | null>(null)
 
 // Deliberately mismatched, to prove the narrowing bites in both directions.
 const arrayBoundToSingle = ref<Date[]>([])
@@ -24,6 +27,9 @@ const visibleDate = ref(new Date())
 
 function isDateUnavailable(date: Date) {
   return date.getDay() === 0
+}
+function isTooShort(date: Date, start: Date | null) {
+  return isSameDay(date, start)
 }
 </script>
 
@@ -38,8 +44,15 @@ function isDateUnavailable(date: Date) {
     <Calendar v-model="arrayBoundToSingle" />
     <!-- @vue-expect-error multiple mode must reject a scalar -->
     <Calendar v-model="scalarBoundToMultiple" mode="multiple" />
-    <!-- @vue-expect-error 'range' is not implemented yet; adding it later must not break the above -->
+    <Calendar v-model="range" v-model:pending-start="pendingStart" mode="range" :is-date-unavailable="isTooShort" />
+    <!-- @vue-expect-error range mode must reject a scalar -->
     <Calendar v-model="single" mode="range" />
+    <!-- @vue-expect-error a range has two ends, not any number of dates -->
+    <Calendar v-model="multi" mode="range" />
+    <!-- @vue-expect-error single mode must reject a range -->
+    <Calendar v-model="range" />
+    <!-- @vue-expect-error 'week' is not a mode -->
+    <Calendar v-model="single" mode="week" />
 
     <!-- The predicate takes a `Date`, per ADR-0007's single date type. -->
     <Calendar

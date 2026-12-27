@@ -219,7 +219,10 @@
     "choose_year": "年を選択",
     "week": "週",
     "selected": "選択済み",
-    "unavailable": "選択不可"
+    "unavailable": "選択不可",
+    "range_start": "期間の開始",
+    "range_end": "期間の終了",
+    "choose_range_end": "期間の終了を選択"
   },
   "timepicker": {
     "empty": "未入力"

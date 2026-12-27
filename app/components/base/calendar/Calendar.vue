@@ -9,10 +9,12 @@ import { provideCalendarContext } from './context'
 import { useCalendar } from './useCalendar'
 
 /** What `v-model` carries. `mode` is a string prop, so no Boolean-casting trap — see ADR-0006. */
-type CalendarModel<Mode extends CalendarMode> = Mode extends 'multiple' ? Date[] : MaybeNull<Date>
+type CalendarModel<Mode extends CalendarMode> = Mode extends 'multiple'
+  ? Date[]
+  : MaybeNull<Mode extends 'range' ? [Date, Date] : Date>
 
 const props = withDefaults(defineProps<{
-  /** `'single' | 'multiple'`. Widens to `'range'` later without breaking call sites. */
+  /** One date, several dates, or a Date Range from a first to a last day. */
   mode?: M
   /**
    * The unit one selection covers. Changes what `v-model` means — the value is always
@@ -29,6 +31,11 @@ const props = withDefaults(defineProps<{
   /** BCP 47 tag. Defaults to the locale of vue-i18n. */
   locale?: string
   weekStartsOn?: WeekStartsOn
+  /**
+   * The months side by side, for `period="date"`. The heading is then text, and there are no
+   * Outside Days. On a narrow screen, pass 1.
+   */
+  months?: number
   /** Always draw 6 rows, so the grid does not change height as you page. */
   fixedWeeks?: boolean
   /**
@@ -43,16 +50,31 @@ const props = withDefaults(defineProps<{
   /** Inclusive, compared at day granularity — the time component is ignored. */
   minDate?: Date
   maxDate?: Date
-  /** Navigable and announced, but not selectable. Struck through. */
-  isDateUnavailable?: (date: Date) => boolean
+  /**
+   * Navigable and announced, but not selectable. Struck through.
+   *
+   * In range mode, a date after the Pending Start gets it as `start`, and the last date of the selected
+   * Range gets the first one. The question is then whether the Range can end on `date`. Use it for a
+   * shortest or a longest stay. In every other case `start` is `null`.
+   */
+  isDateUnavailable?: (date: Date, start: MaybeNull<Date>) => boolean
+  /** Range mode only: the Range can cross unavailable dates. They still cannot be its ends. */
+  spanUnavailable?: boolean
+  /**
+   * More text for the accessible name of a date, such as a price. The name replaces the content of
+   * `#day` for a screen reader, so say here what that slot shows.
+   */
+  describeDate?: (date: Date) => string | undefined
   /** Replaces the translated texts one by one. */
   labels?: Partial<CalendarLabels>
 }>(), {
   period: 'date',
   weekStartsOn: 0,
+  months: 1,
   fixedWeeks: true,
   autoHeight: false,
   showWeekNumbers: false,
+  spanUnavailable: false,
   deselectable: false,
   disabled: false,
 })
@@ -62,12 +84,18 @@ const emit = defineEmits<{
   /**
    * The user picked a cell, and its period is Selected after the pick. It fires also when
    * the model does not change, such as a second click on the Selected day. It does not fire
-   * when the pick removes a value. A single-mode wrapper closes on this event.
+   * when the pick removes a value. In range mode it fires for the end, and not for the start. A
+   * wrapper in single or range mode closes on this event.
    */
   'select': [value: Date]
 }>()
 
 const model = defineModel<CalendarModel<M>>()
+/**
+ * Range mode only: the start of a Date Range that has no end yet. `null` when the user is not picking
+ * one. Set it to let the user pick only the end, for example another return date.
+ */
+const pendingStart = defineModel<MaybeNull<Date>>('pendingStart')
 
 const { t, locale: i18nLocale } = useI18n()
 const locale = computed(() => props.locale ?? i18nLocale.value)
@@ -87,6 +115,9 @@ const labels = computed<CalendarLabels>(() => defaults({ ...props.labels }, {
   quarters: [1, 2, 3, 4].map(no => t('datepicker.quarter_no', { no })) as CalendarLabels['quarters'],
   selected: t('calendar.selected'),
   unavailable: t('calendar.unavailable'),
+  rangeStart: t('calendar.range_start'),
+  rangeEnd: t('calendar.range_end'),
+  chooseRangeEnd: t('calendar.choose_range_end'),
 }))
 
 const bodyRef = useTemplateRef<HTMLElement>('bodyRef')
@@ -94,6 +125,7 @@ const bodyRef = useTemplateRef<HTMLElement>('bodyRef')
 const calendar = useCalendar({
   props,
   model: model as UseCalendarOptions['model'],
+  pendingStart,
   locale,
   labels,
   body: bodyRef,
@@ -122,7 +154,10 @@ defineExpose({
   <div
     class="calendar"
     :data-disabled="disabled || undefined"
-    :style="{ '--calendar-week-column': showWeekNumbers ? '2rem' : '0rem' }"
+    :style="{
+      '--calendar-week-column': showWeekNumbers ? '2rem' : '0rem',
+      '--calendar-months': calendar.monthCount.value,
+    }"
     @keydown="calendar.handleKeydown"
   >
     <CalendarHeader />
@@ -132,17 +167,25 @@ defineExpose({
       problem. The width is always pinned, and the height is pinned to the rows of the day grid.
       See DESIGN.md, "Views swap in place".
     -->
-    <div ref="bodyRef" class="calendar-body" :style="bodyStyle">
-      <CalendarDayGrid v-if="calendar.view.value === 'date'">
-        <template #day="slotProps">
-          <slot name="day" v-bind="slotProps" />
-        </template>
-        <template #weekday="slotProps">
-          <slot name="weekday" v-bind="slotProps" />
-        </template>
-      </CalendarDayGrid>
-      <CalendarPanel v-else />
+    <div ref="bodyRef" class="calendar-body" :style="bodyStyle" @pointerleave="calendar.hovered.value = null">
+      <div v-if="calendar.view.value === 'date'" class="calendar-months">
+        <CalendarDayGrid
+          v-for="(rows, index) in calendar.grids.value" :key="index"
+          v-bind="calendar.gridAttrs.value[index]" :rows
+        >
+          <template #day="slotProps">
+            <slot name="day" v-bind="slotProps" />
+          </template>
+          <template #weekday="slotProps">
+            <slot name="weekday" v-bind="slotProps" />
+          </template>
+        </CalendarDayGrid>
+      </div>
+      <CalendarPanel v-else v-bind="calendar.gridAttrs.value[0]" :rows="calendar.grids.value[0]!" />
     </div>
+
+    <!-- The focus stays on the picked day, so only this tells a screen reader user what comes next. -->
+    <span v-if="mode === 'range'" class="sr-only" aria-live="polite">{{ calendar.rangeStatus.value }}</span>
   </div>
 </template>
 
@@ -159,6 +202,11 @@ defineExpose({
   --calendar-cell: 2.5rem;
   --calendar-cell-gap: 0.5rem;
   --calendar-week-column: 0rem;
+  --calendar-month-gap: 1.5rem;
+  --calendar-months: 1;
+
+  /* The band between the two ends of a Date Range. */
+  --calendar-range: color-mix(in oklab, var(--color-primary) 16%, transparent);
 
   /*
     Type scales with the grid, so narrowing the calendar does not leave 14px labels fighting
@@ -182,6 +230,15 @@ defineExpose({
 }
 
 .calendar-body {
-  min-width: calc(7 * var(--calendar-cell) + var(--calendar-week-column));
+  min-width: calc(
+    var(--calendar-months) * (7 * var(--calendar-cell) + var(--calendar-week-column))
+    + (var(--calendar-months) - 1) * var(--calendar-month-gap)
+  );
+}
+
+.calendar-months {
+  @apply flex items-start justify-between;
+
+  gap: var(--calendar-month-gap);
 }
 </style>

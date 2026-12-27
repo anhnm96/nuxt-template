@@ -27,7 +27,7 @@ It also serves a real use case on its own — `app/pages/schedule/` wants an alw
 base/calendar/
   Calendar.vue         mode narrows v-model; owns the texts; provides context
   CalendarHeader.vue   paging buttons; month/year buttons from Intl.formatToParts; the live region
-  CalendarDayGrid.vue  weekday header, week-number column, the two slots
+  CalendarDayGrid.vue  one month: weekday header, week-number column, the two slots, the band of a range
   CalendarPanel.vue    the months, the quarters or the years
   CalendarCell.vue     the button of one period, in every view
   useCalendar.ts       the deep module: Visible Date, tab stop, cells, keymap, commit
@@ -241,8 +241,7 @@ selected a day ISO calls W35.
 
 The cell is `role="rowheader"` and is **not focusable or clickable**. A `gridcell` there would
 give every row a phantom eighth day for arrow keys to walk into and screen readers to announce
-as selectable. Week-click-selects-the-week is out of scope — it cannot be added without
-revisiting range mode anyway.
+as selectable. Week-click-selects-the-week is out of scope: nobody has asked for it.
 
 ## Cell structure
 
@@ -304,6 +303,9 @@ The split earns its keep on the screen reader. Arrowing across a month and heari
 15, unavailable"* on a fully-booked day is information. Hearing it for every date past
 `maxDate` is noise. The strikethrough matches: you strike through something that is *there*
 and crossed out.
+
+Range mode adds a third state, **Out of Reach**, for a free day that the next pick cannot take. It behaves
+as Unavailable and looks as Disabled; see [Range mode](#range-mode).
 
 A bound wins over `isDateUnavailable`: neither is selectable, and "not reachable" is the stronger
 claim.
@@ -395,7 +397,7 @@ controlled `visibleDate` back late. When focus was in the grid before such a cha
 stop after it. Focus outside the grid never moves, and neither does focus that the consumer moved to
 another element in the same change, such as the next field after a pick.
 
-The watcher reads `rows`, which changes each time that cells are replaced or disabled. It once read a
+The watcher reads `grids`, which changes each time that cells are replaced or disabled. It once read a
 list of causes (the view, the page and the bounds), and the list had no `weekStartsOn` and no
 `fixedWeeks`.
 
@@ -407,7 +409,8 @@ drops the focus to `<body>`, and the next `Tab` starts from another place.
 ### The live region
 
 A paging button keeps the focus, so a screen reader has nothing new to say. The header has a hidden
-`aria-live` text with the month, the year or the range of years.
+`aria-live` text with the month, the year or the range of years. Range mode has a second one, because the
+first pick changes only the name of the button that already has the focus.
 
 ### Safari and the click
 
@@ -634,8 +637,8 @@ make the common case a four-step drill for no benefit. The quarter panel exists 
 `period: 'quarter'`, reached from the year panel.
 
 `Escape` returns to the terminal view, and **from** the terminal view it bubbles — there is
-nothing to step back to, and a wrapping `Popover` owns it. At `period: 'date'` that is
-exactly the behaviour the day grid always had.
+nothing to step back to, and a wrapping `Popover` owns it. The exception is a Pending Start, which it
+drops first.
 
 ### Two panel roles, two vocabularies
 
@@ -648,7 +651,7 @@ The resolution is that the two never co-occur:
 | role | signals |
 | --- | --- |
 | **navigational** | Current — the period the view below is parked on |
-| **terminal** | Selected · Today · Disabled · Unavailable |
+| **terminal** | Selected · the ends and the band of a Date Range · Today · Disabled · Unavailable · Out of Reach |
 
 `isCurrent` is *meaningless* on a terminal panel: at `period: 'month'` the panel shows the
 twelve months of a year and the Visible Date sits somewhere inside it, but which month it
@@ -722,6 +725,122 @@ Tiling gives three properties worth keeping: every year on exactly one page, `�
 returning to the identical page, and a header label always literally true of its contents. No
 page is ever decade-aligned — boundaries land on 2004, 2016, 2028.
 
+## Range mode
+
+`mode="range"` selects every period from a first to a last one. The value is `[start, end]`, a tuple as in
+the `Slider` with `range`. ui-sdk has the same model, with other rules for a pick before the start and for a
+refused end.
+
+### Half a range is not a value
+
+The model changes only when both ends are picked. With `[start, null]`, each schema, each watcher and each
+request must know about a state that exists for two seconds. The start waits in `pendingStart`.
+
+It is a model of its own and not an event, because a booking form does both things with it: it shows the
+departure before there is a return, and its "Return" field sets the departure again, so that the next pick
+changes only the return. An event cannot do the second one.
+
+A range that arrives from outside drops the Pending Start: the user pressed a preset, and the grid must
+show it. The comparison is by day, so a parent that builds its dates again on each render drops nothing. A
+parent that sets both in one change keeps its start.
+
+### A pick before the start is a new start
+
+ui-sdk and react-aria take it as the other end and swap the two. That is right for a report, where the ends
+have equal rank. In a booking they do not: a user who clicks an earlier day has changed the departure. It
+is also the way out for a user with no `Escape` key, whose start has no possible end. A second press
+on the start is another one: it ends the range on the same day, or drops the start when that range is not
+allowed.
+
+The preview follows the same rule. Before the start it shows nothing, because a pick there makes no range.
+
+### One predicate for every rule
+
+ui-sdk has `minDays`, `maxDays` and `allowUnavailable`. Here, `isDateUnavailable` gets the start for each
+later day, and it answers whether the range can end there. That covers the two limits, and also what no
+number can say: a longer stay in August, or a check-out on the day that the next guest arrives. That day is
+unavailable as a start and free as an end, and ui-sdk has no option for it.
+
+**A range does not cross an unavailable day, unless `spanUnavailable` is set.** One default is
+wrong for some consumer. With this one, a flight search sees at once that a pick does nothing. With the
+other one, a hotel sells a room two times, and nobody sees it in a test.
+
+The Calendar finds the first unavailable day after the start, and it looks from the start to the last day on
+the page. It asks `isDateUnavailable(day, null)` there. A consumer that also refuses a *free* day as a
+start, because the free nights after it are too few, must therefore set `spanUnavailable` and write
+the whole rule itself, as `pages/playground/stay-booking.vue` does.
+
+### Unavailable is the day, Out of Reach is the moment
+
+After the start, most days of a page can be refused: too near, too far, or behind a booked one. Struck
+through, they say that the whole month is sold out. So a day is struck through only when it can be neither a
+start nor an end now. If it is free, it is Out of Reach: muted, with `aria-disabled`, and it takes the
+focus.
+
+The two questions stay two after the pick. A check-out on the day of the next guest is a correct value,
+and the first version struck it through, because a stay cannot *start* there. The last day of the selected range
+is therefore asked both ways too. This is the one case where the cells read the selection.
+
+**With `spanUnavailable`, the answer for the last day is also the one for the days before it,** because the
+consumer then owns the rule for the whole range. Each of these days was once asked whether the range can end
+*there*, which is about a shorter stay. The only day inside a stay of two nights was then "too short" and
+struck through, and a night that somebody else had booked since then was not. A day without a flight that a
+correct trip crosses is not struck through either.
+
+Without `spanUnavailable`, no range can cross an unavailable day, so such a day between the ends is struck
+through.
+
+### A start can stop being available
+
+The bookings can arrive after the first pick, or a parent can set a departure that has sold out. The Calendar
+once drew that start as a normal one and completed a range from it. It now holds no range: it is struck
+through, the live region says so, and the next pick is a new start. Muting every later day until the user
+drops the start was the other choice, and it is a dead end for a user with no `Escape` key.
+
+A start that is only out of bounds still holds a range. It cannot come from a pick, because such a day is
+disabled. It comes from the parent, and a trip that is under way needs it.
+
+### The preview
+
+It follows the pointer or the last key, and the last one that moved wins. It listens to `pointermove` and not
+to `pointerenter`: when a key pages the grid under a pointer that rests, Chromium sends a `pointerenter` for
+the new cell below it and no `pointermove`. The preview would then jump away from the focus.
+
+It is never `aria-selected` and never in the name of a day. The user has only the start.
+
+### The look
+
+The ring of Selected does not work here. The band is behind the day, so it filled one half of the ring. The two
+ends have a solid fill instead, and the end of a preview has the ring.
+
+The band is on the `td`, because a round button leaves a gap to the next one. The `td` belongs to
+`CalendarDayGrid`, and a state there would render the whole table for each move of the pointer. It reads the
+state from its button with `:has()`, so a move renders two cells.
+
+## Several months
+
+`months` is one Calendar with more grids, and not two Calendars with a shared `visibleDate`. Two of them
+have two tab stops, `→` on 30 September pages the left one under the user, and a range would need its
+start, its preview and its pointer shared too.
+
+- **A day is on the screen once.** Without that rule, 1 October is in both grids, and one of the two
+  gets the focus. So there are no Outside Days, also not at the outer edges: with a band, days that show on
+  one side only look like a mistake.
+- **A key pages only as far as it needs,** and a value from outside that is visible moves nothing.
+- **The headings are text.** A month from a panel could only become the first month, so the panel of the
+  second heading would do something that it does not say. A booking is less than a year away, and
+  `‹` `›` `«` `»` cover that.
+- **It opens one month earlier when the second month has nothing to pick.** A report on the past ends
+  today, and half of the space would show disabled days.
+- **It does not wrap.** The consumer knows its container, and it can pass 1 on a phone. Months below each
+  other are a scrolling list, which needs another design.
+
+## The name of a day hides the `#day` slot
+
+Each button has the full date in `aria-label`, which replaces its content for a screen reader. That is correct
+for "14", and it also hid the fare below it. `describeDate` adds text to the name. The slot cannot do it:
+its content is inside the button, and the name is on it.
+
 ## Selection semantics
 
 - **Single mode: re-clicking the selected day is a no-op**, unless `deselectable`. In the
@@ -781,13 +900,17 @@ round targets around 32px, where a button's 0.96 is invisible.
 ## Performance
 
 `isDateUnavailable` is a consumer function called ~42 times per page. There is no separate memo —
-**the `rows` computed is the memo**. It runs again when the page, the bounds, the predicate, the
+**the `grids` computed is the memo**. It runs again when the page, the bounds, the predicate, the
 locale or the day changes. It reads neither the selection nor the tab stop, so a pick and an arrow key
-call no predicate. The bounds reach it as numbers, because an inline `:max-date="new Date()"` is a new
+call no predicate. Range mode is the exception: each pick changes the question, so it asks again, up to three
+times for each day. The pointer and the arrow keys still ask nothing, and with no predicate a pick builds
+nothing again. `selectedRange` gives its previous object for equal ends, for the same reason that the bounds
+are numbers. The bounds reach it as numbers, because an inline `:max-date="new Date()"` is a new
 object for each render of the parent.
 
-Each cell compares its `key` with `tabStop` and looks it up in `selectedKeys`, so an arrow key renders
-two cells. **Nothing that the day grid reads may change with the tab stop.** `gridAttrs` once read
+Each cell compares its `key` with `tabStop` and gives it to `isSelected`, so an arrow key renders
+two cells. In range mode, `selectedKeys` holds only the ends: a range with a sentinel for "no end date" has
+three million days. **Nothing that the day grid reads may change with the tab stop.** `gridAttrs` once read
 `tabStop` itself, and each arrow key then rendered all 42 cells; `Calendar.spec.ts` counts them.
 
 A pick does render all the cells: the parent writes `v-model`, so the root renders, and Vue treats
@@ -797,16 +920,13 @@ slots would have to travel through the context.
 ## High contrast
 
 A forced-colors theme removes `box-shadow`, and the ring of Selected is one. A selected day looked
-exactly like every other day. In such a theme Selected is a border.
+exactly like every other day. In such a theme Selected is a border. It also removes the fill and the band of a
+range, so each day between the ends has the border, and a preview has a dashed one.
 
 ## Out of scope
 
-- **`range` mode** — `mode` widens to `'range'` without breaking call sites (ADR-0006). ui-sdk has a
-  good model for it: the value is `[start, end]` and changes only when both ends are picked, the
-  start of an unfinished range is separate state, `Escape` drops that start before it closes
-  anything, and the preview follows the pointer or the focus. It fits here as one more ref beside
-  the cursor.
+- **A date range field.** `Calendar` is the grid. The text fields, the presets and "no end date" are the job
+  of `DateRangePicker`, which still has two `DatePicker`s.
 - **Time of day.** `granularity` is reserved for it, in react-aria's sense (`day`/`hour`/`minute`/`second`) — which is why the selection-unit prop is called `period` and not that.
-- **Multiple months side by side** — compose two Calendars with `v-model:visibleDate`.
 - **`#heading` slot** — superseded by the built-in month/year panels. Adding a slot later is
   backwards compatible if a call site ever needs to replace them.

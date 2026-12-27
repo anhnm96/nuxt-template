@@ -5,7 +5,7 @@ import isoWeek from 'dayjs/esm/plugin/isoWeek'
 import quarterOfYear from 'dayjs/esm/plugin/quarterOfYear'
 import { countUpdates } from '../../../../tests/utils/countUpdates'
 import { testI18n } from '../../../../tests/utils/i18n'
-import { mountCalendar, openMonthPanel } from '../../../../tests/utils/mountCalendar'
+import { monthOf, mountCalendar, openMonthPanel } from '../../../../tests/utils/mountCalendar'
 import { addMonths, buildMonthMatrix, endOfPeriod, pageBounds, pageNumber, pageRows, periodNumber, periodStart, startOfPeriod, weekNumberForRow } from './utils'
 
 dayjs.extend(isoWeek)
@@ -209,7 +209,7 @@ describe('a date that the consumer changes in place', () => {
   it('does not move the page', async () => {
     const wrapper = mountCalendar({ 'onUpdate:visibleDate': (date: Date) => date.setMonth(0) })
     await wrapper.find('[aria-label="Next month"]').trigger('click')
-    expect(wrapper.find('table[role="grid"]').attributes('aria-label')).toBe('October 2026')
+    expect(monthOf(wrapper)).toBe('October 2026')
   })
 
   it('does not reach the #day slot from the predicate', () => {
@@ -434,6 +434,15 @@ describe('rendering', () => {
 
     await wrapper.setProps({ maxDate: new Date(2026, 8, 27) })
     expect(isDateUnavailable).toHaveBeenCalled()
+  })
+
+  it('does not build the page again for another visibleDate in the same month', async () => {
+    const isDateUnavailable = vi.fn(() => false)
+    const wrapper = mountCalendar({ isDateUnavailable, visibleDate: new Date(2026, 8, 1) })
+    isDateUnavailable.mockClear()
+
+    await wrapper.setProps({ visibleDate: new Date(2026, 8, 20) })
+    expect(isDateUnavailable).not.toHaveBeenCalled()
   })
 })
 

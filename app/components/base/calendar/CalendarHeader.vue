@@ -35,7 +35,7 @@ const panels = computed<Record<string, { view: 'month' | 'year', label: string }
 </script>
 
 <template>
-  <div class="mb-2 flex items-center justify-between gap-1">
+  <div class="relative mb-2 flex items-center justify-between gap-1">
     <!-- back -->
     <div class="flex items-center">
       <!--
@@ -52,9 +52,18 @@ const panels = computed<Record<string, { view: 'month' | 'year', label: string }
       </button>
     </div>
 
+    <!-- headings -->
+    <!--
+      Text and not buttons: a month from a panel could only replace the first of the months. The
+      grids and the live region already have these names.
+    -->
+    <div v-if="calendar.headings.value.length > 1" class="calendar-headings" aria-hidden="true">
+      <span v-for="{ text } in calendar.headings.value" :key="text">{{ text }}</span>
+    </div>
+
     <!-- heading -->
-    <div class="flex items-center text-sm font-medium">
-      <template v-for="(part, index) in calendar.heading.value" :key="index">
+    <div v-else class="flex items-center text-sm font-medium">
+      <template v-for="(part, index) in calendar.headings.value[0]!.parts" :key="index">
         <!-- The name starts with the visible text, so that speech input can use what it shows. -->
         <button
           v-if="panels[part.type]"
@@ -126,6 +135,14 @@ const panels = computed<Record<string, { view: 'month' | 'year', label: string }
   &:dir(rtl) :deep(.iconify) {
     transform: scaleX(-1);
   }
+}
+
+/* Over the whole header, so that each heading is in the middle of its own month. */
+.calendar-headings {
+  @apply pointer-events-none absolute inset-0 grid items-center text-center text-sm font-medium;
+
+  grid-template-columns: repeat(var(--calendar-months), 1fr);
+  column-gap: var(--calendar-month-gap);
 }
 
 .calendar-heading {

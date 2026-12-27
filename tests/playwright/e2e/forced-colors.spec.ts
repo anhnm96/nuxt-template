@@ -119,9 +119,9 @@ test('draws the edge of a Dialog', async ({ page, goto }) => {
 
 test('shows the selected day and the selected month of a Calendar', async ({ page, goto }) => {
   await goto('/playground/calendar', { waitUntil: 'hydration' })
-  for (const cell of ['.calendar-cell', '.calendar-panel-cell']) {
-    await expect(page.locator(`${cell}[data-selected]`).first()).toHaveCSS('outline-style', 'solid')
-    await expect(page.locator(`${cell}:not([data-selected])`).first()).toHaveCSS('outline-style', 'none')
+  for (const cell of ['.calendar-cell.is-day', '.calendar-cell.is-period']) {
+    await expect(page.locator(`${cell}[data-selected]`).first()).toHaveCSS('border-top-width', '2px')
+    await expect(page.locator(`${cell}:not([data-selected])`).first()).toHaveCSS('border-top-width', '0px')
   }
 })
 

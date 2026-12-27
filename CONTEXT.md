@@ -297,7 +297,8 @@ _Avoid_: Mode (see mode), panel, screen
 
 **Outside Day**:
 A day cell in the grid belonging to the previous or next month. Drawn dimmed, but fully
-selectable — selecting one moves the Visible Month to that day's own month.
+selectable — selecting one moves the Visible Date to that day's own month. A Calendar that shows several
+months has none.
 _Avoid_: Padding day, adjacent day, spillover
 
 **Selected Day**:
@@ -320,6 +321,21 @@ A day that is present and navigable but cannot be selected — a real, relevant 
 cannot have. Focusable and announced as unavailable, and drawn struck through. Distinct from
 a Disabled Day, which the keyboard never reaches; where both apply, Disabled wins.
 _Avoid_: Disabled, taken, blocked
+
+**Date Range**:
+Every Period from a first to a last one, both included. A selection of a Calendar in range mode. Distinct
+from a Range, which is a term of the Tree.
+_Avoid_: Interval, span, period
+
+**Pending Start**:
+The first end of a Date Range that has no second end yet. It is not in the model: the model changes only when
+the Date Range has both ends.
+_Avoid_: Anchor (that is a Tooltip and a Tree term), draft, partial range
+
+**Out of Reach**:
+A day that is free, or inside a correct Date Range, but that the next pick cannot take. Focusable, and drawn
+muted when it is not selected. Distinct from an Unavailable Day, which is struck through.
+_Avoid_: Unavailable, disabled, invalid
 
 **Week Number**:
 The ISO 8601 week a displayed row belongs to, defined as the ISO week of the Thursday inside

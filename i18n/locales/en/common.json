@@ -235,7 +235,10 @@
     "choose_year": "Choose year",
     "week": "Week",
     "selected": "selected",
-    "unavailable": "unavailable"
+    "unavailable": "unavailable",
+    "range_start": "start of the range",
+    "range_end": "end of the range",
+    "choose_range_end": "choose the end of the range"
   },
   "timepicker": {
     "empty": "Empty"
