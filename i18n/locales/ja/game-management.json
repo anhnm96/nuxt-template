@@ -41,8 +41,6 @@
       "updated_by": "更新者"
     },
     "item": "件",
-    "invalid_startdate": "開始日が間違っています",
-    "invalid_enddate": "終了時刻は開始時刻より前に設定できません。",
     "research_max_items_exceeded": "キーワードは最大5件まで登録できます。",
     "selected_message": "{count}個選択(最大100個)",
     "maximum_selected_message": "最大100個まで選択できます。"

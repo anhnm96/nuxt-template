@@ -203,8 +203,7 @@
 
     "system_maintenance": "Service is under maintenance.\nWe apologize for any inconvenience caused.\nPlease try again later.",
 
-    "required": "Please make sure to fill in the required fields.",
-    "end_date_before_start_date": "The end date cannot be before the start date."
+    "required": "Please make sure to fill in the required fields."
   },
   "datepicker": {
     "date": "Day",

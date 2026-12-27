@@ -1,4 +1,4 @@
-import type { Dayjs, ManipulateType, OpUnitType, QUnitType } from 'dayjs/esm'
+import type { Dayjs, ManipulateType } from 'dayjs/esm'
 import dayjs from 'dayjs/esm'
 import quarterOfYear from 'dayjs/esm/plugin/quarterOfYear'
 import timezone from 'dayjs/esm/plugin/timezone'
@@ -44,20 +44,6 @@ export function formatDateTime(value: string | number | Date | Nullish, format: 
   }
 
   return dayJsDate.format(format)
-}
-
-export function roundDate(date: Date | number | Nullish, type: QUnitType | OpUnitType, isEndDate = false) {
-  const dayJsDate = parseToDayJs(date)
-
-  if (!dayJsDate.isValid()) {
-    return undefined
-  }
-
-  if (isEndDate) {
-    return dayJsDate.endOf(type as any).toDate()
-  }
-
-  return dayJsDate.startOf(type as any).toDate()
 }
 
 export function getPresetDate(presetValue: string, date?: Date) {

@@ -11,9 +11,9 @@ rationale lives in
 
 ## Purpose
 
-An inline date grid. [`base/date-picker`](../date-picker/README.md) and
-`DateRangePicker.vue` wrap it; `DatePicker` composes `Popover` + `MaskedInput` +
-`Calendar`, and `Calendar` is the grid alone.
+An inline date grid. The two pickers in [`base/date-picker`](../date-picker/README.md) wrap it:
+`DatePicker` and `DateRangePicker` compose `Popover` + `MaskedInput` + `Calendar`, and
+`Calendar` is the grid alone.
 
 Splitting it this way follows the decision `base/select/DESIGN.md` already paid for: opening,
 closing, teleport, floating-ui positioning, click-outside and focus restore are the
@@ -605,9 +605,9 @@ its own bookkeeping for each panel. With one cursor it needs none.
 defaulting to `date`.
 
 It is **not** called `granularity`. In react-aria that name means time precision —
-`day | hour | minute | second` — and `DateRangePicker` already has a `showTime` prop, so the
+`day | hour | minute | second` — so the
 name has to stay free for the meaning the ecosystem expects. `period` is also the word this
-codebase already uses: `DateRangePicker`'s `periodType`, and the `filter.day/month/quarter/year`
+codebase already uses: `DateRangeFilter`'s `periodType`, and the `filter.day/month/quarter/year`
 keys. `view` was unavailable outright — it is Calendar's internal navigation state.
 
 ### The value is `startOf(period)`
@@ -742,7 +742,24 @@ changes only the return. An event cannot do the second one.
 
 A range that arrives from outside drops the Pending Start: the user pressed a preset, and the grid must
 show it. The comparison is by day, so a parent that builds its dates again on each render drops nothing. A
-parent that sets both in one change keeps its start.
+parent that sets both in one change keeps its start. So does one that ignores the `null`: `DateRangePicker`
+reads the start of its end field from the model, so the user can type an end and then pick another one.
+
+### A start from the parent is not a pick
+
+A Pending Start can come from the user or from the parent, and the same date means two things. After a pick,
+the old range is no longer true. A "Return" field that gives the start of the selected range asks only for
+another end, and the old one is still true.
+
+The first version did not know the difference, and each wrapper with two fields had the same three problems.
+The Calendar opened on the start of a trip of six months, so the user paged to the end that they came to
+change. That end was not marked. `Escape` dropped the start, which the user had not picked, and only the
+second one closed the popover.
+
+So the Calendar remembers the start that the user picked in it (`pickedKey`). For any other start that is
+also the start of the selected range, it opens on the old end, gives it the tab stop and draws the range up
+to it. It is drawn as a preview, because only the start is sure. `Escape` drops every start, and stops the event
+only for one that the user picked.
 
 ### A pick before the start is a new start
 
@@ -859,10 +876,8 @@ its content is inside the button, and the name is on it.
 - **`[]`, never `null`, for an empty multiple selection.** A nullable array makes every
   consumer write `value?.length ?? 0`.
 - **`null`, not `undefined`, for an empty single selection.** This disagrees with
-  `DateRangePicker` and `DatePicker`, which use `Date | undefined`, and matches `Select`'s
-  `V | null`. The newer convention wins: those two are slated for replacement, and propagating
-  the old spelling into the new library is the wrong direction. `undefined` is accepted on the
-  way in.
+  `DatePicker` and `DateRangePicker`, which use `undefined` for a missing date, and matches
+  `Select`'s `V | null`. The two pickers convert it. `undefined` is accepted on the way in.
 
 ## Today is ambient
 
@@ -925,8 +940,9 @@ range, so each day between the ends has the border, and a preview has a dashed o
 
 ## Out of scope
 
-- **A date range field.** `Calendar` is the grid. The text fields, the presets and "no end date" are the job
-  of `DateRangePicker`, which still has two `DatePicker`s.
+- **A date range field.** `Calendar` is the grid. The text fields are the job of
+  [`DateRangePicker`](../date-picker/README.md#date-range), which has two of them above one Calendar in range
+  mode. Presets and "no end date" are the job of the page, or of `DateRangeFilter` in this app.
 - **Time of day.** `granularity` is reserved for it, in react-aria's sense (`day`/`hour`/`minute`/`second`) — which is why the selection-unit prop is called `period` and not that.
 - **`#heading` slot** — superseded by the built-in month/year panels. Adding a slot later is
   backwards compatible if a call site ever needs to replace them.

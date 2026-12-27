@@ -25,8 +25,9 @@ export type PopoverProps = {
    */
   dismissOnClickOutside?: boolean
   /**
-   * Whether closing returns focus to whatever held it when the Popover opened. Turn it off for
-   * a Host whose reference keeps focus throughout, as a text input does.
+   * Whether closing returns focus to whatever held it when the Popover opened, or to the element
+   * of the reference that had it last. Turn it off for a Host whose reference keeps focus
+   * throughout, as a text input does.
    * @defaultValue true
    */
   restoreFocus?: boolean

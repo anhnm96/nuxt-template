@@ -31,7 +31,8 @@ export interface UsePopoverOptions {
    */
   dismissOnClickOutside?: MaybeRefOrGetter<boolean | undefined>
   /**
-   * Whether closing returns focus to whatever held it when the Popover opened.
+   * Whether closing returns focus to whatever held it when the Popover opened, or to the element of the
+   * `anchor` that had it last.
    * @defaultValue true
    */
   restoreFocus?: MaybeRefOrGetter<boolean | undefined>
@@ -174,6 +175,12 @@ export function usePopover(options: UsePopoverOptions): Popover {
 
   // A Popover can mount open, and the watch then does not run for that open.
   let lastFocusedElement = isOpen.value && !import.meta.server ? document.activeElement as HTMLElement | null : null
+
+  // The reference can hold several controls, such as the two fields of a date range, and the user can go
+  // from one to the other while the Popover is open.
+  useEventListener(() => isOpen.value ? toValue(options.anchor) : null, 'focusin', (event) => {
+    lastFocusedElement = event.target as HTMLElement
+  })
 
   watch(isOpen, (value) => {
     if (value) {

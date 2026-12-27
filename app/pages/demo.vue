@@ -144,7 +144,7 @@ const time = ref('')
         </Tooltip>
       </button>
     </div>
-    <DateRangePicker
+    <DateRangeFilter
       v-model:start-date="searchForm.startDate"
       v-model:end-date="searchForm.endDate"
       show-unlimited-checkbox

@@ -25,9 +25,9 @@ the thing wrapping it. Every Popover has exactly one Host. A role, not a compone
 _Avoid_: Wrapper, container, parent, popover
 
 **Field Popover**:
-A Popover whose Trigger is a text field — `Autocomplete`, `DatePicker`, `TimePicker`. The
-field keeps the keyboard and the focus throughout, so the Host never toggles on click and
-never moves focus into the Popover on open. Focus enters only when the user sends it, as
+A Popover whose Trigger is a text field — `Autocomplete`, `DatePicker`, `TimePicker` — or two of
+them, as in `DateRangePicker`. The field keeps the keyboard and the focus throughout, so the
+Host never toggles on click and never moves focus into the Popover on open. Focus enters only when the user sends it, as
 `DatePicker` does on `ArrowDown`, and then the Popover's restore returns it to the field on
 close. Each one owns its own keys; the name describes what they share, not a component.
 _Avoid_: Combobox (that is a role one of them carries), input dropdown, typeahead
@@ -329,7 +329,8 @@ _Avoid_: Interval, span, period
 
 **Pending Start**:
 The first end of a Date Range that has no second end yet. It is not in the model: the model changes only when
-the Date Range has both ends.
+the Date Range has both ends. The user picks it, or the parent gives it so that the user picks only the second
+end.
 _Avoid_: Anchor (that is a Tooltip and a Tree term), draft, partial range
 
 **Out of Reach**:

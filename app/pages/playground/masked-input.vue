@@ -105,7 +105,7 @@ const show = (value: unknown) => (value instanceof Date ? value.toDateString() :
 </script>
 
 <template>
-  <div class="mx-auto flex max-w-2xl flex-col gap-10 p-8">
+  <div class="mx-auto grid max-w-5xl grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] items-start gap-10 p-8">
     <section class="flex flex-col gap-2">
       <h2 class="font-medium">
         `bound="unmasked"` — the default
@@ -161,8 +161,8 @@ const show = (value: unknown) => (value instanceof Date ? value.toDateString() :
       <p class="text-sm opacity-70">
         The mask allows 0 to 100. Write 150 from outside: the field shows 100, and so does the model.
       </p>
-      <div class="flex items-center gap-2">
-        <MaskedInput v-model="percent" bound="typed" :mask-options="PERCENT" aria-label="Percent" />
+      <div class="flex flex-wrap items-center gap-2">
+        <MaskedInput v-model="percent" bound="typed" :mask-options="PERCENT" aria-label="Percent" class="min-w-0 grow basis-28" />
         <button class="btn btn-sm" @click="percent = 150">
           Write 150
         </button>
@@ -185,7 +185,7 @@ const show = (value: unknown) => (value instanceof Date ? value.toDateString() :
       </p>
     </section>
 
-    <section class="flex flex-col gap-4">
+    <section class="col-span-full flex flex-col gap-4">
       <h2 class="font-medium">
         Mask types
       </h2>

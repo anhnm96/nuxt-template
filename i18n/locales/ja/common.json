@@ -187,8 +187,7 @@
 
     "system_maintenance": "サービスチェック中です。\nご迷惑をおかけして申し訳ありません。\nしばらくしてからもう一度お試しください。",
 
-    "required": "必須項目は必ず入力してください。",
-    "end_date_before_start_date": "終了日は、開始日以前に設定できません。"
+    "required": "必須項目は必ず入力してください。"
   },
   "datepicker": {
     "date": "日",

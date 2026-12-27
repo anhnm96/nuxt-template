@@ -10,7 +10,7 @@ const rtl = ref('16:05')
 </script>
 
 <template>
-  <div class="mx-auto flex max-w-2xl flex-col gap-10 p-8">
+  <div class="mx-auto grid max-w-5xl grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] items-start gap-10 p-8">
     <section class="flex flex-col gap-2">
       <h2 class="font-medium">
         Empty — type, or pick from the columns

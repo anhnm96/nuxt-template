@@ -1,13 +1,14 @@
 # DatePicker — design
 
-Why this component is built the way it is. For how to *use* it — props, the typed shapes,
+Why `DatePicker` and `DateRangePicker` are built the way they are. For how to *use* it — props, the typed shapes,
 keyboard, a11y — see [README.md](./README.md).
 
 `DatePicker` is the composition layer: `Popover` opens and positions,
 [`MaskedInput`](../masked-input/README.md) takes text, [`Calendar`](../calendar/DESIGN.md) is
 the grid. It holds none of those three jobs itself, which is the same split
-`base/select/DESIGN.md` already paid for. `DatePicker.vue` adds the per-period masks and
-parsers, and the focus and combobox wiring between the field and the Calendar.
+`base/select/DESIGN.md` already paid for. `DateInput.vue` adds the per-period masks and parsers, and the
+combobox wiring of the field. It is a file of its own because `DateRangePicker` has two of these fields
+above one Calendar. It is internal: the pickers add the Popover and the hand-off of the focus.
 
 ## No app-level dependencies
 
@@ -25,7 +26,7 @@ under-specified, not neutral.
 
 `MaskedInput` reads `maskOptions` once, when it mounts. Everything follows from that.
 
-The field carries `:key="`${period}${separator}`"`, so either prop changing remounts it with
+The mask in `DateInput` carries `:key="`${period}${separator}`"`, so either prop changing remounts it with
 a fresh mask. That is the whole mechanism — there is no update path, and adding one would
 mean reaching into `imask` state that the composable owns.
 
@@ -63,7 +64,7 @@ The mask accepts 1900–9999 rather than a plausible 1900–2099, because `Maske
 corrected Typed Value back through `v-model` (ADR-0015). A capped mask does not merely *show*
 a larger year wrongly: it rewrites the model to the cap.
 
-A consumer that uses a sentinel year to mean "no end date" — `DateRangePicker` writes 9999 —
+A consumer that uses a sentinel year to mean "no end date" — `DateRangeFilter` writes 9999 —
 would have its sentinel silently turned into 2099, and its `isUnlimited` check would stop
 recognising it on the next load. The cap is a model bug wearing a formatting bug's clothes.
 
@@ -100,13 +101,43 @@ The popover closes on the Calendar's `select` event, not on `update:modelValue`.
 click on the selected day means "that one" and writes nothing, so the model event does not
 fire for it and the popover stayed open.
 
+## A date range is one model
+
+`DateRangePicker` has one `v-model` with `{ start, end }`, and not `v-model:start` and `v-model:end`.
+
+A pick in the Calendar changes both dates. With two models that is two events, and after the first one the
+parent has the new start with the old end. A parent that compares the dates then reports an error that the
+user did not make. A third event for both dates avoids that, and makes a worse trap: a page that binds only
+the two models gets the typed dates, and loses each pick without an error.
+
+A parent may have to know which date is new, for example to round only that one. A date that stays in its
+period therefore keeps its `Date` object, and `===` answers the question. The Calendar gives both dates of a
+range as new objects at midnight, so without this rule a pick of the end also removes the time of the start.
+
+The start that the user picks first is not in the model. The end field is empty meanwhile, because the old end
+is no longer true. The model still has the old range, so a popover that closes too early brings it back.
+
+The picker keeps that new start apart from the field that the user is in, and derives the Pending Start of the
+Calendar from the two. The first version had one ref for both. The Calendar drops the Pending Start when the
+range changes, so a typed end also lost the field. The picker put it back one tick later, and each typed end
+drew every day again without need.
+
+"No end date" completes such a start without a pick, and the picker does not know that control. In a place
+of its own, a click on it closes the popover, and the start is gone before the control changes anything. The
+app's `Checkbox` with a label stops its click, so it worked there by accident. In the slot, the control is
+part of the reference of the Popover, and a click there is inside. The slot also gives the start: a parent
+that sets only the end gets a second change for the start, which is the wrong pair in between again. A parent
+that writes another start with the fixed end, such as a saved range that arrives late, keeps its own.
+
 ## Out of scope
 
 - **Time of day.** `Calendar` has no time support, so a `showTime` prop would do nothing.
   `granularity` is reserved for the react-aria sense of the word.
-- **Ranges.** `DateRangePicker` composes two of these and owns the pairing — which end is
-  which, and how an end date rounds to the end of its period, is something only the range
-  knows. See [ADR-0008](../../../../docs/adr/0008-calendar-period-value-is-the-period-start.md).
+- **The last day of a period.** `DateRangePicker` gives the first day of the end period, as the Calendar
+  does. Only the consumer knows whether it needs the last instant for a query. See
+  [ADR-0008](../../../../docs/adr/0008-calendar-period-value-is-the-period-start.md).
+- **Presets and "no end date".** `end-fixed` is all that the picker knows of the second one. In this app,
+  `DateRangeFilter` has both.
 - **Locale-aware formatting.** `separator` is one character, not a format string. A real
   locale format would want the field, the mask and the Calendar's labels to agree, which is a
   larger change than a prop.

@@ -1,4 +1,4 @@
-<script lang="ts" setup>
+<script lang="ts" setup generic="V extends string | number | boolean | any[] | Set<any> = boolean">
 import type { HTMLAttributes, LabelHTMLAttributes } from 'vue'
 
 defineOptions({ inheritAttrs: false })
@@ -9,7 +9,11 @@ defineProps<{
   label?: string
 }>()
 
-const value = defineModel<string | number | boolean | any[] | Set<any>>({ default: false })
+/**
+ * Generic, so that `update:modelValue` gives the type that the consumer bound. The cast is for the type of
+ * `default`, which TypeScript cannot resolve for a type parameter.
+ */
+const value = defineModel<V>({ default: false as any })
 
 const inputRef = useTemplateRef<HTMLInputElement>('inputRef')
 function focus() {

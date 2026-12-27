@@ -100,9 +100,9 @@ test('a flight search changes only the return', async ({ page, goto }) => {
   await expect(departure).toBeFocused()
 
   await back.click()
-  await expect(dialog.getByRole('button', { name: 'September 10, 2026' })).toBeFocused()
-  await page.keyboard.press('ArrowRight')
-  await page.keyboard.press('ArrowRight')
+  await expect(dialog.getByRole('button', { name: 'September 14, 2026' })).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('Enter')
   await expect(dialog).toBeHidden()
   await expect(departure).toContainText('Thu, Sep 10')

@@ -120,7 +120,8 @@ key.
 ### The start, before there is an end
 
 `v-model:pendingStart` is the start that has no end yet, or `null`. Read it to show the start
-outside the Calendar. Set it to keep the start and let the user pick only the end:
+outside the Calendar. Set it to the start of the range in the model to let the user pick only the end. The
+Calendar then opens on the current end, and shows it until the pointer or an arrow key moves the preview:
 
 ```vue
 <script setup lang="ts">
@@ -141,8 +142,9 @@ const departure = computed(() => start.value ?? trip.value?.[0])
 
 A range with an Invalid Date as one end, such as `new Date('')` from an empty field, shows as no range.
 
-A change of `v-model` from outside, such as a preset, ends the range that the user is picking. When the
-model was empty already, setting it to `null` is no change: a "Clear" button must also set
+A change of `v-model` from outside, such as a preset, ends the range that the user is picking: `pendingStart`
+becomes `null`. A parent that does not take this `null` keeps its start, and the next pick is still the end.
+When the model was empty already, setting it to `null` is no change: a "Clear" button must also set
 `pendingStart` to `null`.
 
 ### Which days can end the range
@@ -366,8 +368,8 @@ Focus is a roving tabindex: exactly one cell is in the tab order.
 A key never crosses `minDate`/`maxDate`: it stops on the bound. With `maxDate` on 10 October,
 `PageDown` from 15 September goes to 10 October. Unavailable days take the focus. A click moves the
 roving cell too, so the arrows continue from the clicked day. A key with `Alt`, `Ctrl` or `Command`
-stays with the browser. `Escape` drops the start of an unfinished range. With no such start it is not
-handled here — it bubbles, so a wrapper can use it.
+stays with the browser. `Escape` drops the start of an unfinished range. It bubbles, so that a wrapper can
+use it, when the user picked no start here: there is none, or it came from `pendingStart`.
 
 **Month, quarter and year panels** use the same keys. An arrow moves one period or one row and pages
 at the edges, and `PageUp`/`PageDown` change the page. `Enter` drills down (year → month → day) or,

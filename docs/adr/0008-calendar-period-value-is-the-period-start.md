@@ -60,7 +60,7 @@ at every call site.
 
 Calendar has no option that emits the *end* of a period. "Am I the end of a pair?" is
 something only a *range* knows, and pushing it into the picker is what forces every picker
-to carry a which-end flag. `DateRangePicker` rounds its own end value.
+to carry a which-end flag. `DateRangeFilter` rounds its own end value.
 
-`mode="range"` knows both ends, and it still emits the first day of each period. Rule 1 stays without an
-exception, and `endOfPeriod` gives the last day to a consumer that needs it.
+`mode="range"` knows both ends, and it still emits the first day of each period. So does `DateRangePicker`,
+which wraps it. Rule 1 stays without an exception, and `endOfPeriod` gives the last day to a consumer that needs it.

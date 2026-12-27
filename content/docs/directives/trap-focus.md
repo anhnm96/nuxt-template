@@ -4,7 +4,7 @@ Wraps `Tab` and `Shift+Tab` at the focus boundaries inside an element. When the 
 
 The directive is registered globally by `app/plugins/trapFocus.ts` under the name `trapFocus`. In a template it is `v-trap-focus`, with no import. The plugin also exports the directive object as `trapFocus`, so a test can register it directly.
 
-Used by the dialog panel, the mobile sidebar, the color picker field, and the [DatePicker](/docs/components/date-picker) calendar.
+Used by the dialog panel, the mobile sidebar, the color picker field, and the calendars of [DatePicker and DateRangePicker](/docs/components/date-picker).
 
 ## Usage
 

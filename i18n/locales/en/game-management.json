@@ -41,8 +41,6 @@
       "updated_by": "Update Manager"
     },
     "item": "",
-    "invalid_startdate": "Invalid start date",
-    "invalid_enddate": "The end date cannot be set earlier than the start date.",
     "research_max_items_exceeded": "Up to 5 keywords can be registered.",
     "selected_message": "{count} selected (max. 100)",
     "maximum_selected_message": "You can select up to 100 units."

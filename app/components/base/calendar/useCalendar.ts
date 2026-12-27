@@ -153,10 +153,27 @@ export function useCalendar(options: UseCalendarOptions) {
     return value ? [value as Date] : []
   })
 
+  /** The dates in the model, as numbers of `period`. */
+  const modelKeys = computed(() => selectedDates.value.map(date => periodNumber(date, props.period)))
+
   /** The Pending Start. The other modes and an Invalid Date have none. */
   const startDate = computed(() =>
     props.mode === 'range' && isValidDate(pendingStart.value) ? pendingStart.value : null)
   const startKey = computed(() => startDate.value ? periodNumber(startDate.value, props.period) : null)
+
+  /** The Pending Start that the user picked here. Any other one comes from the parent. */
+  const pickedKey = ref<MaybeNull<number>>(null)
+
+  /**
+   * The end that the next pick replaces, as a number of `period`. The parent gives the start of the
+   * selected Date Range when the user changes only its end. A start that the user picks here begins
+   * another Range, and replaces no end.
+   */
+  const replacedEnd = computed(() => {
+    if (startKey.value === null || startKey.value === pickedKey.value) return null
+    // With an empty model, the smallest number is `Infinity`.
+    return Math.min(...modelKeys.value) === startKey.value ? Math.max(...modelKeys.value) : null
+  })
 
   // #region page
   /** Named after the period that its cells show, so the Terminal View is the one named `period`. */
@@ -242,6 +259,12 @@ export function useCalendar(options: UseCalendarOptions) {
   function showDate(date: Date) {
     if (!isVisible(date)) setVisibleDate(firstMonthFor(date))
   }
+
+  if (replacedEnd.value !== null) {
+    const end = periodStart(replacedEnd.value, props.period)
+    // Not `showDate`, which reports a page by the user.
+    if (!isVisible(end)) localVisibleDate.value = firstMonthFor(end)
+  }
   // #endregion page
 
   // #region selection
@@ -253,7 +276,7 @@ export function useCalendar(options: UseCalendarOptions) {
   const selectedKeys = computed(() => {
     if (!isTerminal.value) return new Set<number>()
     if (startKey.value !== null) return new Set([startKey.value])
-    return new Set(selectedDates.value.map(date => periodNumber(date, props.period)))
+    return new Set(modelKeys.value)
   })
 
   /**
@@ -318,8 +341,9 @@ export function useCalendar(options: UseCalendarOptions) {
     const last = Math.min(pageRange.value.last, max.value)
     if (first > last) return null
     // A Navigational Panel has no selected keys, and its current period takes the place of today.
-    return [...selectedKeys.value, currentKey.value ?? todayKey.value]
-      .find(key => key >= first && key <= last) ?? first
+    const keys = [...selectedKeys.value, currentKey.value ?? todayKey.value]
+    if (isTerminal.value && replacedEnd.value !== null) keys.unshift(replacedEnd.value)
+    return keys.find(key => key >= first && key <= last) ?? first
   })
 
   // A new page starts on a day of its own, not on an Outside Day where the cursor was before.
@@ -511,6 +535,7 @@ export function useCalendar(options: UseCalendarOptions) {
     const range = selectedRange.value
     if (!range || openStart.value === null) return range
     const key = hovered.value ?? cursor.value
+    if (key === null && replacedEnd.value !== null) return { first: range.first, last: replacedEnd.value }
     if (key === null || key <= range.first) return range
     const cell = grids.value.flat().flatMap(row => row.cells).find(cell => cell?.key === key)
     const canEnd = cell && !cell.isDisabled && !cell.refusal
@@ -591,23 +616,26 @@ export function useCalendar(options: UseCalendarOptions) {
 
   /**
    * One keymap for every view, on the root. `Enter` and `Space` are not here: the cells are native
-   * buttons. `Escape` works in the header too. It bubbles to the wrapper only when the Calendar has
-   * nothing to undo: no Pending Start and no panel to leave.
+   * buttons. `Escape` works in the header too. It bubbles to the wrapper only when the user did nothing
+   * here that it can undo: no start that they picked, and no panel to leave.
    */
   function handleKeydown(event: KeyboardEvent) {
     // Alt+ArrowLeft is "back" in the browser, and Ctrl or Command with a key is a shortcut.
     if (event.altKey || event.ctrlKey || event.metaKey) return
     if (event.key === 'Escape') {
-      if (isTerminal.value && startKey.value === null) return
-      // A `Popover` around the Calendar closes on Escape. One key must not do both.
-      event.stopPropagation()
-      event.preventDefault()
-      if (isTerminal.value) {
-        pendingStart.value = null
-        return
+      // With a start from the parent, the user has no pick to undo here.
+      const isPicked = startKey.value !== null && startKey.value === pickedKey.value
+      if (isPicked || !isTerminal.value) {
+        // A `Popover` around the Calendar closes on Escape. One key must not do both.
+        event.stopPropagation()
+        event.preventDefault()
       }
-      setVisibleDate(returnDate())
-      setView(props.period)
+      if (!isTerminal.value) {
+        setVisibleDate(returnDate())
+        setView(props.period)
+      } else if (startKey.value !== null) {
+        dropStart()
+      }
       return
     }
     if (props.disabled || !isNodeInside(body.value, event.target)) return
@@ -627,6 +655,12 @@ export function useCalendar(options: UseCalendarOptions) {
   // #endregion navigation
 
   // #region commit
+  /** A parent can keep a start of its own. It is then no pick of the user. */
+  function dropStart() {
+    pickedKey.value = null
+    pendingStart.value = null
+  }
+
   /**
    * The only place that changes the model, and only for a pick by the user. An incoming value is
    * matched and never corrected. See ADR-0007 and ADR-0008.
@@ -664,6 +698,7 @@ export function useCalendar(options: UseCalendarOptions) {
   function commitRange(key: number) {
     const start = openStart.value
     if (start === null || key < start) {
+      pickedKey.value = key
       pendingStart.value = dateOf(key)
       showDate(dateOf(key))
       return
@@ -671,7 +706,7 @@ export function useCalendar(options: UseCalendarOptions) {
     const [first, last] = selectedDates.value
     const isSameRange = isSamePeriod(first, dateOf(start), props.period) && isSamePeriod(last, dateOf(key), props.period)
     if (!isSameRange) model.value = [dateOf(start), dateOf(key)]
-    pendingStart.value = null
+    dropStart()
     showDate(dateOf(key))
     onSelect(dateOf(key))
   }
@@ -687,7 +722,7 @@ export function useCalendar(options: UseCalendarOptions) {
     if (isTerminal.value) {
       // A second press drops a start that cannot be a Range of one period, or that is not available any
       // more. It is the way out for a user with no `Escape` key.
-      if (key === startKey.value && (refusal || isRefused(key, key))) pendingStart.value = null
+      if (key === startKey.value && (refusal || isRefused(key, key))) dropStart()
       else if (!refusal) commit(key)
       return
     }
@@ -719,12 +754,14 @@ export function useCalendar(options: UseCalendarOptions) {
   }
 
   watch([modelDays, startKey], ([days, start], [lastDays, lastStart]) => {
-    if (start !== lastStart && start !== null) {
-      follow([periodStart(start, props.period)])
+    if (start !== pickedKey.value) pickedKey.value = null
+    if (start !== null && start !== lastStart) {
+      follow([periodStart(replacedEnd.value ?? start, props.period)])
     } else if (days !== lastDays) {
-      if (days) follow(selectedDates.value)
       // A Range from outside, such as a preset, ends the one that the user is picking.
-      if (start !== null) pendingStart.value = null
+      if (start !== null) dropStart()
+      const end = replacedEnd.value
+      if (days) follow(end === null ? selectedDates.value : [periodStart(end, props.period)])
     }
   })
 
@@ -748,6 +785,7 @@ export function useCalendar(options: UseCalendarOptions) {
     gridAttrs,
     isSelected,
     startKey,
+    replacedEnd,
     shownRange,
     hovered,
     rangeStatus,

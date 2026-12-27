@@ -83,7 +83,7 @@ reference from the DOM — the first element child of its root — so it needs a
 | `disabled` | `boolean` | `false` | Blocks **opening**. An open Popover can still be dismissed. |
 | `transition` | `string` | `'popover'` | Vue transition name. |
 | `dismissOnClickOutside` | `boolean` | `true` | Whether a click outside dismisses. A click on the reference is inside. |
-| `restoreFocus` | `boolean` | `true` | Whether closing returns focus to whatever held it when the Popover opened. Turn **off** when the reference keeps focus throughout, as a text input does. |
+| `restoreFocus` | `boolean` | `true` | Whether closing returns focus to whatever held it when the Popover opened, or to the element of the reference that had it last. Turn **off** when the reference keeps focus throughout, as a text input does. |
 | `whiteList` | `string[]` | — | Selectors that click-outside treats as inside, besides the surface and the reference. |
 | `popoverProps` | `PtSlot<HTMLAttributes>` | — | Attributes merged onto the surface. |
 | `slotName` | `string` | `'popover'` | Names this Host. The root carries it as `data-slot`; the surface carries `<slotName>-popover`. Not called `dataSlot`, so a consumer's own `data-slot` attribute cannot bind it and rename the surface hook. |
@@ -111,7 +111,7 @@ own consumers.
 | `offset` | `MaybeRefOrGetter<number>` | `4` | Gap between reference and surface, in px. |
 | `disabled` | `MaybeRefOrGetter<boolean>` | `false` | Blocks **opening**. An open Popover can still be dismissed. |
 | `dismissOnClickOutside` | `MaybeRefOrGetter<boolean>` | `true` | Whether a click outside dismisses. |
-| `restoreFocus` | `MaybeRefOrGetter<boolean>` | `true` | Whether closing returns focus to whatever held it when the Popover opened. Turn **off** when the reference keeps focus throughout — a text input does. |
+| `restoreFocus` | `MaybeRefOrGetter<boolean>` | `true` | Whether closing returns focus to whatever held it when the Popover opened, or to the element of the `anchor` that had it last. Turn **off** when the reference keeps focus throughout — a text input does. |
 | `anchor` | `MaybeRefOrGetter<HTMLElement \| null>` | — | An element that counts as "inside" for click-outside, besides the surface itself. Pass your trigger. Hosts anchored to a point pass nothing. |
 
 Returns a `Popover`:

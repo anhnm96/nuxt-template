@@ -10,6 +10,7 @@ const calendar = injectCalendarContext()
 const isSelected = computed(() => calendar.isSelected(props.cell.key))
 const isCurrent = computed(() => calendar.currentKey.value === props.cell.key)
 const isTabbable = computed(() => calendar.tabStop.value === props.cell.key)
+const isReplacedEnd = computed(() => calendar.isTerminal.value && calendar.replacedEnd.value === props.cell.key)
 
 const range = computed<CalendarRangePosition | undefined>(() => {
   const { key } = props.cell
@@ -29,7 +30,8 @@ const label = computed(() => {
   // `aria-selected` does not tell an end from a day in the middle. A preview is not an end yet.
   // `isSelected` is first, so that the pointer does not run `describeDate` again for a preview.
   const isStart = isSelected.value && (range.value === 'start' || range.value === 'single')
-  const isEnd = isSelected.value && !isPreview.value && (range.value === 'end' || range.value === 'single')
+  const isEnd = (isSelected.value && !isPreview.value && (range.value === 'end' || range.value === 'single'))
+    || isReplacedEnd.value
   return [
     name,
     // In the day grid, focus is on a button inside the `gridcell`, so the name also has the state.

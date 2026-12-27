@@ -495,10 +495,89 @@ describe('a start from the parent', () => {
   it('lets the user pick only the end', async () => {
     const wrapper = mountRange({ modelValue: [sep(9), sep(12)] })
     await wrapper.setProps({ pendingStart: sep(9) })
-    expect(drawn(wrapper)).toBe('9 single')
-
     await pick(wrapper, 18)
     expect(lastModel(wrapper)).toEqual([sep(9), sep(18)])
+  })
+
+  it('shows the end that the next pick replaces, until the preview moves', async () => {
+    const wrapper = mountRange({ modelValue: [sep(9), sep(12)], pendingStart: sep(9) })
+    expect(drawn(wrapper)).toBe('9 start, 10 middle, 11 middle, 12 end')
+    expect(tabStopOf(wrapper)!.attributes('aria-label')).toBe('Saturday, September 12, 2026, end of the range')
+
+    await press(wrapper, 'ArrowLeft')
+    expect(drawn(wrapper)).toBe('9 start, 10 middle, 11 end')
+    expect(day(wrapper, 12).attributes('aria-label')).toBe('Saturday, September 12, 2026, end of the range')
+  })
+
+  it('opens on the month of that end, unless both ends fit', () => {
+    const modelValue = [sep(9), new Date(2026, 11, 4)]
+    expect(monthOf(mountRange({ modelValue, pendingStart: sep(9) }))).toBe('December 2026')
+    expect(monthOf(mountRange({ modelValue: [sep(9), new Date(2026, 9, 4)], pendingStart: sep(9), months: 2 }))).toBe('September 2026')
+  })
+
+  it('shows that end also when the start arrives later', async () => {
+    const wrapper = mountRange({ modelValue: [sep(9), new Date(2026, 11, 4)] })
+    await wrapper.setProps({ pendingStart: sep(9) })
+    await flushPromises()
+    expect(monthOf(wrapper)).toBe('December 2026')
+    expect(tabStopOf(wrapper)!.text()).toBe('4')
+  })
+
+  /** An end field where the user types. The parent does not take the `null` of the Calendar. */
+  it('stays for a parent that keeps it when only the end changes', async () => {
+    const wrapper = mountRange({
+      'modelValue': [sep(9), sep(12)],
+      'pendingStart': sep(9),
+      'onUpdate:pendingStart': () => {},
+    })
+    await wrapper.setProps({ modelValue: [sep(9), new Date(2026, 11, 4)] })
+    await flushPromises()
+    expect(monthOf(wrapper)).toBe('December 2026')
+    expect(tabStopOf(wrapper)!.text()).toBe('4')
+    await dayNamed(wrapper, 'December 7,').trigger('click')
+    expect(lastModel(wrapper)).toEqual([sep(9), new Date(2026, 11, 7)])
+  })
+
+  it('draws only the start when the user picks the same one again', async () => {
+    const wrapper = mountRange({ modelValue: [sep(9), sep(12)] })
+    await pick(wrapper, 9)
+    expect(drawn(wrapper)).toBe('9 single')
+  })
+
+  it('is no pick when the parent gives a day that the user picked before', async () => {
+    const wrapper = mountRange({
+      'modelValue': [sep(9), sep(12)],
+      'onUpdate:pendingStart': (pendingStart: Date | null) => wrapper.setProps({ pendingStart }),
+    })
+    await pick(wrapper, 9)
+    await wrapper.setProps({ pendingStart: null })
+    await wrapper.setProps({ pendingStart: sep(9) })
+    expect(drawn(wrapper)).toBe('9 start, 10 middle, 11 middle, 12 end')
+  })
+
+  it('is no pick any more when the parent gives the same day after Escape', async () => {
+    const wrapper = mountRange({
+      'modelValue': [sep(9), sep(12)],
+      'onUpdate:pendingStart': (start: Date | null) => wrapper.setProps({ pendingStart: start ?? sep(9) }),
+    })
+    await pick(wrapper, 9)
+    expect(drawn(wrapper)).toBe('9 single')
+    const outside = vi.fn()
+    wrapper.element.parentElement!.addEventListener('keydown', outside)
+    await press(wrapper, 'Escape')
+    expect(outside).not.toHaveBeenCalled()
+    await press(wrapper, 'Escape')
+    expect(outside).toHaveBeenCalledOnce()
+  })
+
+  it('goes away with Escape, which then also reaches the wrapper', async () => {
+    const wrapper = mountRange({ modelValue: [sep(9), sep(12)], pendingStart: sep(9) })
+    const outside = vi.fn()
+    document.body.addEventListener('keydown', outside)
+    await press(wrapper, 'Escape')
+    document.body.removeEventListener('keydown', outside)
+    expect(wrapper.emitted('update:pendingStart')).toEqual([[null]])
+    expect(outside).toHaveBeenCalledOnce()
   })
 
   it('shows its month and takes the tab stop', async () => {

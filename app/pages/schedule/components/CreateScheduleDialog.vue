@@ -372,7 +372,7 @@ async function onDelete() {
                 :model-value="repeatFlg"
                 :label="t('schedule.event_dialog.repeat')"
                 :label-props="{ class: 'w-fit' }"
-                @update:model-value="onChangeRepeatFlg($event as boolean)"
+                @update:model-value="onChangeRepeatFlg"
               />
               <div v-if="repeatFlg && repeatForm" class="flex flex-wrap items-center leading-tight">
                 <button

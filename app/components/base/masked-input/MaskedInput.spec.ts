@@ -139,7 +139,7 @@ describe('blur', () => {
 describe('a corrected write', () => {
   /**
    * The mask shows dates only, so it parses `2026.01.15` back as midnight. That is not a
-   * correction: `DateRangePicker` writes 23:59:59.999 as the end of a day, and an emitted
+   * correction: `DateRangeFilter` writes 23:59:59.999 as the end of a day, and an emitted
    * midnight would make it write the end of the day again, in a loop.
    */
   it('keeps a written value that the mask shows unchanged', async () => {

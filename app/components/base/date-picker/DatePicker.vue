@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import type { FactoryOpts } from 'imask'
 import type { CalendarPeriod } from '~/components/base/calendar/utils'
-import MaskedRange from 'imask/masked/range'
 import Calendar from '~/components/base/calendar/Calendar.vue'
-import { quarterIndexOf } from '~/components/base/calendar/utils'
+import DateInput from './DateInput.vue'
 
 // The root is the box of the Popover, which has `display: contents` and no role. A name or a class does
 // nothing there, so the attributes go to the field.
@@ -42,28 +40,9 @@ const fieldId = computed(() => props.inputId ?? generatedId)
 const calendarId = computed(() => `${fieldId.value}-calendar`)
 
 /**
- * Focus moves into the grid only when the user presses `ArrowDown` or `ArrowUp`.
- *
- * The popover must not take focus from the field when it opens. The field is the primary
- * control. The mask stays usable while the popover is open. If the grid takes focus when the
- * popover opens, a user who clicked the field to type a date sends their keystrokes to the
- * grid. A screen-reader user also moves off the input that they just reached, with no
- * gesture of their own. This is the combobox contract: the popup is visible, DOM focus stays
- * on the input, and an explicit arrow key moves focus into the popup.
- *
- * This component handles the arrow keys, and nothing else competes for them: `usePopover`
- * has no Trigger and therefore no keyboard of its own (ADR-0013). `Escape` still dismisses,
- * because the Popover owns that in every configuration. So this component controls the full
- * hand-off. It opens the Popover if the Popover is closed. Then it asks the Calendar for the
- * cell that must receive focus. See ADR-0001, and the same method in `Select`.
+ * The hand-off of the focus from the field to the grid. See `DateInput` for when it happens.
  */
-async function handleFieldKeydown(event: KeyboardEvent) {
-  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-  if (props.disabled) return
-
-  // This stops two effects: the caret moves to the end of the mask, and the page scrolls.
-  event.preventDefault()
-
+async function enterCalendar() {
   isOpen.value = true
   // The popover must mount the Calendar first. `focus()` then waits for its own render.
   await nextTick()
@@ -75,127 +54,6 @@ const selected = computed<Date | null>({
   get: () => modelValue.value ?? null,
   set: value => (modelValue.value = value ?? undefined),
 })
-
-// #region mask
-/**
- * Zero-padded to `width`. The mask reads fixed-width blocks, so `2026.9.4` does not round
- * trip, and an unpadded three-digit year shifts every field one place: `new Date(500, 8, 14)`
- * renders as `5000.11.3_` rather than `0500.09.14`.
- */
-const pad = (value: number, width = 2) => String(value).padStart(width, '0')
-
-/**
- * The upper bound is 9999, not 2099. A consumer may use a sentinel year to mean "no end
- * date" — `DateRangePicker` writes 9999 — and a mask that clamps to 2099 does more than
- * show that year incorrectly. `MaskedInput` writes the clamped value back, so the model
- * itself becomes 2099 and the sentinel stops being recognised on the next load.
- */
-const YEAR_BLOCK = { mask: MaskedRange, from: 1900, to: 9999, placeholderChar: 'Y' }
-/**
- * The empty mask is the placeholder: `YYYY.MM.DD`, `YYYY.MM`, `YYYY.Q_`, `YYYY`. The mask
- * has `lazy: false`, so the field always has a value and a native `placeholder` never shows.
- */
-const MONTH_BLOCK = { mask: MaskedRange, from: 1, to: 12, maxLength: 2, placeholderChar: 'M' }
-const DAY_BLOCK = { mask: MaskedRange, from: 1, to: 31, maxLength: 2, placeholderChar: 'D' }
-
-/**
- * One entry for each period: how the user types the field, and how text and `Date` convert.
- *
- * `format` and `parse` are explicit. They do not use the built-in `Date` handling in imask.
- * Every period except `date` has a shape that imask does not know. imask has no quarter
- * mask. Also, the parsed value must land on the first day of the period, to match the value
- * that the Calendar emits.
- *
- * The code parses the text by hand. It does not use `dayjs(text, format, true)`. This app
- * does not load the `customParseFormat` plugin. Without that plugin, strict parsing falls
- * back to the lenient parser of `Date` and accepts invalid text.
- */
-function buildMasks(S: string): Record<CalendarPeriod, {
-  pattern: string
-  blocks: Record<string, unknown>
-  format: (value: Date) => string
-  parse: (text: string) => Date | undefined
-}> {
-  return {
-    date: {
-      pattern: `Y${S}m${S}d`,
-      blocks: { Y: YEAR_BLOCK, m: MONTH_BLOCK, d: DAY_BLOCK },
-      format: value => `${pad(value.getFullYear(), 4)}${S}${pad(value.getMonth() + 1)}${S}${pad(value.getDate())}`,
-      parse: (text) => {
-        const [year, month, day] = text.split(S).map(Number)
-        if (!(year && month && day)) return undefined
-        const parsed = new Date(year, month - 1, day)
-        // This rejects 2026.02.31. `new Date` changes that date to a date in March.
-        const isReal = parsed.getFullYear() === year
-          && parsed.getMonth() === month - 1
-          && parsed.getDate() === day
-        return isReal ? parsed : undefined
-      },
-    },
-    month: {
-      pattern: `Y${S}m`,
-      blocks: { Y: YEAR_BLOCK, m: MONTH_BLOCK },
-      format: value => `${pad(value.getFullYear(), 4)}${S}${pad(value.getMonth() + 1)}`,
-      parse: (text) => {
-        const [year, month] = text.split(S).map(Number)
-        if (!(year && month) || month > 12) return undefined
-        return new Date(year, month - 1, 1)
-      },
-    },
-    quarter: {
-      pattern: `Y${S}Qn`,
-      blocks: { Y: YEAR_BLOCK, n: { mask: MaskedRange, from: 1, to: 4 } },
-      format: value => `${pad(value.getFullYear(), 4)}${S}Q${quarterIndexOf(value) + 1}`,
-      parse: (text) => {
-        const [year, quarter] = text.split(`${S}Q`)
-        const yearNo = Number(year)
-        const quarterNo = Number(quarter)
-        if (!yearNo || !quarterNo) return undefined
-        return new Date(yearNo, (quarterNo - 1) * 3, 1)
-      },
-    },
-    year: {
-      pattern: 'Y',
-      blocks: { Y: YEAR_BLOCK },
-      format: value => pad(value.getFullYear(), 4),
-      parse: (text) => {
-        const year = Number(text)
-        if (!year) return undefined
-        return new Date(year, 0, 1)
-      },
-    },
-  }
-}
-
-/** Rebuilt when `separator` changes; the `:key` on the field remounts the mask with it. */
-const masks = computed(() => buildMasks(props.separator))
-
-const maskOptions = computed<FactoryOpts>(() => {
-  const config = masks.value[props.period]
-  return {
-    lazy: false,
-    overwrite: true,
-    autofix: true,
-    mask: Date,
-    /*
-      There is no `min` or `max` here. This is deliberate. imask refuses the last character
-      of a value that is outside those bounds. A valid but out-of-range value then shows as
-      `2026.01.0_`. ADR-0007 is explicit: the component keeps such a value and shows it. The
-      component does not correct it. Two better places already hold the bounds. The Calendar
-      disables the cells, and the schema validates the value. The mask controls the shape of
-      the input.
-
-      `min` and `max` could not work reliably in any case. `MaskedInput` reads `maskOptions`
-      one time only. A later change to `minDate` never reaches the mask.
-    */
-    pattern: config.pattern,
-    blocks: config.blocks,
-    format: (value: Date | null) => (value ? config.format(value) : ''),
-    parse: config.parse,
-  } as unknown as FactoryOpts
-})
-
-// #endregion mask
 </script>
 
 <template>
@@ -205,35 +63,19 @@ const maskOptions = computed<FactoryOpts>(() => {
     never competes for either.
   -->
   <Popover v-model:open="isOpen" :disabled="disabled" slot-name="date-picker">
-    <!--
-      The combobox roles, not just `aria-expanded`. `aria-expanded` is not supported on the
-      implicit `textbox` role, so without `role="combobox"` a screen reader ignores it and
-      the popup is never announced. This popup is the Calendar's `role="grid"`, so it says
-      so rather than leaving a reader to assume a menu.
-
-      `aria-controls` only while the popover is up, because the id it names does not exist
-      otherwise — the same reason `SelectControl` gates its own.
-
-      The attributes after `v-bind` win, so `$attrs` cannot change the wiring of the field.
-
-      A click opens and never closes. A user clicks in an open field to put the caret in the
-      text; `Escape`, a pick and a click outside close the popover.
-    -->
     <template #default="{ toggleShow }">
-      <MaskedInput
-        v-bind="$attrs"
+      <!-- An `id` in `$attrs` wins over the generated one. The attributes after `v-bind` win over `$attrs`. -->
+      <DateInput
         :id="fieldId"
-        :key="`${period}${separator}`"
+        v-bind="$attrs"
         v-model="modelValue"
-        bound="typed"
-        role="combobox"
-        aria-haspopup="grid"
-        :aria-expanded="isOpen"
-        :aria-controls="isOpen ? calendarId : undefined"
+        :period
+        :separator
         :disabled
-        :mask-options
-        @click="toggleShow(true)"
-        @keydown="handleFieldKeydown"
+        :is-open
+        :calendar-id
+        @open="toggleShow(true)"
+        @enter="enterCalendar"
       />
     </template>
 

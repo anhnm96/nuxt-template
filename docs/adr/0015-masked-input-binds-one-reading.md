@@ -50,7 +50,7 @@ Entry to the Typed Value, so the field and the model agree again.
   Partial Entry, as under `bound="typed"`.
 - **A correction is a change in what the field shows.** A date mask parses its text back as
   midnight, so an exact comparison would rewrite a written 23:59:59.999 to midnight.
-  `DateRangePicker` writes the end of a day, and it then wrote the end of the day again, in a
+  `DateRangeFilter` writes the end of a day, and it then wrote the end of the day again, in a
   loop. The composable compares typed values with `typedValueEquals`, which compares their
   formatted text.
 - **The field and the Typed Value can disagree while the user types.** That is the intended

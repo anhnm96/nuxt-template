@@ -132,7 +132,7 @@ describe('popover focus restore', () => {
     const wrapper = mount(Popover, {
       props: { 'open': false, 'onUpdate:open': (value: boolean) => wrapper.setProps({ open: value }) },
       slots: {
-        default: '<div class="reference"><input></div>',
+        default: '<div class="reference"><input><input></div>',
         popover: content,
       },
       attachTo: document.body,
@@ -158,6 +158,18 @@ describe('popover focus restore', () => {
     await afterRestore()
     expect(wrapper.props('open')).toBe(false)
     expect(document.activeElement).toBe(reference)
+    wrapper.unmount()
+  })
+
+  it('returns focus to the last element of the reference that had it', async () => {
+    const { wrapper } = await openFromReference()
+    const second = wrapper.findAll<HTMLInputElement>('.reference input')[1]!.element
+    second.focus()
+    document.querySelector<HTMLButtonElement>(`${POPOVER_HOST} .inside`)!.focus()
+    await wrapper.setProps({ open: false })
+    await flushPromises()
+    await afterRestore()
+    expect(document.activeElement).toBe(second)
     wrapper.unmount()
   })
 

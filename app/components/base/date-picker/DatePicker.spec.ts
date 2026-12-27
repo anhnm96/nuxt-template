@@ -87,7 +87,7 @@ describe('the mask matches the period', () => {
   })
 
   /**
-   * `DateRangePicker` encodes "no end date" as the year 9999. A mask capped at 2099 clamps
+   * `DateRangeFilter` encodes "no end date" as the year 9999. A mask capped at 2099 clamps
    * it, and because `MaskedInput` writes the corrected value back, the model becomes 2099
    * and the unlimited flag stops recognising it on the next load.
    */
@@ -486,4 +486,34 @@ describe('bounds reach the grid', () => {
         && (b as HTMLElement).dataset.outside === undefined) as HTMLButtonElement
     expect(ninth.disabled).toBe(true)
   })
+})
+
+describe('attributes of the consumer', () => {
+  it('reach the input, and not the wrapper', async () => {
+    const onFocus = vi.fn()
+    const wrapper = mountPicker({ 'aria-label': 'Due date', 'class': 'invalid', 'name': 'due', onFocus })
+    expect(input(wrapper).attributes()).toMatchObject({ 'aria-label': 'Due date', 'name': 'due', 'role': 'combobox' })
+    expect(input(wrapper).classes()).toEqual(expect.arrayContaining(['inputtext', 'invalid']))
+    expect(wrapper.element.outerHTML.match(/Due date/g)).toHaveLength(1)
+
+    input(wrapper).element.focus()
+    expect(onFocus).toHaveBeenCalledOnce()
+  })
+
+  it.each(['id', 'inputId'])('can name the input for a label with `%s`', (name) => {
+    expect(input(mountPicker({ [name]: 'due' })).attributes('id')).toBe('due')
+  })
+
+  it('cannot change what the picker sets itself', async () => {
+    const wrapper = mountPicker({ 'isOpen': true, 'calendar-id': 'other' })
+    expect(input(wrapper).attributes('aria-expanded')).toBe('false')
+    await open(wrapper)
+    expect(document.getElementById(input(wrapper).attributes('aria-controls')!)).not.toBeNull()
+  })
+})
+
+it('gives `undefined` for an empty field', async () => {
+  const wrapper = mountPicker({ modelValue: new Date(2026, 8, 14) })
+  await type(wrapper, '')
+  expect(wrapper.emitted('update:modelValue')).toEqual([[undefined]])
 })

@@ -108,11 +108,9 @@ test('a drag across cells opens the create dialog with the dragged range', async
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
 
-  // The dialog opens on the days the drag covered, ends included. The fields are
-  // found by their form name: the pickers carry their label on a wrapper rather
-  // than on the input underneath.
-  const startDate = await dialog.locator('[data-field="startDate"] input').inputValue()
-  const endDate = await dialog.locator('[data-field="endDate"] input').inputValue()
+  // The dialog opens on the days the drag covered, ends included.
+  const startDate = await dialog.getByRole('combobox', { name: 'Start date' }).inputValue()
+  const endDate = await dialog.getByRole('combobox', { name: 'End date' }).inputValue()
   expect(Number(startDate.split('.').at(-1))).toBe(firstDay)
   expect(Number(endDate.split('.').at(-1))).toBe(lastDay)
 })

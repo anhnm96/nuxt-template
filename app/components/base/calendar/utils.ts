@@ -1,6 +1,6 @@
 /**
  * The unit one selection covers. `date` rather than `day` because that is what every call
- * site in this app already says — `DateRangePicker`'s `periodType`, the `filter.*` keys.
+ * site in this app already says — `DateRangeFilter`'s `periodType`, the `filter.*` keys.
  */
 export type CalendarPeriod = 'date' | 'month' | 'quarter' | 'year'
 

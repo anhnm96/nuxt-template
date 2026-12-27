@@ -162,6 +162,10 @@ cancels the composition in a text field inside the Popover, such as the search f
 On close, focus returns to whatever held it when the Popover opened — but only if focus is
 inside a Popover surface when the Popover closes, and only after a `setTimeout(0)`.
 
+A reference can hold several controls: the two fields of `DateRangePicker`, the two buttons of a flight
+search. The user can open the Popover from one and go on from the other. So while the Popover is open, the
+last element of the `anchor` that gets the focus takes the place of the first one.
+
 The check runs at close, not in the timer. By the time the timer fires, focus that sat inside
 the surface has fallen to `<body>` with the unmount, and so has focus that a click on empty
 page space put there. The two look the same in the timer. Only the first is the Popover's to
