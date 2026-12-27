@@ -56,6 +56,15 @@ describe('rewriteDocsHref', () => {
     expect(rewriteDocsHref('../../../composables/useToast.ts', from)).toBeNull()
   })
 
+  it('sends the Playground page of an Example to the Example', () => {
+    expect(rewriteDocsHref('../../../pages/playground/flight-search.vue', 'base/calendar')).toBe('/docs/examples/flight-search')
+    expect(rewriteDocsHref('../../../pages/playground/stay-booking.vue', 'base/calendar')).toBe('/docs/examples/stay-booking')
+  })
+
+  it('returns null for a Playground page that is not an Example', () => {
+    expect(rewriteDocsHref('../../../pages/playground/calendar.vue', 'base/calendar')).toBeNull()
+  })
+
   it('returns null for source files that have no page', () => {
     expect(rewriteDocsHref('./Select.vue', from)).toBeNull()
     expect(rewriteDocsHref('../../../assets/css/components/button.css', from)).toBeNull()

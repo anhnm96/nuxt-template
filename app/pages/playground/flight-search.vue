@@ -83,6 +83,7 @@ const total = computed(() => fields.value.reduce((sum, { date }) => sum + (date 
 // #region popover
 const isOpen = ref(false)
 const calendarRef = useTemplateRef<{ focus: () => void }>('calendarRef')
+useFocusInView(useTemplateRef<HTMLElement>('scrollBoxRef'))
 
 /** The date that the next pick sets. */
 const activeField = computed(() => {
@@ -109,6 +110,7 @@ function clear() {
   pendingStart.value = null
 }
 
+/** The popover can be wider than the page, so it follows the window. The page follows its container. */
 const isWide = useBreakpoints(breakpointsTailwind).greaterOrEqual('lg')
 
 const calendarProps = computed(() => ({
@@ -141,98 +143,107 @@ const hint = computed(() => {
     </span>
   </DefineFareDay>
 
-  <div class="mx-auto flex max-w-4xl flex-col gap-6 p-4 sm:p-8">
-    <header class="flex flex-col gap-1">
-      <h1 class="text-xl font-semibold text-bold">
-        Where to next?
-      </h1>
-      <p class="text-sm text-muted">
-        From Tokyo (HND). The fares are made up.
-      </p>
-    </header>
+  <div class="@container">
+    <div class="mx-auto flex max-w-4xl flex-col gap-6 p-4 @3xl:p-8">
+      <header class="flex flex-col gap-1">
+        <h1 class="text-xl font-semibold text-bold">
+          Where to next?
+        </h1>
+        <p class="text-sm text-muted">
+          From Tokyo (HND). The fares are made up.
+        </p>
+      </header>
 
-    <section aria-label="Flight search" class="flex flex-col gap-4 rounded-xl border border-ring bg-surface p-4 shadow-sm">
-      <fieldset class="flex gap-4 text-sm">
-        <legend class="sr-only">
-          Trip type
-        </legend>
-        <Radio
-          v-for="{ value, label } in TRIP_TYPES" :key="value"
-          v-model="tripType" name="trip-type" :value :label
-        />
-      </fieldset>
+      <section aria-label="Flight search" class="flex flex-col gap-4 rounded-xl border border-ring bg-surface p-4 shadow-sm">
+        <fieldset class="flex gap-4 text-sm">
+          <legend class="sr-only">
+            Trip type
+          </legend>
+          <Radio
+            v-for="{ value, label } in TRIP_TYPES" :key="value"
+            v-model="tripType" name="trip-type" :value :label
+          />
+        </fieldset>
 
-      <div class="grid gap-3 md:grid-cols-[14rem_1fr]">
-        <!-- destination -->
-        <div class="flex flex-col gap-1">
-          <label for="destination" class="text-xs text-muted">Destination</label>
-          <Select id="destination" v-model="routeId" :items="ROUTES" item-label="city" item-value="id" class="w-full" />
-        </div>
-
-        <!-- dates -->
-        <Popover v-model:open="isOpen" placement="bottom-end" slot-name="trip-dates">
-          <div class="flex items-end gap-2">
-            <div v-for="field in fields" :key="field.name" class="flex min-w-0 flex-1 flex-col gap-1">
-              <span :id="`${field.name}-label`" class="text-xs text-muted">{{ field.label }}</span>
-              <button
-                :id="field.name" type="button" class="trip-date inputtext flex items-center gap-2 text-left whitespace-nowrap"
-                aria-haspopup="dialog" :aria-expanded="isOpen" :aria-labelledby="`${field.name}-label ${field.name}`"
-                :data-active="activeField === field.name || undefined"
-                @click="openFor(field.name)"
-              >
-                <Icon name="ph:calendar-blank" class="shrink-0 text-muted" aria-hidden="true" />
-                <span :class="{ 'text-muted': !field.date }">
-                  {{ field.date ? dayFormat.format(field.date) : 'Choose a day' }}
-                </span>
-                <span v-if="field.date" class="ml-auto hidden text-xs text-muted tabular-nums sm:inline">
-                  {{ money.format(fareOf(field.date)) }}
-                </span>
-              </button>
-            </div>
+        <div class="grid gap-3 @3xl:grid-cols-[14rem_1fr]">
+          <!-- destination -->
+          <div class="flex flex-col gap-1">
+            <label for="destination" class="text-xs text-muted">Destination</label>
+            <Select id="destination" v-model="routeId" :items="ROUTES" item-label="city" item-value="id" class="w-full" />
           </div>
 
-          <template #popover="{ dismiss }">
-            <div v-trap-focus.manual.no-restore role="dialog" aria-label="Trip dates" class="flex flex-col *:first:self-center">
-              <Calendar
-                v-if="isRoundTrip"
-                ref="calendarRef"
-                v-model="roundTrip"
-                v-model:pending-start="pendingStart"
-                mode="range"
-                span-unavailable
-                v-bind="calendarProps"
-                @select="dismiss()"
-              >
-                <template #day="{ day }">
-                  <FareDay :day />
-                </template>
-              </Calendar>
-              <Calendar v-else ref="calendarRef" v-model="oneWay" v-bind="calendarProps" @select="dismiss()">
-                <template #day="{ day }">
-                  <FareDay :day />
-                </template>
-              </Calendar>
-
-              <footer class="flex items-center justify-between gap-4 border-t border-ring px-4 py-2 text-xs text-muted">
-                <span>{{ hint }}</span>
-                <Button class="btn-text btn-sm shrink-0" label="Clear" @click="clear" />
-              </footer>
+          <!-- dates -->
+          <Popover v-model:open="isOpen" placement="bottom-end" slot-name="trip-dates">
+            <div class="flex flex-col gap-2 @[22rem]:flex-row">
+              <div v-for="field in fields" :key="field.name" class="flex min-w-0 flex-1 flex-col gap-1">
+                <span :id="`${field.name}-label`" class="text-xs text-muted">{{ field.label }}</span>
+                <button
+                  :id="field.name" type="button" class="trip-date inputtext flex items-center gap-2 text-left whitespace-nowrap"
+                  aria-haspopup="dialog" :aria-expanded="isOpen" :aria-labelledby="`${field.name}-label ${field.name}`"
+                  :data-active="activeField === field.name || undefined"
+                  @click="openFor(field.name)"
+                >
+                  <Icon name="ph:calendar-blank" class="shrink-0 text-muted" aria-hidden="true" />
+                  <span :class="{ 'text-muted': !field.date }">
+                    {{ field.date ? dayFormat.format(field.date) : 'Choose a day' }}
+                  </span>
+                  <span v-if="field.date" class="ml-auto hidden text-xs text-muted tabular-nums @lg:inline">
+                    {{ money.format(fareOf(field.date)) }}
+                  </span>
+                </button>
+              </div>
             </div>
-          </template>
-        </Popover>
-      </div>
-    </section>
 
-    <!-- result -->
-    <section aria-live="polite" class="text-sm">
-      <p v-if="fields.every(field => field.date)" class="flex items-baseline gap-2">
-        <span class="text-lg font-semibold text-bold tabular-nums">{{ money.format(total) }}</span>
-        <span class="text-muted">Tokyo to {{ route.city }}, {{ isRoundTrip ? 'there and back' : 'one way' }}</span>
-      </p>
-      <p v-else class="text-muted">
-        Choose your dates to see the fare. The green fares are the low ones.
-      </p>
-    </section>
+            <template #popover="{ dismiss }">
+              <!-- In a short window the Calendar scrolls and the footer stays. -->
+              <div
+                v-trap-focus.manual.no-restore role="dialog" aria-label="Trip dates"
+                class="popover-fit"
+              >
+                <!-- calendar -->
+                <div ref="scrollBoxRef" class="flex min-h-0 scrollbar-thin overflow-x-hidden overflow-y-auto overscroll-contain *:mx-auto *:shrink-0">
+                  <Calendar
+                    v-if="isRoundTrip"
+                    ref="calendarRef"
+                    v-model="roundTrip"
+                    v-model:pending-start="pendingStart"
+                    mode="range"
+                    span-unavailable
+                    v-bind="calendarProps"
+                    @select="dismiss()"
+                  >
+                    <template #day="{ day }">
+                      <FareDay :day />
+                    </template>
+                  </Calendar>
+                  <Calendar v-else ref="calendarRef" v-model="oneWay" v-bind="calendarProps" @select="dismiss()">
+                    <template #day="{ day }">
+                      <FareDay :day />
+                    </template>
+                  </Calendar>
+                </div>
+
+                <footer class="flex shrink-0 items-center justify-between gap-4 border-t border-ring px-4 py-2 text-xs text-muted">
+                  <span>{{ hint }}</span>
+                  <Button class="btn-text btn-sm shrink-0" label="Clear" @click="clear" />
+                </footer>
+              </div>
+            </template>
+          </Popover>
+        </div>
+      </section>
+
+      <!-- result -->
+      <section aria-live="polite" class="text-sm">
+        <p v-if="fields.every(field => field.date)" class="flex items-baseline gap-2">
+          <span class="text-lg font-semibold text-bold tabular-nums">{{ money.format(total) }}</span>
+          <span class="text-muted">Tokyo to {{ route.city }}, {{ isRoundTrip ? 'there and back' : 'one way' }}</span>
+        </p>
+        <p v-else class="text-muted">
+          Choose your dates to see the fare. The green fares are the low ones.
+        </p>
+      </section>
+    </div>
   </div>
 </template>
 

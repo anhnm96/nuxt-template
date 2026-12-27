@@ -1,5 +1,6 @@
 import { resolve } from 'node:path'
-import { defineCollection, defineContentConfig } from '@nuxt/content'
+import { defineCollection, defineContentConfig, z } from '@nuxt/content'
+import { EXAMPLES } from './app/utils/docsExamples'
 
 // The docs read README.md and DESIGN.md where they sit, next to the component.
 // `cwd` points outside `content/`, so nothing is copied.
@@ -35,6 +36,12 @@ export default defineContentConfig({
     adr: defineCollection({
       type: 'page',
       source: { cwd: resolve(repoRoot, 'docs/adr'), include: '*.md' },
+    }),
+    // The source code of each Example. A hook in nuxt.config.ts makes it a code block.
+    example: defineCollection({
+      type: 'page',
+      source: EXAMPLES.map(({ name }) => ({ cwd: resolve(repoRoot, 'app/pages/playground'), include: `${name}.vue` })),
+      schema: z.object({ rawbody: z.string() }),
     }),
   },
 })

@@ -3,11 +3,11 @@ import { expect, test } from '@nuxt/test-utils/playwright'
 
 /** What the lists do with real focus, colors and transitions, which happy-dom does not have. */
 
-const activeLabel = (page: Page) => page.locator('.list-popup [data-active]').textContent()
+const activeLabel = (page: Page) => page.locator('.popover-fit [data-active]').textContent()
 
 async function openSelect(page: Page, id: string) {
   await page.locator(id).click()
-  await page.locator('.list-popup [role="listbox"]').waitFor()
+  await page.locator('.popover-fit [role="listbox"]').waitFor()
   // The enter transition scales the popup, which moves the target of a press.
   await page.waitForTimeout(400)
 }
@@ -23,8 +23,8 @@ test.describe('a press beside the Rows of a Select keeps the keyboard', () => {
       await goto('/playground/select', { waitUntil: 'hydration' })
       await openSelect(page, '#t-group')
       const before = await activeLabel(page)
-      await page.locator(`.list-popup ${selector}`).first().click({ position })
-      await expect(page.locator('.list-popup input')).toBeFocused()
+      await page.locator(`.popover-fit ${selector}`).first().click({ position })
+      await expect(page.locator('.popover-fit input')).toBeFocused()
       await page.keyboard.press('ArrowDown')
       expect(await activeLabel(page)).not.toBe(before)
     })
@@ -71,6 +71,6 @@ test('an Autocomplete keeps its text while the popup fades', async ({ page, goto
   await page.keyboard.press('Tab')
   // The Label is back, and with it every Option.
   await expect(page.locator('#t-prefilled')).not.toHaveValue('zzz')
-  await expect(page.locator('.list-popup')).toHaveText('No results')
-  await expect(page.locator('.list-popup [role="option"]')).toHaveCount(0)
+  await expect(page.locator('.popover-fit')).toHaveText('No results')
+  await expect(page.locator('.popover-fit [role="option"]')).toHaveCount(0)
 })

@@ -780,3 +780,9 @@ _Avoid_: Doc page, component docs
 A Playground page mounted inside a Component Page. It is the existing bench page for the
 component, not a curated example. Pages that only type-check (`*-types.vue`) are never a Demo.
 _Avoid_: Example, sandbox, story
+
+**Example**:
+A Playground page that solves one realistic task with the base components. The Docs Site shows it
+with its source, at a route such as `/docs/examples/flight-search`, and the Demo tab of each
+component that it teaches links to it. It is made to be read, not to be copied unchanged.
+_Avoid_: Block, recipe, Demo (that is the bench page of one component)

@@ -167,19 +167,10 @@
   content: '';
 }
 
-/*
- * The popup is no higher than the space that the viewport has for it, less the borders of the
- * surface. The list then shrinks and scrolls, and the search field stays in view.
- */
-.list-popup {
-  @apply flex flex-col;
-  max-height: calc(var(--available-height, 100vh) - 2px);
-}
-
 .select-list {
   /* `relative` makes the list the `offsetParent` of its Options. See `rowTopIn`. */
   @apply relative flex max-h-64 flex-col overflow-y-auto overscroll-contain p-1 select-none;
-  min-width: var(--trigger-width, 0px);
+  min-width: max(var(--trigger-width, 0px), 180px);
   max-width: 25rem;
 }
 

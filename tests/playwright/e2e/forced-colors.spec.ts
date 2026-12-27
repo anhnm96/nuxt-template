@@ -147,11 +147,11 @@ test('shows the Active Option and the tick', async ({ page, goto }) => {
   await goto('/playground/select', { waitUntil: 'hydration' })
   await page.locator('#t-basic').click()
   await page.keyboard.press('Enter')
-  await page.locator('.list-popup').waitFor({ state: 'detached' })
+  await page.locator('.popover-fit').waitFor({ state: 'detached' })
   await page.locator('#t-basic').click()
 
-  await expect(page.locator('.list-popup [data-active]')).toHaveCSS('outline-style', 'solid')
-  expect(await backgroundOf(page.locator('.list-popup .select-option-check .iconify'))).not.toBe(await backgroundOf(page.locator('.popover')))
+  await expect(page.locator('.popover-fit [data-active]')).toHaveCSS('outline-style', 'solid')
+  expect(await backgroundOf(page.locator('.popover-fit .select-option-check .iconify'))).not.toBe(await backgroundOf(page.locator('.popover')))
 })
 
 test('shows a checked checkbox of a Listbox', async ({ page, goto }) => {

@@ -96,6 +96,12 @@ export default defineNuxtConfig({
         pages.splice(pages.indexOf(page), 1)
       })
     },
+    // Content has no parser for `.vue`, so the source of an Example becomes a Markdown code block.
+    // The hook replaces `file` and does not change it, because `rawbody` must stay the real source.
+    'content:file:beforeParse': function (ctx) {
+      if (ctx.collection.name !== 'example') return
+      ctx.file = { ...ctx.file, extension: '.md', body: `~~~~~~vue\n${ctx.file.body}\n~~~~~~` }
+    },
   },
   components: [
     {

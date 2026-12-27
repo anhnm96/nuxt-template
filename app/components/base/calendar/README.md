@@ -186,7 +186,8 @@ can change the return of a trip that is under way.
 > gets it as `isOutOfReach`. With `span-unavailable`, so is a refused day inside a selected range that is
 > still allowed. To hide the price of a day without a flight, ask your own function and not `isUnavailable`.
 
-Worked examples are in `pages/playground/flight-search.vue` and `pages/playground/stay-booking.vue`.
+Worked examples are the [flight search](../../../pages/playground/flight-search.vue) and the
+[stay booking](../../../pages/playground/stay-booking.vue).
 
 ## Several months
 

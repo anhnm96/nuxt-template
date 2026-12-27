@@ -42,7 +42,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="list-popup" data-slot="select-popup" @mousedown="keepFocus">
+  <div class="popover-fit" data-slot="select-popup" @mousedown="keepFocus">
     <!-- search -->
     <SelectSearch v-if="ctx.searchable.value">
       <template v-if="$slots.search" #default="slotProps">

@@ -3,6 +3,7 @@
 // also read correctly on disk and on GitHub.
 
 import type { MinimarkNode } from './minimark'
+import { findExample } from './docsExamples'
 
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i
 
@@ -54,6 +55,9 @@ export function rewriteDocsHref(href: string, fromDir: string): string | null | 
   if (composable && DOCUMENTED_COMPOSABLES[composable[1]!]) {
     return `/docs/composables/${DOCUMENTED_COMPOSABLES[composable[1]!]}${hash}`
   }
+
+  const playground = path.match(/(?:^|\/)pages\/playground\/([^/]+)\.vue$/)
+  if (playground && findExample(playground[1]!)) return `/docs/examples/${playground[1]}${hash}`
 
   const parts = resolvePath(fromDir, path)
   const file = parts.at(-1)?.replace(/\.md$/, '')
