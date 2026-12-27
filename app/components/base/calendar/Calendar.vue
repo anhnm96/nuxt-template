@@ -7,6 +7,7 @@ import CalendarHeader from './CalendarHeader.vue'
 import CalendarPanel from './CalendarPanel.vue'
 import { provideCalendarContext } from './context'
 import { useCalendar } from './useCalendar'
+import { isValidDate } from './utils'
 
 /** What `v-model` carries. `mode` is a string prop, so no Boolean-casting trap — see ADR-0006. */
 type CalendarModel<Mode extends CalendarMode> = Mode extends 'multiple'
@@ -147,6 +148,13 @@ defineExpose({
    * focus by itself; see DESIGN.md, "Handing focus to a popover wrapper".
    */
   focus: calendar.focusTabStop,
+  /**
+   * Goes to the month of a date, and gives the tab stop back to the selection. A wrapper with two fields calls
+   * this when the user goes from one field to the other. A parent that sets `visibleDate` changes that instead.
+   */
+  showDate: (date: Date) => {
+    if (isValidDate(date)) calendar.follow([date])
+  },
 })
 </script>
 

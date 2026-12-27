@@ -129,7 +129,8 @@ const show = (value: Date | undefined) => value ? value.toString() : 'undefined'
       </h2>
       <p class="text-sm opacity-70">
         From the start field, the next two picks are the start and the end. From the end field, one
-        pick changes the end. Close the popover after one pick: the fields show the old range again.
+        pick changes the end. Pick only a new start and close the popover: the start stays when the old
+        end fits it. With no such end, the fields show the old range again.
       </p>
       <DateRangePicker v-model="stay" :min-date="today" aria-label="Stay" />
       <p class="text-sm opacity-70">

@@ -544,6 +544,46 @@ describe('a start from the parent', () => {
     expect(drawn(wrapper)).toBe('9 single')
   })
 
+  /** A form that has two date fields, and keeps the end when the user picks another start. */
+  describe('that is a pick, and that the parent takes into its range at once', () => {
+    const last = new Date(2027, 2, 4)
+
+    function mountForm() {
+      const wrapper = mountRange({
+        'modelValue': [sep(9), last],
+        'onUpdate:pendingStart': (start: Date | null) =>
+          start && wrapper.setProps({ modelValue: [start, last], pendingStart: start }),
+      })
+      return wrapper
+    }
+
+    it.each([9, 11])('keeps the page and the tab stop, and draws the range up to the old end (%s)', async (number) => {
+      const wrapper = mountForm()
+      await pick(wrapper, number)
+      expect(monthOf(wrapper)).toBe('September 2026')
+      expect(tabStopOf(wrapper)!.text()).toBe(String(number))
+      expect(drawn(wrapper)).toMatch(new RegExp(`^${number} start, .*, 30 middle`))
+
+      // A pointer that still rests on the start does not move the preview.
+      await day(wrapper, number).trigger('pointermove')
+      expect(drawn(wrapper)).toMatch(/ 30 middle/)
+      await day(wrapper, 20).trigger('pointermove')
+      expect(drawn(wrapper)).toMatch(/ 20 end$/)
+    })
+
+    it.each([9, 11])('is not there for Escape to undo (%s)', async (number) => {
+      const wrapper = mountForm()
+      await pick(wrapper, number)
+      const outside = vi.fn()
+      wrapper.element.parentElement!.addEventListener('keydown', outside)
+      const before = drawn(wrapper)
+      await press(wrapper, 'Escape')
+      expect(outside).toHaveBeenCalledOnce()
+      // The wrapper shows the Calendar for a moment more while it closes.
+      expect(drawn(wrapper)).toBe(before)
+    })
+  })
+
   it('is no pick when the parent gives a day that the user picked before', async () => {
     const wrapper = mountRange({
       'modelValue': [sep(9), sep(12)],
@@ -600,6 +640,18 @@ describe('a start from the parent', () => {
     await pick(wrapper, 20)
     expect(wrapper.emitted('update:modelValue')).toEqual([[sep(20)]])
   })
+})
+
+it('goes to the month of a date that the wrapper asks for, and not to an Invalid Date', async () => {
+  const wrapper = mountRange({ modelValue: [sep(9), new Date(2026, 11, 4)] })
+  ;(wrapper.vm as any).showDate(new Date(2026, 11, 4))
+  await flushPromises()
+  expect(monthOf(wrapper)).toBe('December 2026')
+  expect(tabStopOf(wrapper)!.text()).toBe('4')
+  ;(wrapper.vm as any).showDate(new Date(Number.NaN))
+  await press(wrapper, 'ArrowRight')
+  expect(monthOf(wrapper)).toBe('December 2026')
+  expect(tabStopOf(wrapper)!.text()).toBe('5')
 })
 
 describe('a range from outside', () => {

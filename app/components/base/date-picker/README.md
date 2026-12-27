@@ -49,10 +49,15 @@ The `Date` that the user did not change is then the same object as before.
 | --- | --- |
 | opens the popover from the start field | the next two picks are the start and the end |
 | opens it from the end field | one pick changes the end; without a start, two picks as above |
-| has picked only a start | the end field is empty, and `v-model` does not change |
+| picks a start on or before the end | the start changes at once, the end stays, and the next pick is another end |
+| picks a start and no end fits it | the end field is empty, and `v-model` does not change until there is an end |
+| goes from one field to the other | the Calendar shows the date of that field |
 | closes the popover before there is an end | both fields show the range of the model again |
 | types in a field | only that date changes |
-| types an end after a new start from the Calendar | both dates change |
+| types an end for a start that waits for one | both dates change |
+
+When the user picks both dates, `v-model` can thus change two times. A page that sends a request for each change
+sends one for the new start with the old end too, as it does for typed dates.
 
 The field that gets the next pick has a highlighted border. The Calendar shows two months when the window is
 at least 768px wide, and one month below that. What each pick does is in the

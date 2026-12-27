@@ -105,7 +105,7 @@ fire for it and the popover stayed open.
 
 `DateRangePicker` has one `v-model` with `{ start, end }`, and not `v-model:start` and `v-model:end`.
 
-A pick in the Calendar changes both dates. With two models that is two events, and after the first one the
+A pick in the Calendar can change both dates. With two models that is two events, and after the first one the
 parent has the new start with the old end. A parent that compares the dates then reports an error that the
 user did not make. A third event for both dates avoids that, and makes a worse trap: a page that binds only
 the two models gets the typed dates, and loses each pick without an error.
@@ -114,10 +114,34 @@ A parent may have to know which date is new, for example to round only that one.
 period therefore keeps its `Date` object, and `===` answers the question. The Calendar gives both dates of a
 range as new objects at midnight, so without this rule a pick of the end also removes the time of the start.
 
-The start that the user picks first is not in the model. The end field is empty meanwhile, because the old end
-is no longer true. The model still has the old range, so a popover that closes too early brings it back.
+### A new start keeps the end
 
-The picker keeps that new start apart from the field that the user is in, and derives the Pending Start of the
+A picked start that the old end fits changes the model at once, and the next pick is another end. The first
+version emptied the end field after each new start, as ui-sdk does. The user then had to pick the same end again,
+although a typed start and a pick from the end field each change only one date.
+
+The end field cannot show the old end without that change. The two fields then show a finished range that the
+page does not have, and a click outside removes the start again. So a field with a date always has the date of
+the model, and an empty end field says that the range is not finished.
+
+When no end fits the start, the start is not in the model and the end field is empty. The model still has the old
+range, so a popover that closes too early brings it back. The picker does not take the start as the end too, and
+does not move the end by the same number of days: the user chose neither of them. It does not give a start after
+the end as a typed one does, because a click must not make an error.
+
+The focus and the page stay on the picked day until the user goes to a field. The Calendar then shows the date of
+that field. When the user pages to another month and comes back to the same field, the page does not change.
+
+The picker does not move the focus to the end field by itself, although the user could then type the end over its
+selected text. After `Enter` on a day, the arrow keys would no longer be in the grid. A phone would open its
+keyboard over the Calendar. And a click from a screen reader looks like one from a mouse.
+
+The cost is one more change for a user who picks both dates, and no undo: `Escape` closes the popover and leaves
+the new start, as it does for a typed one.
+
+### A start that waits for its end
+
+The picker keeps that start apart from the field that the user is in, and derives the Pending Start of the
 Calendar from the two. The first version had one ref for both. The Calendar drops the Pending Start when the
 range changes, so a typed end also lost the field. The picker put it back one tick later, and each typed end
 drew every day again without need.

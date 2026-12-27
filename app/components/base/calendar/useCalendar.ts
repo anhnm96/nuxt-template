@@ -163,14 +163,18 @@ export function useCalendar(options: UseCalendarOptions) {
 
   /** The Pending Start that the user picked here. Any other one comes from the parent. */
   const pickedKey = ref<MaybeNull<number>>(null)
+  const isPicked = computed(() => startKey.value !== null && startKey.value === pickedKey.value)
 
   /**
    * The end that the next pick replaces, as a number of `period`. The parent gives the start of the
    * selected Date Range when the user changes only its end. A start that the user picks here begins
-   * another Range, and replaces no end.
+   * another Range and replaces no end, unless the parent takes it into its own Range. See DESIGN.md,
+   * "A start from the parent is not a pick".
    */
   const replacedEnd = computed(() => {
-    if (startKey.value === null || startKey.value === pickedKey.value) return null
+    if (startKey.value === null) return null
+    // Such a parent gives the same `Date` object in both models. The day alone does not tell this.
+    if (isPicked.value && startDate.value !== selectedDates.value[0]) return null
     // With an empty model, the smallest number is `Infinity`.
     return Math.min(...modelKeys.value) === startKey.value ? Math.max(...modelKeys.value) : null
   })
@@ -256,13 +260,13 @@ export function useCalendar(options: UseCalendarOptions) {
     onVisibleDateChange(new Date(localVisibleDate.value))
   }
 
-  function showDate(date: Date) {
+  function pageTo(date: Date) {
     if (!isVisible(date)) setVisibleDate(firstMonthFor(date))
   }
 
   if (replacedEnd.value !== null) {
     const end = periodStart(replacedEnd.value, props.period)
-    // Not `showDate`, which reports a page by the user.
+    // Not `pageTo`, which reports a page by the user.
     if (!isVisible(end)) localVisibleDate.value = firstMonthFor(end)
   }
   // #endregion page
@@ -535,7 +539,10 @@ export function useCalendar(options: UseCalendarOptions) {
     const range = selectedRange.value
     if (!range || openStart.value === null) return range
     const key = hovered.value ?? cursor.value
-    if (key === null && replacedEnd.value !== null) return { first: range.first, last: replacedEnd.value }
+    // A pick leaves the cursor on the start, and a click often moves the pointer a little. Neither one moves
+    // the preview.
+    const isAtRest = key === null || key === pickedKey.value
+    if (isAtRest && replacedEnd.value !== null) return { first: range.first, last: replacedEnd.value }
     if (key === null || key <= range.first) return range
     const cell = grids.value.flat().flatMap(row => row.cells).find(cell => cell?.key === key)
     const canEnd = cell && !cell.isDisabled && !cell.refusal
@@ -623,9 +630,9 @@ export function useCalendar(options: UseCalendarOptions) {
     // Alt+ArrowLeft is "back" in the browser, and Ctrl or Command with a key is a shortcut.
     if (event.altKey || event.ctrlKey || event.metaKey) return
     if (event.key === 'Escape') {
-      // With a start from the parent, the user has no pick to undo here.
-      const isPicked = startKey.value !== null && startKey.value === pickedKey.value
-      if (isPicked || !isTerminal.value) {
+      // The user has no pick to undo when the start came from the parent, or when the parent took it.
+      const canUndo = isPicked.value && replacedEnd.value === null
+      if (canUndo || !isTerminal.value) {
         // A `Popover` around the Calendar closes on Escape. One key must not do both.
         event.stopPropagation()
         event.preventDefault()
@@ -633,8 +640,11 @@ export function useCalendar(options: UseCalendarOptions) {
       if (!isTerminal.value) {
         setVisibleDate(returnDate())
         setView(props.period)
-      } else if (startKey.value !== null) {
+      } else if (canUndo) {
         dropStart()
+      } else if (startKey.value !== null) {
+        // Not `dropStart`, which forgets the pick. The preview would then move while the wrapper closes.
+        pendingStart.value = null
       }
       return
     }
@@ -687,7 +697,7 @@ export function useCalendar(options: UseCalendarOptions) {
     // A second pick of the Selected period writes nothing; a wrapper still closes on it.
     if (!wasSelected) model.value = dateOf(key)
     // An Outside Day brings its own month, so the new selection does not stay dimmed.
-    showDate(dateOf(key))
+    pageTo(dateOf(key))
     onSelect(dateOf(key))
   }
 
@@ -700,14 +710,14 @@ export function useCalendar(options: UseCalendarOptions) {
     if (start === null || key < start) {
       pickedKey.value = key
       pendingStart.value = dateOf(key)
-      showDate(dateOf(key))
+      pageTo(dateOf(key))
       return
     }
     const [first, last] = selectedDates.value
     const isSameRange = isSamePeriod(first, dateOf(start), props.period) && isSamePeriod(last, dateOf(key), props.period)
     if (!isSameRange) model.value = [dateOf(start), dateOf(key)]
     dropStart()
-    showDate(dateOf(key))
+    pageTo(dateOf(key))
     onSelect(dateOf(key))
   }
 
@@ -750,13 +760,14 @@ export function useCalendar(options: UseCalendarOptions) {
     if (!dates.some(date => periodNumber(date, view.value) === cursor.value)) setCursor(null)
     paging = null
     // From the prop: a parent that owns the Visible Date also decides when it follows.
-    if (props.visibleDate === undefined && !dates.some(isVisible)) showDate(dates[0]!)
+    if (props.visibleDate === undefined && !dates.some(isVisible)) pageTo(dates[0]!)
   }
 
   watch([modelDays, startKey], ([days, start], [lastDays, lastStart]) => {
     if (start !== pickedKey.value) pickedKey.value = null
     if (start !== null && start !== lastStart) {
-      follow([periodStart(replacedEnd.value ?? start, props.period)])
+      // After a pick, the page and the tab stop stay on the start.
+      follow([periodStart(pickedKey.value ?? replacedEnd.value ?? start, props.period)])
     } else if (days !== lastDays) {
       // A Range from outside, such as a preset, ends the one that the user is picking.
       if (start !== null) dropStart()
@@ -798,6 +809,7 @@ export function useCalendar(options: UseCalendarOptions) {
     pageBy,
     handleKeydown,
     focusTabStop,
+    follow,
   }
 }
 

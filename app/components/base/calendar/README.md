@@ -140,6 +140,10 @@ const departure = computed(() => start.value ?? trip.value?.[0])
 </template>
 ```
 
+A parent can also put a picked start into `v-model` at once, together with the end that it has. Give the same `Date`
+object as `pendingStart` and as the first date of `v-model`. The next pick is then another end, and `Escape` has no
+start to drop.
+
 A range with an Invalid Date as one end, such as `new Date('')` from an empty field, shows as no range.
 
 A change of `v-model` from outside, such as a preset, ends the range that the user is picking: `pendingStart`
@@ -261,6 +265,9 @@ mode it fires for the end and not for the start. A wrapper that closes after a p
 
 `focus()` moves focus to the tab stop: the selected day, else today, else the first day in bounds. A
 wrapper calls it when the user asks to enter the grid; the Calendar never takes focus by itself.
+
+`showDate(date)` goes to the month of a date, and gives the tab stop back to the selection. A wrapper with two
+fields calls it when the user goes from one field to the other. With `visible-date`, change that prop instead.
 
 ### Bounds vs `isDateUnavailable`
 

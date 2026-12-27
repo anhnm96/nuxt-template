@@ -58,6 +58,8 @@ const texts = (wrapper: VueWrapper) => wrapper.findAll<HTMLInputElement>('input'
 const aim = (wrapper: VueWrapper) => wrapper.findAll('input').findIndex(input => input.attributes('data-active'))
 const isOpen = (wrapper: VueWrapper) => field(wrapper, START).attributes('aria-expanded') === 'true'
 const drawn = () => [...document.querySelectorAll('.calendar [data-range]')].map(cell => cell.textContent!.trim()).join(' ')
+/** The month that the Calendar shows. */
+const month = () => document.querySelector('.calendar [role="grid"]')!.getAttribute('aria-label')
 
 /** A user who clicks in a field also gives it the focus. */
 async function click(wrapper: VueWrapper, index: number) {
@@ -86,22 +88,85 @@ async function press(target: Element, key: string) {
 }
 
 describe('picking from the start field', () => {
-  it('changes both dates at once, and closes', async () => {
+  it('changes the start at once, and asks for the end', async () => {
     const wrapper = mountPicker()
     await click(wrapper, START)
     expect(aim(wrapper)).toBe(START)
     expect(drawn()).toBe('9 10 11 12')
 
+    await pick(10)
+    expect(changes(wrapper)).toEqual([{ start: sep(10), end: endOfDay(sep(12)) }])
+    expect(texts(wrapper)).toEqual(['2026.09.10', '2026.09.12'])
+    expect(aim(wrapper)).toBe(END)
+    expect(drawn()).toBe('10 11 12')
+
+    await pick(25)
+    expect(changes(wrapper)[1]).toEqual({ start: sep(10), end: sep(25) })
+    expect(isOpen(wrapper)).toBe(false)
+  })
+
+  it('changes nothing for the same start, and asks for the end', async () => {
+    const wrapper = mountPicker()
+    await click(wrapper, START)
+    await pick(9)
+    expect(changes(wrapper)).toEqual([])
+    expect(aim(wrapper)).toBe(END)
+    expect(drawn()).toBe('9 10 11 12')
+  })
+
+  it('keeps an end on the same day, also when its time is earlier', async () => {
+    const wrapper = mountPicker({ modelValue: { start: new Date(2026, 8, 9, 15, 42), end: sep(9) } })
+    await click(wrapper, START)
+    await pick(9)
+    expect(texts(wrapper)).toEqual(['2026.09.09', '2026.09.09'])
+  })
+
+  it('stays on the picked day, also when the end is in another month', async () => {
+    const wrapper = mountPicker({ modelValue: { start: sep(9), end: new Date(2027, 2, 4) } })
+    await click(wrapper, START)
+    await pick(10)
+    expect(month()).toBe('September 2026')
+    expect(activeLabel()).toBe('Thursday, September 10, 2026, selected, start of the range')
+  })
+
+  it('shows the old end when the user then goes to the end field', async () => {
+    const wrapper = mountPicker({ modelValue: { start: sep(9), end: new Date(2027, 2, 4) } })
+    await click(wrapper, START)
+    await pick(10)
+    await click(wrapper, END)
+    expect(month()).toBe('March 2027')
+    await press(field(wrapper, END).element, 'ArrowDown')
+    expect(activeLabel()).toBe('Thursday, March 4, 2027, end of the range')
+  })
+
+  it('completes a range that has only an end', async () => {
+    const wrapper = mountPicker({ modelValue: { end: sep(12) } })
+    await click(wrapper, START)
+    await pick(9)
+    expect(changes(wrapper)).toEqual([{ start: sep(9), end: sep(12) }])
+  })
+
+  it('waits for an end after a start that is later than the old one', async () => {
+    const wrapper = mountPicker()
+    await click(wrapper, START)
     await pick(20)
     expect(changes(wrapper)).toEqual([])
     expect(aim(wrapper)).toBe(END)
-    // The old end is not true any more.
     expect(texts(wrapper)).toEqual(['2026.09.20', 'YYYY.MM.DD'])
 
     await pick(25)
     expect(changes(wrapper)).toEqual([{ start: sep(20), end: sep(25) }])
     expect(texts(wrapper)).toEqual(['2026.09.20', '2026.09.25'])
     expect(isOpen(wrapper)).toBe(false)
+  })
+
+  it('shows the old end again when the next pick is a start before it', async () => {
+    const wrapper = mountPicker()
+    await click(wrapper, START)
+    await pick(20, 10)
+    expect(changes(wrapper)).toEqual([{ start: sep(10), end: endOfDay(sep(12)) }])
+    expect(texts(wrapper)).toEqual(['2026.09.10', '2026.09.12'])
+    expect(aim(wrapper)).toBe(END)
   })
 
   it('gives the old dates back when the popover closes before there is an end', async () => {
@@ -114,12 +179,25 @@ describe('picking from the start field', () => {
     expect(changes(wrapper)).toEqual([])
   })
 
-  it('empties the end field also for the same start', async () => {
+  it('asks for the start again when Escape drops a start with no end', async () => {
     const wrapper = mountPicker()
     await click(wrapper, START)
-    await pick(9)
-    expect(drawn()).toBe('9')
-    expect(texts(wrapper)).toEqual(['2026.09.09', 'YYYY.MM.DD'])
+    await pick(20)
+    await press(document.activeElement!, 'Escape')
+    expect(texts(wrapper)).toEqual(['2026.09.09', '2026.09.12'])
+    expect(aim(wrapper)).toBe(START)
+    await press(document.activeElement!, 'Escape')
+    expect(isOpen(wrapper)).toBe(false)
+  })
+
+  it('drops a start with no end also when the typed one is that day', async () => {
+    const wrapper = mountPicker({ modelValue: { start: sep(20), end: sep(12) } })
+    await click(wrapper, START)
+    await pick(20)
+    expect(texts(wrapper)).toEqual(['2026.09.20', 'YYYY.MM.DD'])
+    await press(document.activeElement!, 'Escape')
+    expect(texts(wrapper)).toEqual(['2026.09.20', '2026.09.12'])
+    expect(isOpen(wrapper)).toBe(true)
   })
 
   it('closes also when the range is the same', async () => {
@@ -147,7 +225,7 @@ describe('picking from the end field', () => {
     const wrapper = mountPicker({ modelValue: { start: new Date(2026, 2, 1), end: endOfDay(sep(12)) } })
     field(wrapper, END).element.focus()
     await press(field(wrapper, END).element, 'ArrowDown')
-    expect(document.querySelector('.calendar [role="grid"]')!.getAttribute('aria-label')).toBe('September 2026')
+    expect(month()).toBe('September 2026')
     expect(activeLabel()).toBe('Saturday, September 12, 2026, end of the range')
     expect(drawn()).toMatch(/ 12$/)
   })
@@ -160,16 +238,17 @@ describe('picking from the end field', () => {
     expect(isOpen(wrapper)).toBe(false)
   })
 
-  it('takes an earlier day as a new start, and asks for the start again after Escape', async () => {
+  it('takes an earlier day as a new start, and asks for the end again', async () => {
     const wrapper = mountPicker()
     await click(wrapper, END)
     await pick(5)
-    expect(texts(wrapper)).toEqual(['2026.09.05', 'YYYY.MM.DD'])
-    await press(document.activeElement!, 'Escape')
-    expect(texts(wrapper)).toEqual(['2026.09.09', '2026.09.12'])
-    expect(aim(wrapper)).toBe(START)
+    expect(changes(wrapper)).toEqual([{ start: sep(5), end: endOfDay(sep(12)) }])
+    expect(texts(wrapper)).toEqual(['2026.09.05', '2026.09.12'])
+    expect(aim(wrapper)).toBe(END)
+    expect(drawn()).toBe('5 6 7 8 9 10 11 12')
     await press(document.activeElement!, 'Escape')
     expect(isOpen(wrapper)).toBe(false)
+    expect(texts(wrapper)).toEqual(['2026.09.05', '2026.09.12'])
   })
 
   it('returns the focus to this field, also when the start field opened the popover', async () => {
@@ -198,6 +277,54 @@ describe('picking from the end field', () => {
     expect(texts(wrapper)).toEqual(['2026.09.20', 'YYYY.MM.DD'])
     await pick(25)
     expect(changes(wrapper)).toEqual([{ start: sep(20), end: sep(25) }])
+  })
+})
+
+describe('going to the other field', () => {
+  async function nextMonth() {
+    document.querySelector<HTMLElement>('.calendar [aria-label="Next month"]')!.click()
+    await flushPromises()
+  }
+
+  it('shows the date of that field, and gives it the tab stop', async () => {
+    const wrapper = mountPicker({ modelValue: { start: sep(9), end: new Date(2027, 2, 4) } })
+    await click(wrapper, END)
+    expect(month()).toBe('March 2027')
+    await click(wrapper, START)
+    expect(month()).toBe('September 2026')
+    await press(field(wrapper, START).element, 'ArrowDown')
+    expect(activeLabel()).toBe('Wednesday, September 9, 2026, selected, start of the range')
+  })
+
+  it.each([
+    ['start', START, ['2026.09.09', '2026.09.12'], 'September 2026'],
+    ['end', END, ['2026.10.20', 'YYYY.MM.DD'], 'October 2026'],
+  ])('shows what the %s field has after a new start with no end', async (_name, index, shown, shownMonth) => {
+    const wrapper = mountPicker()
+    await click(wrapper, START)
+    await nextMonth()
+    document.querySelector<HTMLElement>('td button[aria-label*="October 20,"]')!.click()
+    await flushPromises()
+    await click(wrapper, index)
+    expect(texts(wrapper)).toEqual(shown)
+    expect(month()).toBe(shownMonth)
+  })
+
+  it.each([START, END])('leaves the month that the user went to, when it is the same field (%i)', async (index) => {
+    const wrapper = mountPicker()
+    await click(wrapper, index)
+    await nextMonth()
+    field(wrapper, index).element.blur()
+    await click(wrapper, index)
+    expect(month()).toBe('October 2026')
+  })
+
+  it('leaves the month when that field is empty', async () => {
+    const wrapper = mountPicker({ modelValue: { end: sep(12) } })
+    await click(wrapper, END)
+    await nextMonth()
+    await click(wrapper, START)
+    expect(month()).toBe('October 2026')
   })
 })
 
@@ -278,7 +405,7 @@ describe('a start with no end', () => {
     const wrapper = mountPicker({ modelValue: {} })
     await click(wrapper, START)
     await type(wrapper, START, '2026.11.05')
-    expect(document.querySelector('.calendar [role="grid"]')!.getAttribute('aria-label')).toBe('November 2026')
+    expect(month()).toBe('November 2026')
     expect(drawn()).toBe('5')
   })
 

@@ -419,9 +419,8 @@ focuses itself. This is from ui-sdk, and it was not checked in Safari.
 
 ### Handing focus to a popover wrapper
 
-`Calendar` exposes one method, `focus()`, which moves focus to the roving cell. It is the
-only thing on `defineExpose`, and it exists because the two obvious alternatives are both
-wrong:
+`Calendar` exposes `focus()`, which moves focus to the roving cell. It exists because the two
+obvious alternatives are both wrong:
 
 - **Focus on mount.** Wrong for the inline case — the schedule sidebar renders a Calendar on
   page load, and a grid that grabs focus when it renders scrolls the page to itself.
@@ -760,6 +759,17 @@ So the Calendar remembers the start that the user picked in it (`pickedKey`). Fo
 also the start of the selected range, it opens on the old end, gives it the tab stop and draws the range up
 to it. It is drawn as a preview, because only the start is sure. `Escape` drops every start, and stops the event
 only for one that the user picked.
+
+A parent can also take a picked start into its range at once, and then ask for another end. `DateRangePicker` does
+this while the old end still fits. That start is no pick any more, so the Calendar draws the range up to the old
+end, and `Escape` goes to the wrapper. The page and the tab stop stay on the picked day, because the user is there.
+The Calendar knows such a start by its `Date` object, which is the same one in `pendingStart` and in the model. The
+day is not enough: a pick on the first day of the selected range can also begin another range.
+
+The user can then go to the end field, and expects the end there, as in a popover that opens from it. Nothing that
+the parent gives changes at that moment, so the wrapper calls `showDate()`. It does the same for the start field:
+the Pending Start then goes away, and the Calendar does not page for that, because a drop with `Escape` looks the
+same.
 
 ### A pick before the start is a new start
 

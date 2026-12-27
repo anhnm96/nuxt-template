@@ -29,6 +29,41 @@ test('two picks change both dates, and the focus goes back to the field', async 
   await expect(start(page)).toBeFocused()
 })
 
+test('a new start before the old end changes only the start, and a click outside keeps it', async ({ page, goto }) => {
+  await openDemo(page, goto)
+  await start(page).click()
+  await day(page, 'September 11, 2026').click()
+  await expect(start(page)).toHaveValue('2026.09.11')
+  await expect(end(page)).toHaveValue('2026.09.15')
+  await expect(day(page, 'September 11, 2026')).toBeFocused()
+  await expect(end(page)).toHaveAttribute('data-active')
+
+  await page.mouse.click(5, 5)
+  await expect(popover(page)).toHaveCount(0)
+  await expect(start(page)).toHaveValue('2026.09.11')
+  await expect(end(page)).toHaveValue('2026.09.15')
+})
+
+test('each field shows its own month, also after a new start', async ({ page, goto }) => {
+  await openDemo(page, goto)
+  await end(page).click()
+  await page.keyboard.press('Home')
+  await page.keyboard.type('20270315')
+  await expect(end(page)).toHaveValue('2027.03.15')
+
+  await start(page).click()
+  await day(page, 'September 11, 2026').click()
+  await expect(start(page)).toHaveValue('2026.09.11')
+  await end(page).click()
+  await expect(end(page)).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(day(page, 'March 15, 2027')).toBeFocused()
+  await start(page).click()
+  await expect(start(page)).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(day(page, 'September 11, 2026')).toBeFocused()
+})
+
 test('the keyboard changes only the end', async ({ page, goto }) => {
   await openDemo(page, goto)
   // The start field opens the popover, and the focus must still go back to the end field.
@@ -72,7 +107,7 @@ test('the end comes back after the user typed the year 9999', async ({ page, got
  * On the computer's own clock. The one of Playwright can give two keys the same time or go back, and Vue then
  * ignores the second key, because the popover is not older than it.
  */
-test('Escape in the Calendar closes the popover, unless there is a new start to drop', async ({ page, goto }) => {
+test('Escape in the Calendar closes the popover, unless there is a start with no end to drop', async ({ page, goto }) => {
   await goto('/playground/date-picker', { waitUntil: 'hydration' })
   const contract = page.getByRole('group', { name: 'Contract' })
   await end(contract).press('ArrowDown')
@@ -85,9 +120,21 @@ test('Escape in the Calendar closes the popover, unless there is a new start to 
   await expect(day(page, 'September 14, 2026')).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Enter')
-  await expect(start(contract)).toHaveValue('2026.09.15')
+  await expect(day(page, 'September 15, 2026')).toBeFocused()
   await page.keyboard.press('Escape')
-  await expect(start(contract)).toHaveValue('2026.09.14')
+  await expect(popover(page)).toHaveCount(0)
+  await expect(start(contract)).toHaveValue('2026.09.15')
+  await expect(end(contract)).toHaveValue('2026.09.20')
+
+  await start(contract).press('ArrowDown')
+  await expect(day(page, 'September 15, 2026')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(start(contract)).toHaveValue('2026.09.22')
+  await expect(end(contract)).toHaveValue('YYYY.MM.DD')
+  await page.keyboard.press('Escape')
+  await expect(start(contract)).toHaveValue('2026.09.15')
+  await expect(end(contract)).toHaveValue('2026.09.20')
   await expect(popover(page)).toBeVisible()
 })
 
