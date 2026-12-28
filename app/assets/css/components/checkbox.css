@@ -106,3 +106,15 @@ input[type='checkbox']:disabled:not(label *) {
     appearance: auto;
   }
 }
+
+/* Forced colors replace the background colors that draw the check mark, so the browser draws it. */
+@media (forced-colors: active) {
+  input[type='checkbox'] {
+    appearance: auto;
+
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+}

@@ -278,7 +278,7 @@ provideListbox({
     <ListboxView
       :id="listId"
       ref="listbox"
-      class="h-64 max-h-none max-w-none min-w-0 flex-auto overscroll-auto rounded-b-lg border-t border-elevated outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      class="h-64 max-h-none max-w-none min-w-0 flex-auto overscroll-auto rounded-b-lg border-t border-elevated outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden"
       tabindex="0"
       :aria-labelledby="labelId"
       :aria-describedby="describedBy"

@@ -398,6 +398,8 @@ Focus never leaves the trigger while the list is open — the highlight moves vi
 - **Searchable**: focus moves into the search field on open. The field is a second `combobox`,
   and it names the Active Option instead of the trigger.
 - **The search field and the list take the name of the trigger** when the popup opens.
+- **The active Option has a tint.** In forced colors, such as a Windows contrast theme, the browser removes
+  the tint, and an outline shows the active Option.
 - **Status**: a `role="status"` region says that the list loads, that it is empty, or how many
   Options the search matches. It waits until the user stops typing for half a second.
 - **Name the trigger yourself.** In development, a Select with no name logs a warning. A

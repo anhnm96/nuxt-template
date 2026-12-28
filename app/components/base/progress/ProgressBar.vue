@@ -224,4 +224,25 @@ if (isDev) {
     opacity: 1;
   }
 }
+
+/*
+  Forced colors, such as a Windows contrast theme, replace every background that is not a system
+  color, and the Track and the Fill are only backgrounds. Without `forced-color-adjust`, the browser
+  draws a plate behind the Readout.
+*/
+@media (forced-colors: active) {
+  .progress-track {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .progress-fill {
+    background: Highlight;
+  }
+
+  .progress-readout {
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
 </style>

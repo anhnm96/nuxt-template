@@ -71,7 +71,7 @@ function getDuration(start: number, end: number, isAllday: boolean) {
   >
     <!-- header -->
     <div class="flex gap-2">
-      <span class="h-8 w-1 rounded-full bg-(--event-color)" />
+      <span class="h-8 w-1 rounded-full bg-(--event-color) forced-color-adjust-none" />
       <div class="flex flex-col">
         <span class="text-truncate text-base leading-tight font-semibold">{{ event.title }}</span>
         <span class="text-xs leading-tight font-medium text-muted">{{ event.calendarTitle }}</span>

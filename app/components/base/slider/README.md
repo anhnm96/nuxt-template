@@ -162,6 +162,9 @@ Set the custom properties on the Slider or on any ancestor:
 | `--slider-fill-color` | `surface-inverted` | The Fill *and* the Thumb |
 | `--slider-thumb-size` | `calc(var(--slider-track-height) * 1.5)` | Override to break the ratio |
 
+Forced colors, such as a Windows contrast theme, use the system colors, and the color properties then have no
+effect.
+
 **Styling hooks:** `data-slot="slider"`, `"slider-track"`, `"slider-fill"`, `"slider-thumb"`,
 plus `data-disabled`, `data-dragging` and `data-out-of-range` on the root, and `data-hidden`
 on a Thumb that `thumb: false` has hidden.

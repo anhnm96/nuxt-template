@@ -437,7 +437,7 @@ function onEventsKeydown(nativeEvent: KeyboardEvent) {
         <!-- Time badge for whatever gesture is in flight -->
         <div
           v-if="dragBadge && dragBadge.dayIndex === col"
-          class="pointer-events-none absolute left-1/2 z-50 -translate-x-1/2 -translate-y-full rounded-md bg-surface-inverted px-1.5 py-0.5 text-[10px] whitespace-nowrap text-surface shadow"
+          class="pointer-events-none absolute left-1/2 z-50 -translate-x-1/2 -translate-y-full rounded-md bg-surface-inverted px-1.5 py-0.5 text-[10px] whitespace-nowrap text-surface shadow forced-colors:border"
           :style="{ top: `${dragBadge.top - 4}px` }"
         >
           {{ dragBadge.label }}
@@ -449,8 +449,8 @@ function onEventsKeydown(nativeEvent: KeyboardEvent) {
           class="pointer-events-none absolute inset-x-0 z-40 flex items-center"
           :style="{ top: `${nowTop}px` }"
         >
-          <span class="-ml-1 size-2 rounded-full bg-red-500" />
-          <span class="h-px flex-1 bg-red-500" />
+          <span class="-ml-1 size-2 rounded-full bg-red-500 forced-colors:bg-[Highlight]" />
+          <span class="h-px flex-1 bg-red-500 forced-colors:bg-[Highlight]" />
         </div>
       </div>
     </div>

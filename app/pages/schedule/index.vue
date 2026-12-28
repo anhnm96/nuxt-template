@@ -39,6 +39,8 @@ const ZOOM_LEVELS = [
   { value: HOUR_HEIGHTS.NORMAL, icon: 'mdi:view-sequential-outline', key: 'normal' },
   { value: HOUR_HEIGHTS.COMFORTABLE, icon: 'mdi:view-agenda-outline', key: 'comfortable' },
 ]
+/** The look of the selected button in each group of the toolbar. */
+const SELECTED_BUTTON = 'bg-primary/10 text-primary forced-colors:system-highlight'
 
 // Currently selected view (1: Day, 2: Week, 3: Month, 4: Year)
 const viewMode = ref<ViewMode>(VIEW_MODE.WEEK)
@@ -301,7 +303,7 @@ async function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, st
               v-for="level in ZOOM_LEVELS"
               :key="level.value"
               class="btn btn-icon h-7 rounded-lg!"
-              :class="hourHeight === level.value ? 'bg-primary/10 text-primary' : 'btn-text'"
+              :class="hourHeight === level.value ? SELECTED_BUTTON : 'btn-text'"
               :title="t(`schedule.zoom.${level.key}`)"
               @click="hourHeight = level.value"
             >
@@ -312,7 +314,7 @@ async function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, st
           <div v-show="showsGrid" class="ml-2 inline-flex gap-1 rounded-xl bg-elevated/60 p-1">
             <button
               class="btn btn-icon h-7 rounded-lg!"
-              :class="layoutMode === EVENT_LAYOUT.COLUMNS ? 'bg-primary/10 text-primary' : 'btn-text'"
+              :class="layoutMode === EVENT_LAYOUT.COLUMNS ? SELECTED_BUTTON : 'btn-text'"
               :title="t('schedule.layout.columns')"
               @click="layoutMode = EVENT_LAYOUT.COLUMNS"
             >
@@ -320,7 +322,7 @@ async function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, st
             </button>
             <button
               class="btn btn-icon h-7 rounded-lg!"
-              :class="layoutMode === EVENT_LAYOUT.STACK ? 'bg-primary/10 text-primary' : 'btn-text'"
+              :class="layoutMode === EVENT_LAYOUT.STACK ? SELECTED_BUTTON : 'btn-text'"
               :title="t('schedule.layout.stack')"
               @click="layoutMode = EVENT_LAYOUT.STACK"
             >
@@ -331,7 +333,7 @@ async function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, st
           <div v-show="viewMode === VIEW_MODE.TIMELINE" class="ml-auto inline-flex gap-1 rounded-xl bg-elevated/60 p-1">
             <button
               class="btn btn-icon h-7 rounded-lg!"
-              :class="allDayDisplay === ALL_DAY_DISPLAY.COLUMN ? 'bg-primary/10 text-primary' : 'btn-text'"
+              :class="allDayDisplay === ALL_DAY_DISPLAY.COLUMN ? SELECTED_BUTTON : 'btn-text'"
               :title="t('schedule.all_day_display.column')"
               @click="allDayDisplay = ALL_DAY_DISPLAY.COLUMN"
             >
@@ -339,7 +341,7 @@ async function onResizeEvent({ event, start, end }: { event: ScheduleEventUI, st
             </button>
             <button
               class="btn btn-icon h-7 rounded-lg!"
-              :class="allDayDisplay === ALL_DAY_DISPLAY.TIMELINE ? 'bg-primary/10 text-primary' : 'btn-text'"
+              :class="allDayDisplay === ALL_DAY_DISPLAY.TIMELINE ? SELECTED_BUTTON : 'btn-text'"
               :title="t('schedule.all_day_display.timeline')"
               @click="allDayDisplay = ALL_DAY_DISPLAY.TIMELINE"
             >

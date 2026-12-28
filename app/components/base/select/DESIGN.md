@@ -381,6 +381,14 @@ the meaning. It is deliberately a tick and not a checkbox — drawing something 
 control the user cannot focus or tab to invites them to try — and it must never be a real
 `input`, which would be the same invalid interactive nesting as a `<button>` inside a `<button>`.
 
+Known gap, accepted: the tint has a contrast of 1.1:1 with the popup, and WCAG 1.4.11 asks 3:1. A keyboard user
+with low vision can miss which Option is Active. A thin outline on the Active Option was tried and removed on
+purpose, because the tint alone looks quieter.
+
+In forced colors, such as a Windows contrast theme, the browser replaces every background color. That
+removes the tint, so there the Active Option has an outline. It also removes an Icon, which is a mask
+over a background color, and `main.css` keeps its color. The three lists share these rules.
+
 ## Trigger structure
 
 `clearable` forces this. `Button.vue` renders a real `<button>`, so a clear button inside the

@@ -10,8 +10,11 @@
 }
 
 .select-trigger {
-  /* Right padding clears the indicator, and the clear button when it is present. */
-  @apply flex min-w-0 flex-1 items-center py-2 pr-8 pl-2.5 text-left outline-hidden;
+  /*
+   * Right padding clears the indicator, and the clear button when it is present. Not `outline-hidden`: in forced
+   * colors it always draws an outline, and the box shows the focus.
+   */
+  @apply flex min-w-0 flex-1 items-center py-2 pr-8 pl-2.5 text-left outline-none;
 }
 
 .select-control.has-clear .select-trigger {
@@ -100,7 +103,7 @@
 
 /* Active = where the keyboard (or pointer) is. Hover sets Active, so this covers both. */
 .select-option[data-active] {
-  @apply bg-list-item-bg;
+  @apply bg-list-item-bg forced-colors:system-outline;
 }
 
 .select-option[data-disabled] {
@@ -115,6 +118,7 @@
  */
 .inline-listbox:not(:focus-within) .select-option[data-active] {
   background-color: transparent;
+  outline: none;
 }
 
 .inline-listbox:not(:focus-within) .select-option:not([data-disabled]):hover {
@@ -163,11 +167,6 @@
   content: '';
 }
 
-/* The action Row is never Selected. See `base/select/DESIGN.md`, "Action Row". */
-.select-trailing .select-option-check {
-  display: none;
-}
-
 /*
  * The popup is no higher than the space that the viewport has for it, less the borders of the
  * surface. The list then shrinks and scrolls, and the search field stays in view.
@@ -180,7 +179,7 @@
 .select-list {
   /* `relative` makes the list the `offsetParent` of its Options. See `rowTopIn`. */
   @apply relative flex max-h-64 flex-col overflow-y-auto overscroll-contain p-1 select-none;
-  min-width: calc(var(--trigger-width, 0px) + 16px);
+  min-width: var(--trigger-width, 0px);
   max-width: 25rem;
 }
 
@@ -224,11 +223,11 @@
 }
 
 /* The box sets the size, so the list has no limits of its own. */
-.listbox > .select-list {
-  @apply max-h-none min-h-0 min-w-0 max-w-none flex-auto overscroll-auto outline-hidden;
+.listbox>.select-list {
+  @apply max-h-none min-h-0 min-w-0 max-w-none flex-auto overscroll-auto outline-none;
 }
 
-.popover .listbox > .select-list[data-virtual] {
+.popover .listbox>.select-list[data-virtual] {
   width: auto;
 }
 

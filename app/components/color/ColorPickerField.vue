@@ -55,9 +55,9 @@ function handleUpdateModelValue(value: string | undefined) {
       <template #actionIcon>
         <span
           v-if="modelValue"
-          class="flex size-4 shrink-0 items-center justify-center rounded bg-(--preview-color)"
+          class="flex size-4 shrink-0 items-center justify-center rounded bg-(--preview-color) forced-color-adjust-none"
         />
-        <span v-else class="bg-checkerboard size-4 shrink-0 rounded border border-elevated text-[5px]" />
+        <span v-else class="bg-checkerboard size-4 shrink-0 rounded border border-elevated text-[5px] forced-color-adjust-none" />
       </template>
     </InputWrapper>
     <template #popover>

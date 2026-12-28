@@ -214,6 +214,27 @@ input::-ms-reveal {
   color: var(--color-text-default);
 }
 
+/*
+ * The look of a selected element in forced colors, such as a Windows contrast theme, which replace each background.
+ * Use it with `forced-colors:`. Without `forced-color-adjust`, the browser draws a plate behind the text.
+ */
+@utility system-highlight {
+  background-color: Highlight;
+  border-color: Highlight;
+  color: HighlightText;
+  outline-color: CanvasText;
+  forced-color-adjust: none;
+}
+
+/*
+ * The mark of an active or selected element in forced colors, which remove its tint or its ring. Use it with
+ * `forced-colors:`.
+ */
+@utility system-outline {
+  outline: 2px solid Highlight;
+  outline-offset: -2px;
+}
+
 .bg-checkerboard {
   background-image:
     linear-gradient(45deg, var(--color-field-icon) 25%, transparent 25%, transparent 75%, var(--color-field-icon) 75%, var(--color-field-icon) 100%),
@@ -243,6 +264,18 @@ input::-ms-reveal {
 }
 
 @import "./components/hit-area.css";
+@import "./components/event-box.css";
+
+/*
+ * An Icon is a mask over a background color. Forced colors, such as a Windows contrast theme, replace the
+ * background, so the Icon keeps its own and takes the color of the text around it.
+ */
+@media (forced-colors: active) {
+  .iconify {
+    color: inherit;
+    forced-color-adjust: preserve-parent-color;
+  }
+}
 
 .list-select-item {
   @apply data-selected:bg-list-item-bg hover:not-data-disabled:bg-list-item-bg has-checked:bg-list-item-bg transition-colors;

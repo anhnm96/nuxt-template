@@ -24,6 +24,7 @@ defineProps<{
       <span class="text-xs">{{ day.label }}</span>
       <span
         class="flex size-7 flex-center rounded-full text-base leading-none"
+        :class="day.key === todayKey && 'forced-colors:system-highlight'"
       >{{ day.date }}</span>
     </div>
   </div>

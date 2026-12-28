@@ -313,6 +313,9 @@ limit pushes the next Panels, nearest first.
 
 The group sets these properties. Set them on the group or on an element above it.
 
+Forced colors, such as a Windows contrast theme, use the system colors, and the color properties then have no
+effect.
+
 | Hook | On | Attributes |
 | --- | --- | --- |
 | `data-slot="splitter"` | The group | `data-orientation`, `data-disabled`, `data-lazy`, `data-dragging`, `data-landing` |

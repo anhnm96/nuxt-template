@@ -71,7 +71,7 @@ const ariaLabel = computed(() => {
     type="button"
     class="month-event group/bar absolute flex cursor-grab items-center gap-1 truncate rounded-md px-1.5 text-left text-xs select-none"
     :class="[
-      bar.spanning ? 'month-event--bar font-medium' : 'month-event--moment',
+      bar.spanning ? 'font-medium event-box' : 'month-event--moment',
       bar.continuesBefore ? 'rounded-l-none' : '',
       bar.continuesAfter ? 'rounded-r-none' : '',
       { 'opacity-40 ring-2 ring-primary/70': dragTarget },
@@ -116,13 +116,6 @@ const ariaLabel = computed(() => {
 </template>
 
 <style scoped>
-/* The same treatment the week view uses; see WeekEventBlock for why both mixes
-  end on a `light-dark()` token and why the text share is 50%. */
-.month-event--bar {
-  background: color-mix(in oklch, var(--event-color) 20%, var(--color-surface));
-  color: color-mix(in oklch, var(--event-color) 50%, var(--color-surface-inverted));
-}
-
 /* A moment carries no fill: it marks a point in the day rather than a span, and
   filling it would read as an all-day event an hour long. */
 .month-event--moment {
@@ -139,6 +132,8 @@ const ariaLabel = computed(() => {
   flex-shrink: 0;
   border-radius: 9999px;
   background: var(--event-color);
+  /* The color says what calendar the event is in, so forced colors must not replace it. */
+  forced-color-adjust: none;
 }
 
 /* Edge resize handle: hidden until the bar is hovered or focused. */

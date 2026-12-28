@@ -1,0 +1,23 @@
+/*
+ * The box of an event of the schedule. Set `--event-color` on the element, and `--event-fill` for another fill.
+ *
+ * An opaque fill, not a tint: the hour rules showing through a translucent block made it hard to read as one
+ * object.
+ *
+ * Both mixes end on a `light-dark()` token, so one rule serves both themes — `.dark` sets `color-scheme`, which is
+ * what resolves them. The text's 50% is the lowest share that clears 4.5:1 against the fill on every hue in the
+ * palette; a fixed mix with black cannot, because it ignores how light the hue already is.
+ */
+@utility event-box {
+  background: color-mix(in oklch, var(--event-color) var(--event-fill, 20%), var(--color-surface));
+  color: color-mix(in oklch, var(--event-color) 50%, var(--color-surface-inverted));
+
+  /* The edge keeps `--event-color`, which says what calendar the event is in. */
+  @media (forced-colors: active) {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    border-left: 4px solid var(--event-color);
+    color: CanvasText;
+    forced-color-adjust: none;
+  }
+}

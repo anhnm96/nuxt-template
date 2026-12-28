@@ -169,6 +169,9 @@ disabled handle has `aria-disabled="true"` and leaves the tab order.
 | `--column-resize-handle-size` | `6px` | The width of the hit area of a handle. |
 | `--column-resize-active-color` | `var(--color-primary)` | The handle on hover, focus and drag, and the guide line. |
 
+Forced colors, such as a Windows contrast theme, use the system colors, and the color properties then have no
+effect.
+
 | `data-slot` | Element | State attributes |
 | --- | --- | --- |
 | `column-resize-handle` | The handle | `data-dragging`, `aria-disabled` |

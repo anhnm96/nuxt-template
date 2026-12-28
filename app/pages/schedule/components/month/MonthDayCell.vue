@@ -46,7 +46,7 @@ const ariaLabel = computed(() =>
       <span
         class="month-cell__date mt-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs leading-none"
         :class="[
-          day.isToday ? 'bg-primary font-semibold text-white' : 'hover:bg-elevated',
+          day.isToday ? 'bg-primary font-semibold text-white forced-colors:system-highlight' : 'hover:bg-elevated',
           day.inMonth ? '' : 'text-muted',
         ]"
         @pointerdown.stop

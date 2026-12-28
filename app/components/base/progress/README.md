@@ -126,6 +126,9 @@ of range.
 | `--progress-fill-color` | `var(--color-primary)` | The Fill |
 | `--progress-readout-color` | `var(--color-surface)` | The Readout's text |
 
+Forced colors, such as a Windows contrast theme, use the system colors, and the color properties then have no
+effect.
+
 There is no `severity` prop. Colour is the consumer's, which makes the failure case one line:
 
 ```html

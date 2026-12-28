@@ -68,7 +68,7 @@ const clicks = ref(0)
               :key="slide"
               type="button"
               class="size-3 rounded-full border"
-              :class="{ 'bg-current': index === activeIndex }"
+              :class="{ 'bg-current forced-colors:bg-[Highlight]': index === activeIndex }"
               :aria-label="`Slide ${index + 1}`"
               :aria-current="index === activeIndex || undefined"
               @click="scrollTo(index)"

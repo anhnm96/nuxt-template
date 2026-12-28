@@ -295,6 +295,13 @@
   --btn-border: var(--btn-accent);
 }
 
+/* Forced colors replace the fill of a pressed button and the indicator of the selected Tab. */
+@media (forced-colors: active) {
+  .btn:is([aria-pressed="true"], .selected) {
+    @apply system-highlight;
+  }
+}
+
 /* endregion pressed */
 
 /* region press */

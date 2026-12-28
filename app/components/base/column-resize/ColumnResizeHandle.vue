@@ -142,4 +142,11 @@ function onKeydown(event: KeyboardEvent) {
   background: var(--column-resize-active-color, var(--color-primary));
   pointer-events: none;
 }
+
+/* Forced colors, such as a Windows contrast theme, replace every background that is not a system color. */
+@media (forced-colors: active) {
+  .column-resize-handle {
+    --column-resize-active-color: Highlight;
+  }
+}
 </style>

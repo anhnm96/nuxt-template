@@ -143,7 +143,7 @@ const bubbleMenuItems: ToolbarItems = [
               v-for="col in maxCols"
               :key="`${row}-${col}`"
               class="size-4 shrink-0 rounded border border-elevated"
-              :class="[selectedArea.row >= row && selectedArea.col >= col && 'border-primary bg-primary-200 dark:bg-primary-800']"
+              :class="[selectedArea.row >= row && selectedArea.col >= col && 'border-primary bg-primary-200 dark:bg-primary-800 forced-colors:bg-[Highlight]']"
               @mouseenter="selectedArea = { row, col }"
               @click="insertTable();toggleShow(false)"
             />

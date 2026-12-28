@@ -475,4 +475,20 @@ function labelFor(index: number) {
 
   @apply pointer-events-none absolute -inset-[3px];
 }
+
+/*
+  Forced colors, such as a Windows contrast theme, replace every background that is not a system
+  color. The Track, the Fill and the Thumb are only backgrounds.
+*/
+@media (forced-colors: active) {
+  .slider-track {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .slider-fill,
+  .slider-thumb {
+    background: Highlight;
+  }
+}
 </style>

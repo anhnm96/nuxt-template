@@ -698,8 +698,6 @@ cost, so the model stays simple.
 - **The first letter of a search is slow in a very large Tree.** With 101,000 Nodes, it takes about 100 ms in a
   production build without layout. A later letter takes about 35 ms. `foldText` empties its cache when it holds
   more than 50,000 texts. A Tree with more Labels folds many of them again in each search.
-- **Forced colors have no rule.** The colors of the user replace the background and the text color of a Selected
-  Node, so only its font weight shows the selection. No component of the app has such a rule.
 - **A collapse does not abort a load.** Only an unmount, or a Node that leaves `items`, aborts
   it. See "Children on demand".
 - **Touch is not tested.** A pointer Move uses the native drag of the browser, which some mobile

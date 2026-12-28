@@ -424,7 +424,7 @@ watch(weekStart, () => nextTick(() => scrollToFocus('smooth')))
                 {{ day.label }}
                 <span
                   class="rounded-full px-1.5 py-0.5 leading-none"
-                  :class="day.isToday && 'text-primary'"
+                  :class="day.isToday && 'text-primary forced-colors:system-highlight'"
                 >{{ day.date }}</span>
               </span>
             </div>
@@ -453,7 +453,7 @@ watch(weekStart, () => nextTick(() => scrollToFocus('smooth')))
           v-if="showNow"
           data-slot="gantt-now-dot"
           aria-hidden="true"
-          class="pointer-events-none absolute -bottom-0.75 z-(--z-now-dot) size-2 translate-x-[calc(-50%+1px)] rounded-full bg-rose-500"
+          class="pointer-events-none absolute -bottom-0.75 z-(--z-now-dot) size-2 translate-x-[calc(-50%+1px)] rounded-full bg-rose-500 forced-colors:bg-[Highlight]"
           :style="{ left: `${timelineLeft + nowLeft}px` }"
         />
       </div>
@@ -484,7 +484,7 @@ watch(weekStart, () => nextTick(() => scrollToFocus('smooth')))
           <div
             v-if="showNow"
             data-slot="gantt-now-line"
-            class="pointer-events-none absolute inset-y-0 z-(--z-now-line) w-px bg-rose-500"
+            class="pointer-events-none absolute inset-y-0 z-(--z-now-line) w-px bg-rose-500 forced-colors:bg-[Highlight]"
             :style="{ left: `${timelineLeft + nowLeft}px` }"
           />
           <AccordionPanel v-for="group in layout" :key="group.title" :value="group.id">
@@ -521,7 +521,7 @@ watch(weekStart, () => nextTick(() => scrollToFocus('smooth')))
                   :style="{ width: `${labelWidth}px` }"
                   :title="row.calendar.title"
                 >
-                  <span class="size-2 shrink-0 rounded-full" :style="{ backgroundColor: row.calendar.color }" />
+                  <span class="size-2 shrink-0 rounded-full forced-color-adjust-none" :style="{ backgroundColor: row.calendar.color }" />
                   <span class="line-clamp-2 break-all">{{ row.calendar.title }}</span>
                 </div>
                 <!-- All-day events column -->
@@ -534,7 +534,7 @@ watch(weekStart, () => nextTick(() => scrollToFocus('smooth')))
                   <div
                     v-for="event in row.allDayEvents"
                     :key="event.id"
-                    class="timeline-event flex cursor-pointer items-center overflow-hidden rounded-md px-2 select-none"
+                    class="timeline-event flex cursor-pointer items-center overflow-hidden rounded-md px-2 event-box select-none"
                     :style="{ 'height': `${eventHeight}px`, '--event-color': event.color }"
                     :title="event.title"
                     @click.stop="emit('editEvent', event)"
@@ -568,7 +568,7 @@ watch(weekStart, () => nextTick(() => scrollToFocus('smooth')))
                     />
                     <!-- Drag-time preview (shown above/below the bar with an arrow) -->
                     <div
-                      class="drag-badge pointer-events-none absolute z-(--z-badge) rounded bg-abg px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap shadow ring-1 ring-elevated"
+                      class="drag-badge pointer-events-none absolute z-(--z-badge) rounded bg-abg px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap shadow ring-1 ring-elevated forced-colors:border"
                       :class="dragVisual.badge.above ? 'drag-badge--above' : 'drag-badge--below'"
                       :style="dragVisual.badge.style"
                     >
@@ -654,15 +654,13 @@ watch(weekStart, () => nextTick(() => scrollToFocus('smooth')))
 /* Shared by the all-day chips and TimelineEventBar's root (a child component's
    root element also carries the parent's scope id, so this rule reaches it). */
 .timeline-event {
-  background: color-mix(in oklch, var(--event-color) 20%, var(--color-surface));
   border-left: 4px solid var(--event-color);
-  color: color-mix(in oklch, var(--event-color) 50%, var(--color-surface-inverted));
 }
 
 /* The ghost keeps a translucent fill on purpose: it is drawn over whatever
   occupies the landing position, and an opaque one would hide it. Its text
   matches the bars, ending on a `light-dark()` token so one rule serves both
-  themes — see WeekEventBlock for why that share is 50%. */
+  themes — see `event-box` for why that share is 50%. */
 .resize-ghost {
   border-color: color-mix(in srgb, var(--event-color) 70%, transparent);
   background: color-mix(in srgb, var(--event-color) 22%, transparent);

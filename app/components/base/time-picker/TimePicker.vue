@@ -235,7 +235,7 @@ defineExpose({
             :key="option.value"
             type="button"
             tabindex="-1"
-            class="w-full rounded px-3 py-1.5 whitespace-nowrap tabular-nums not-aria-disabled:not-data-selected:hover:bg-elevated aria-disabled:opacity-40 data-selected:bg-primary data-selected:text-slate-900 data-focus:data-selected:ring-[3px] data-focus:data-selected:ring-ring"
+            class="w-full rounded px-3 py-1.5 whitespace-nowrap tabular-nums not-aria-disabled:not-data-selected:hover:bg-elevated aria-disabled:opacity-40 data-selected:bg-primary data-selected:text-slate-900 data-focus:data-selected:ring-[3px] data-focus:data-selected:ring-ring forced-colors:data-selected:system-highlight"
             :data-selected="option.value === values[column.key] || undefined"
             :data-focus="activeKey === column.key || undefined"
             :data-value="option.text"

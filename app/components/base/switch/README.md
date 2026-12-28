@@ -106,6 +106,9 @@ attribute.
 Setting `--switch-height` alone keeps everything in proportion. Override a derived property
 to break the ratio.
 
+Forced colors, such as a Windows contrast theme, use the system colors, and the color properties then have no
+effect.
+
 The two colour pairs move together: set a Track colour and set the foreground that goes on
 it. `--switch-foreground-checked` defaults to `var(--color-surface)` because that is what
 `.btn-primary` puts on the same background. A Track colour dark enough for white wants

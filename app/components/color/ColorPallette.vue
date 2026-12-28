@@ -324,7 +324,7 @@ onMounted(init)
 <template>
   <div class="box-content flex w-75 flex-wrap gap-2 rounded-sm border border-elevated bg-white p-2 select-none">
     <!-- saturation -->
-    <div class="size-32 text-inherit" :style="saturationContainerStyle">
+    <div class="size-32 text-inherit forced-color-adjust-none" :style="saturationContainerStyle">
       <!-- gradient wrapper - background: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0) 100%), linear-gradient(to right, #fff 0%, rgb(255 255 255 / 0) 100%) -->
       <div
         ref="saturationRef"
@@ -338,7 +338,7 @@ onMounted(init)
     <!-- hue - background: linear-gradient(0deg, #f00 0, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00) -->
     <div
       ref="hueRef"
-      class="relative flex h-32 w-4 flex-col text-inherit"
+      class="relative flex h-32 w-4 flex-col text-inherit forced-color-adjust-none"
       :class="{ 'cursor-pointer': !disabled }"
     >
       <div class="w-full flex-1 bg-linear-to-b from-[#f00] to-[#f0f]" />

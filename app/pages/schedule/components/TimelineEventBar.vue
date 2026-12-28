@@ -66,7 +66,7 @@ watch(event, (newVal, oldVal) => {
 
 <template>
   <div
-    class="timeline-event group/event absolute flex flex-col justify-center rounded-lg px-3 select-none"
+    class="timeline-event group/event absolute flex flex-col justify-center rounded-lg px-3 event-box select-none"
     :class="[
       event.timed ? 'cursor-grab' : 'cursor-pointer',
       // Clipping is only switched on when there is something to clip: an
@@ -121,7 +121,7 @@ watch(event, (newVal, oldVal) => {
 
 <style scoped>
 /*
- * The bar's fill/border colors live in TimelineDay's scoped style (`.timeline-event`,
+ * The bar's edge lives in TimelineDay's scoped style (`.timeline-event`,
  * shared with the all-day chips) — a parent's scope id is also applied to a child
  * component's root element, so those rules still reach this root.
  * The resize handles are only ever rendered here, so their styles belong here.

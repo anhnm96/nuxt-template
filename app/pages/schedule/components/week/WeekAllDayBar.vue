@@ -55,7 +55,7 @@ const ariaLabel = computed(() => {
   -->
   <button
     type="button"
-    class="week-all-day-bar group/bar absolute flex cursor-grab items-center gap-1 truncate rounded-md px-2 text-left text-xs font-medium select-none"
+    class="week-all-day-bar group/bar absolute flex cursor-grab items-center gap-1 truncate rounded-md px-2 text-left text-xs font-medium event-box select-none"
     :class="[
       bar.continuesBefore ? 'rounded-l-none' : '',
       bar.continuesAfter ? 'rounded-r-none' : '',
@@ -92,19 +92,16 @@ const ariaLabel = computed(() => {
 </template>
 
 <style scoped>
-/* Opaque, and mixed against the theme tokens, for the reasons WeekEventBlock
-  gives — the row sits directly above the grid, so the two must match. */
 .week-all-day-bar {
-  background: color-mix(in oklch, var(--event-color) 20%, var(--color-surface));
   border-left: 4px solid var(--event-color);
-  color: color-mix(in oklch, var(--event-color) 50%, var(--color-surface-inverted));
 }
 
 /* A promoted event is really a timed one; the doubled edge and the fainter
   fill say so at a glance. */
 .week-all-day-bar--promoted {
+  --event-fill: 16%;
+
   border-left-style: double;
-  background: color-mix(in oklch, var(--event-color) 16%, var(--color-surface));
 }
 
 .resize-handle {

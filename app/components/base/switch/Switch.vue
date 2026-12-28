@@ -178,6 +178,29 @@ if (isDev) {
 }
 
 /*
+  Forced colors, such as a Windows contrast theme, replace every background that is not a system
+  color, and the Track and the Thumb are only backgrounds. Without `forced-color-adjust`, the browser
+  draws a plate behind the Readout.
+*/
+@media (forced-colors: active) {
+  .switch {
+    --switch-drawn: ButtonFace;
+
+    background: ButtonText;
+  }
+
+  .switch[aria-checked='true'] {
+    --switch-drawn: HighlightText;
+
+    background: Highlight;
+  }
+
+  .switch-readout {
+    forced-color-adjust: none;
+  }
+}
+
+/*
   The house answer, and here it transfers: a Switch that snaps still reports its state. An
   indeterminate Progress Bar is the case where it does not, which is why that component
   answers this query differently.

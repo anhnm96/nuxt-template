@@ -205,4 +205,12 @@ function onKeydown(event: KeyboardEvent) {
     @apply cursor-default;
   }
 }
+
+/* Forced colors, such as a Windows contrast theme, replace every background that is not a system color. */
+@media (forced-colors: active) {
+  .splitter-handle {
+    --splitter-handle-color: CanvasText;
+    --splitter-handle-active-color: Highlight;
+  }
+}
 </style>

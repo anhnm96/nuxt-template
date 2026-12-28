@@ -3,7 +3,7 @@
  * comes from `.popover`, which every Menu Host already puts there.
  */
 .menu {
-  @apply flex max-h-80 flex-col overflow-y-auto overscroll-contain p-1 outline-hidden select-none;
+  @apply flex max-h-80 flex-col overflow-y-auto overscroll-contain p-1 outline-none select-none;
   min-width: max(var(--trigger-width, 0px), 140px);
   max-width: 25rem;
 }
@@ -23,7 +23,7 @@
 
 /* Short: a Menu roves real focus, so this fill follows the arrow keys too. */
 .menu-item {
-  @apply flex cursor-pointer items-center gap-1.5 rounded px-2 py-1.5 text-sm outline-hidden;
+  @apply flex cursor-pointer items-center gap-1.5 rounded px-2 py-1.5 text-sm outline-none;
   transition: background-color 100ms ease-out;
 }
 
@@ -32,9 +32,12 @@
  * A Menu roves real DOM focus, so the Focused Item is genuinely focused and the browser
  * already tracks it; Select's Active Option holds no focus and has to be painted by hand.
  * ADR-0009 and ADR-0001 record the two models. Hovering focuses, so this covers hover too.
+ *
+ * The outline takes the place of the fill, so it is on `:focus` too: `:focus-visible` does not match while a
+ * mouse user opens the Menu and hovers.
  */
 .menu-item:focus {
-  @apply bg-list-item-bg;
+  @apply bg-list-item-bg forced-colors:system-outline;
 }
 
 .menu-item[data-disabled] {

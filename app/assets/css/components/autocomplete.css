@@ -6,7 +6,7 @@
  */
 .autocomplete-input {
   /* Mirrors `.select-trigger`: right padding clears the indicator, and the clear button. */
-  @apply min-w-0 flex-1 bg-transparent py-2 pr-8 pl-2.5 outline-hidden;
+  @apply min-w-0 flex-1 bg-transparent py-2 pr-8 pl-2.5 outline-none;
 }
 
 .select-control.has-clear .autocomplete-input {

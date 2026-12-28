@@ -41,11 +41,11 @@ const modes = [
           <div class="-mx-2 mt-2 grid grid-cols-3 gap-1">
             <button
               v-for="color in primaryColors" :key="color" class="btn items-center justify-start gap-1.5 border-elevated px-2.5 py-1.5 text-[11px] capitalize shadow-none"
-              :class="[primary === color ? 'bg-elevated' : 'hover:bg-elevated/50']"
+              :class="[primary === color ? 'bg-elevated forced-colors:system-highlight' : 'hover:bg-elevated/50']"
               @click="primary = color"
             >
               <span
-                class="inline-block size-2 rounded-full bg-(--color-light)  dark:bg-(--color-dark)"
+                class="inline-block size-2 rounded-full bg-(--color-light) forced-color-adjust-none dark:bg-(--color-dark)"
                 :style="{
                   '--color-light': colors[color as keyof typeof colors]['500'],
                   '--color-dark': colors[color as keyof typeof colors]['400'],
@@ -64,7 +64,7 @@ const modes = [
             <button
               v-for="m in modes" :key="m.label"
               class="btn items-center justify-start gap-1.25 border border-elevated px-2.5 py-1.5 text-[11px] capitalize shadow-none"
-              :class="[colorMode.preference === m.label ? 'bg-elevated' : 'hover:bg-elevated/50']"
+              :class="[colorMode.preference === m.label ? 'bg-elevated forced-colors:system-highlight' : 'hover:bg-elevated/50']"
               @click="toggleColorMode($event, () => colorMode.preference = m.label)"
             >
               <Icon size="16" :name="m.icon" />

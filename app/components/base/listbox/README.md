@@ -323,7 +323,8 @@ To make the box higher than 20rem, raise `max-h-*` too: `class="h-96 max-h-none"
 
 ## Gotchas
 
-- **The tint is Active and the tick or checkbox is Selected.** An Option can have both.
+- **The tint is Active and the tick or checkbox is Selected.** An Option can have both. In forced
+  colors, such as a Windows contrast theme, an outline replaces the tint.
 - **A focusable element in the `option` slot does not take the focus from a mouse press.** An Option
   has no interactive children.
 - **There is no hidden input,** so a native form submit does not include the value.

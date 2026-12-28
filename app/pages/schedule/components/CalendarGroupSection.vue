@@ -47,6 +47,9 @@ const {
     <!--
       The hover halo of a checkbox reaches 0.75rem past its box and `.accordion-content`
       clips overflow. The 0.5rem of padding, with the same negative margin, gives the halo room.
+
+      Forced colors keep the color of a calendar, because the events show it. The browser then draws the checkbox, and
+      takes the color from `accent-color`.
     -->
     <AccordionContent class="-mx-2 px-2">
       <div class="flex flex-col gap-1">
@@ -54,7 +57,8 @@ const {
           v-for="item in group.children" :key="item.id"
           :model-value="isItemChecked(item)"
           label-props="p-1"
-          :style="{ '--background': item.color }"
+          class="forced-color-adjust-none"
+          :style="{ '--background': item.color, 'accentColor': item.color }"
           :label="item.title"
           @click="selectItem(item, $event)"
         />

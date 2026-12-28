@@ -99,4 +99,9 @@ useCellFocus(() => props.cell.isTabbable, buttonRef)
     opacity: 0.6;
   }
 }
+
+/* Same outline as the day cell. After `:focus-visible`, which removes the outline. */
+.calendar-panel-cell[data-selected] {
+  @apply forced-colors:system-outline;
+}
 </style>

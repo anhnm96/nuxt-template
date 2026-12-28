@@ -158,7 +158,7 @@ defineExpose({ setClose })
           <!-- panel -->
           <DialogPanel
             v-bind="getPtValue(pt, 'panel')"
-            class="relative flex max-h-[80vh] flex-col overflow-hidden rounded-lg bg-surface shadow-xl sm:my-8"
+            class="relative flex max-h-[80vh] flex-col overflow-hidden rounded-lg bg-surface shadow-xl sm:my-8 forced-colors:border"
           >
             <!-- header -->
             <div v-if="title" class="relative flex items-center justify-between px-6 py-1.5">

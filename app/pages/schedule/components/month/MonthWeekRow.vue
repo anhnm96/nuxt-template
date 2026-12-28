@@ -107,7 +107,7 @@ const { t } = useI18n()
       the bar jump between lanes under the cursor. -->
     <div
       v-if="previewSpan"
-      class="month-event month-event--bar pointer-events-none absolute z-30 flex items-center truncate rounded-md px-1.5 text-xs font-medium shadow-lg"
+      class="month-event pointer-events-none absolute z-30 flex items-center truncate rounded-md px-1.5 text-xs font-medium event-box shadow-lg"
       :style="[spanStyle(previewSpan, 0), { '--event-color': previewSpan.event.color }]"
     >
       <span class="truncate">{{ previewSpan.event.title }}</span>
@@ -142,13 +142,3 @@ const { t } = useI18n()
     />
   </div>
 </template>
-
-<style scoped>
-/* Repeated rather than imported: scoped styles do not cross components, and the
-  preview is a plain div here rather than a MonthEventBar. See WeekEventBlock
-  for why both mixes end on a `light-dark()` token. */
-.month-event--bar {
-  background: color-mix(in oklch, var(--event-color) 20%, var(--color-surface));
-  color: color-mix(in oklch, var(--event-color) 50%, var(--color-surface-inverted));
-}
-</style>

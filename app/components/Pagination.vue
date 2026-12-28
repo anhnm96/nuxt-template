@@ -174,6 +174,6 @@ function getPage(number: number) {
 }
 
 .btn-page--active {
-  @apply bg-elevated;
+  @apply bg-elevated forced-colors:system-highlight;
 }
 </style>

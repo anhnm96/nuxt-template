@@ -92,3 +92,15 @@ input[type='radio'] {
     appearance: auto;
   }
 }
+
+/* Forced colors replace the background color that draws the dot, so the browser draws it. */
+@media (forced-colors: active) {
+  input[type='radio'] {
+    appearance: auto;
+
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+}

@@ -22,14 +22,14 @@
 }
 
 .tree-row {
-  @apply flex cursor-pointer items-center gap-1.5 rounded px-1 py-1 outline-hidden;
+  @apply flex cursor-pointer items-center gap-1.5 rounded px-1 py-1 outline-none;
   transition: background-color 100ms ease-out;
 }
 
 /*
  * The Tree roves real DOM focus over the rows, so `:focus-visible` is the Focused Node under
  * the keyboard.
- * `outline-solid` is required: `outline-hidden` on the row sets `--tw-outline-style: none`,
+ * `outline-solid` is required: `outline-none` on the row sets `--tw-outline-style: none`,
  * and `outline-2` alone reads that variable and draws nothing.
  */
 .tree-row:focus-visible {
@@ -46,6 +46,17 @@
 
 .tree-row:is([aria-selected="true"], [aria-checked="true"]) {
   @apply bg-primary/10 font-medium text-primary;
+}
+
+/*
+ * Forced colors remove the background and the colour. The focus ring is inside the row, so it takes the colour of
+ * the label.
+ */
+@media (forced-colors: active) {
+  .tree-row:is([aria-selected="true"], [aria-checked="true"]) {
+    @apply system-highlight;
+    outline-color: HighlightText;
+  }
 }
 
 /* A Partly Selected Node is not selected, so it gets the colour and not the background. */
@@ -141,7 +152,7 @@
 
   &:has(> .tree-row[data-drop-position="before"])::before,
   &:has(> .tree-row[data-drop-position="after"])::after {
-    @apply pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded-full bg-primary;
+    @apply pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded-full bg-primary forced-colors:bg-[Highlight];
     content: "";
   }
 
@@ -228,7 +239,7 @@
 
   /* `--tree-index` is the row that the line is above. */
   & > .tree-drop-line {
-    @apply pointer-events-none absolute end-0 z-10 h-0.5 rounded-full bg-primary;
+    @apply pointer-events-none absolute end-0 z-10 h-0.5 rounded-full bg-primary forced-colors:bg-[Highlight];
     top: calc(var(--tree-index) * var(--tree-row-height) - 1px);
     inset-inline-start: calc((var(--tree-level) - 1) * var(--tree-indent));
   }

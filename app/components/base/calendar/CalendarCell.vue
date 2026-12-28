@@ -129,8 +129,9 @@ useCellFocus(() => isTabbable.value, buttonRef)
     @apply font-semibold text-primary;
   }
 
+  /* The ring is a shadow, and forced colors, such as a Windows contrast theme, remove each shadow. */
   &[data-selected] {
-    @apply text-primary ring-1 ring-primary;
+    @apply text-primary ring-1 ring-primary forced-colors:system-outline;
   }
 
   &[data-unavailable] {

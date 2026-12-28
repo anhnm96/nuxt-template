@@ -131,7 +131,7 @@ defineExpose({
         <slot v-else name="segment" :segment="item" :props="propsByKey[item.key]">
           <input
             v-bind="propsByKey[item.key]"
-            class="rounded-sm bg-transparent text-center tabular-nums caret-transparent outline-none placeholder:text-muted focus:bg-primary focus:text-slate-900 focus:placeholder:text-slate-900/70"
+            class="rounded-sm bg-transparent text-center tabular-nums caret-transparent outline-none placeholder:text-muted focus:bg-primary focus:text-slate-900 focus:placeholder:text-current/70 forced-colors:focus:system-highlight"
           >
         </slot>
       </template>
