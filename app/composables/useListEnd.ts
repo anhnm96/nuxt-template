@@ -7,7 +7,7 @@ export interface UseListEndOptions {
    * until it settles. Omit it for a list that has no more pages.
    */
   loadMore?: MaybeRefOrGetter<(() => unknown) | undefined>
-  list: Pick<UseOptionListReturn<unknown>, 'visibleOptions' | 'activeIndex' | 'lastReachableIndex'>
+  list: Pick<UseOptionListReturn<unknown>, 'matchedOptions' | 'activeIndex' | 'lastReachableIndex'>
   /** The text that narrows the Options. A new Query starts a new list, which can load again. */
   query: MaybeRefOrGetter<string>
   isOpen: Ref<boolean>
@@ -30,12 +30,14 @@ export function useListEnd(options: UseListEndOptions) {
   const isLoadingMore = ref(false)
 
   /**
-   * The Query and the count of Visible Options of the last request. The end of one list asks
-   * for its next page one time. A page that adds no Options therefore ends the requests, until
-   * the Query or the Options change.
+   * The end of the list at the last request. The end of one list asks for its next page one time. A page
+   * that adds no Options therefore ends the requests, until the Query or the Options change.
    */
-  let requested: string | undefined
+  let requested: { count: number, lastKey: Key } | undefined
   let failed = false
+
+  // At once: the end can be reached again in the same tick.
+  watch(() => toValue(options.query), () => (requested = undefined), { flush: 'sync' })
 
   /**
    * Whether a call to `reachEnd` can start a request now. A view reads no layout while it is
@@ -51,12 +53,15 @@ export function useListEnd(options: UseListEndOptions) {
    */
   function reachEnd(byUser: boolean) {
     if (!canLoadMore.value) return
-    const count = options.list.visibleOptions.value.length
+    const matched = options.list.matchedOptions.value
+    const count = matched.length
     // An empty list has no end to reach. Its first page is the host's `loading` state.
     if (count === 0) return
-    const key = `${toValue(options.query)}\u0000${count}`
-    if (key === requested && !(failed && byUser)) return
-    requested = key
+    // The Key too: a list can be replaced by another one of the same length.
+    const lastKey = matched[count - 1]!.key
+    const isSameEnd = requested?.count === count && requested.lastKey === lastKey
+    if (isSameEnd && !(failed && byUser)) return
+    requested = { count, lastKey }
     failed = false
     isLoadingMore.value = true
     Promise.resolve()

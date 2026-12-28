@@ -121,10 +121,10 @@ An `OptionAccessor<T, R>` is either a key of `T` or a function `(item: T) => R`.
 | `groups` | The matched Options in first-appearance Groups. Ungrouped Options form a Group with an empty label. |
 | `trailingRow` | The Row that `trailing` gives, or `null`. It is not in `groups`, so the host draws it. |
 | `visibleOptions` | The Options in visual order, with the `leading` Row first and the `trailing` Row last. This is what every keyboard behaviour navigates, never `items`. |
-| `activeKey`, `activeIndex`, `activeOption`, `activeDescendantId` | The Active Option, tracked by Key. |
+| `activeKey`, `activeIndex`, `activeOption`, `activeDescendantId` | The Active Option, tracked by Key. Two Options can have one Key, and only one of them is then the Active Option. |
 | `keyOfValue(value)` | Resolves a Value to a Key. |
 | `selectedKeys`, `isSelected(option)` | Selection, matched on Key. |
-| `setActiveIndex(index)` | Moves the Active Option without scrolling. Pointer hover uses this. |
+| `setActiveIndex(index)` | Moves the Active Option without scrolling. `-1` leaves none. Pointer hover uses this. |
 | `navigate(index)` | Moves the Active Option and scrolls it into view. Keyboard movement uses this. |
 | `scrollActiveIntoView()` | Reveals the Active Option. |
 | `scrollToIndex(index, align?)` | Scrolls an Option into view and does not make it the Active Option. |

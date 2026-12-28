@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { h, nextTick, ref } from 'vue'
 import { countUpdates } from '../../../../tests/utils/countUpdates'
 import { testI18n } from '../../../../tests/utils/i18n'
+import { isPressCancelled } from '../../../../tests/utils/isPressCancelled'
 import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost } from '../../../../tests/utils/popoverHost'
 import { loadReorderRows } from '../listbox/reorderRows'
@@ -495,20 +496,20 @@ describe('transferList', () => {
 
     it('does not move the Active Option on hover while the list has no focus', async () => {
       const w = mountList()
-      await row(available(w), 'Email').trigger('mousemove')
+      await row(available(w), 'Email').trigger('mousemove', { movementX: 1 })
       expect(active(available(w))).toBeUndefined()
       await focusList(available(w))
-      await row(available(w), 'Role').trigger('mousemove')
+      await row(available(w), 'Role').trigger('mousemove', { movementX: 1 })
       expect(active(available(w))).toBe('Role')
     })
 
     it('moves the Active Option to a clicked row, also when the click gives the focus', async () => {
       const w = mountList()
       await focusList(available(w))
-      await row(available(w), 'Email').trigger('mousemove')
+      await row(available(w), 'Email').trigger('mousemove', { movementX: 1 })
       expect(active(available(w))).toBe('Email')
       ;(document.activeElement as HTMLElement).blur()
-      await row(available(w), 'Role').trigger('mousemove')
+      await row(available(w), 'Role').trigger('mousemove', { movementX: 1 })
       await row(available(w), 'Role').trigger('mousedown')
       await row(available(w), 'Role').trigger('click')
       expect(active(available(w))).toBe('Role')
@@ -733,6 +734,16 @@ describe('transferList', () => {
       expect(lastModel(w)).toEqual(['email'])
 
       await row(available(w), 'Name').trigger('click')
+      expect(lastModel(w)).toEqual(['email'])
+    })
+
+    it('Transfers one row for a held Enter, although the next row becomes the Active Option', async () => {
+      const w = mountList({ mode: 'click' })
+      const list = listbox(available(w))
+      await focusList(available(w))
+      await list.trigger('keydown', { key: 'ArrowDown' })
+      await list.trigger('keydown', { key: 'Enter' })
+      await list.trigger('keydown', { key: 'Enter', repeat: true })
       expect(lastModel(w)).toEqual(['email'])
     })
 
@@ -1143,13 +1154,8 @@ describe('transferList', () => {
 
     it('keeps the default of a press on the handle, so a drag can start, and cancels a press on the row', async () => {
       const w = mountList({ modelValue: ['email', 'role'], reorderable: true })
-      const press = (el: Element) => {
-        const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
-        el.dispatchEvent(event)
-        return event.defaultPrevented
-      }
-      expect(press(handle(chosen(w), 'Role').element)).toBe(false)
-      expect(press(row(chosen(w), 'Role').get('[data-slot="transfer-list-option"]').element)).toBe(true)
+      expect(isPressCancelled(handle(chosen(w), 'Role').element)).toBe(false)
+      expect(isPressCancelled(row(chosen(w), 'Role').get('[data-slot="transfer-list-option"]').element)).toBe(true)
     })
 
     it('makes the Row of a Locked Item the Active Option on a press of its handle', async () => {

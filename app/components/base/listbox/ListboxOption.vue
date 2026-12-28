@@ -22,11 +22,11 @@ const props = defineProps<{
   reorderable?: boolean
 }>()
 
-const { activeKey, isSelected: isOptionSelected, setActiveIndex, onOptionSelect, checkedState, isDisabled, onOptionPress } = injectListboxContext()
+const { activeDescendantId, isSelected: isOptionSelected, setActiveIndex, onOptionSelect, checkedState, isDisabled, onOptionPress } = injectListboxContext()
 
 const checked = computed(() => checkedState?.(props.option))
 const isSelected = computed(() => checked.value === undefined ? isOptionSelected(props.option) : checked.value === true)
-const isActive = computed(() => activeKey.value === props.option.key)
+const isActive = computed(() => activeDescendantId.value === props.option.id)
 const isUnselectable = computed(() => props.option.disabled || !!isDisabled?.())
 
 const checkEl = useTemplateRef('checkEl')
@@ -42,6 +42,15 @@ function onMousedown(event: MouseEvent) {
   if (onHandle || !isUnselectable.value) onOptionPress?.(props.index)
 }
 
+/**
+ * WebKit also sends the event when the list scrolls under a pointer that rests. An arrow key would then
+ * lose its Option to the pointer.
+ */
+function onMousemove(event: MouseEvent) {
+  if (!event.movementX && !event.movementY) return
+  if (!isUnselectable.value && !isActive.value) setActiveIndex(props.index)
+}
+
 function onClick(event: MouseEvent) {
   if (isUnselectable.value) return
   const inCheckArea = props.checkArea && checkEl.value?.contains(event.target as Node)
@@ -51,9 +60,8 @@ function onClick(event: MouseEvent) {
 
 <template>
   <!--
-    The cancelled `mousedown` keeps DOM focus on the host's control. In an Autocomplete a press
-    here would otherwise blur the input, and blur closes the popup before the click selects the
-    Option. A `mousemove` that stays on the Active Option is not a move of the user.
+    The cancelled `mousedown` keeps the focus in the search field of a list in the page. The popups of
+    Select and Autocomplete cancel each press themselves.
   -->
   <div
     :id="option.id"
@@ -66,7 +74,7 @@ function onClick(event: MouseEvent) {
     :data-disabled="isUnselectable || undefined"
     :data-check-area="checkArea || undefined"
     data-slot="option"
-    @mousemove="!isUnselectable && !isActive && setActiveIndex(index)"
+    @mousemove="onMousemove"
     @mousedown="onMousedown"
     @click="onClick"
   >

@@ -313,6 +313,9 @@ row away, the row now at its position takes it.
 A pointer click anywhere on a row checks it, and `Shift` + click checks the rows from the anchor,
 as `Shift` + `Space` does.
 
+A held `Enter`, `Space` or `Ctrl` + `A` acts on the list one time. In click mode, a held `Enter`
+therefore Transfers one row, and not each row that takes its place.
+
 Each row that is not locked has a button at its end, with a chevron that points at the other
 list. A click on it Transfers that one Item at once. It does not change the check of the row
 or of any other row, and the Item arrives unchecked. It shows when the pointer is over the row

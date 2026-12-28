@@ -228,6 +228,43 @@ describe('listbox — loading more', () => {
     expect(loadMore).toHaveBeenCalledTimes(2)
   })
 
+  it('asks for the next page of a list that another one of the same length replaces', async () => {
+    layout(() => true)
+    const loadMore = vi.fn()
+    const wrapper = mountSelect({ items: page(0), loadMore })
+    await open(wrapper)
+    await flushPromises()
+    expect(loadMore).toHaveBeenCalledTimes(1)
+    await wrapper.setProps({ items: page(40) })
+    await flushPromises()
+    expect(loadMore).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks again when a search comes back to an earlier text', async () => {
+    layout(() => true)
+    const loadMore = vi.fn()
+    const wrapper = mountSelect({ items: page(0), loadMore, searchable: true, externalFilter: true })
+    await open(wrapper)
+    const field = document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+    async function search(text: string, props: Record<string, any> = {}) {
+      field.value = text
+      field.dispatchEvent(new Event('input'))
+      await wrapper.setProps(props)
+      await flushPromises()
+    }
+    // The list asks for a page when the parent has loaded the matches.
+    await search('a', { loading: true })
+    await wrapper.setProps({ loading: false })
+    await flushPromises()
+    const requests = loadMore.mock.calls.length
+    // The user goes back before the matches of this text arrive.
+    await search('ab', { loading: true })
+    await search('a')
+    await wrapper.setProps({ loading: false })
+    await flushPromises()
+    expect(loadMore).toHaveBeenCalledTimes(requests + 1)
+  })
+
   it('loads the next page when the keyboard reaches the last enabled Option', async () => {
     layout(() => false)
     const loadMore = vi.fn()
@@ -430,6 +467,12 @@ describe('listbox — virtual', () => {
     expect(options()[0]!.getAttribute('aria-setsize')).toBe('1000')
   })
 
+  it('counts the select-all Row and the Options after it as one set', async () => {
+    await open(mountSelect({ virtual: true, multiple: true, selectAll: true }))
+    const sets = options().slice(0, 3).map(el => [el.getAttribute('aria-posinset'), el.getAttribute('aria-setsize')])
+    expect(sets).toEqual([['1', '1001'], ['2', '1001'], ['3', '1001']])
+  })
+
   it('scrolls to an Active Option that is not rendered', async () => {
     const wrapper = mountSelect({ virtual: true })
     const trigger = await open(wrapper)
@@ -629,7 +672,8 @@ describe('listbox — indicator', () => {
   } = {}) {
     const Host = defineComponent(() => {
       provideListboxContext({
-        activeKey: ref(null),
+        activeDescendantId: ref(undefined),
+        activeIndex: ref(-1),
         isSelected: o => o.key === 0,
         setActiveIndex: () => {},
         onOptionSelect,

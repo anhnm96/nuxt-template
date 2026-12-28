@@ -102,12 +102,6 @@ const popover = usePopover({
 
 const { toggle: toggleShow, dismiss } = popover
 
-/**
- * Lets content inside the Popover close it without knowing what is hosting it. A `Menu`
- * dismisses from here when a Menu Item is activated. See CONTEXT.md — Host.
- */
-provideHostContext({ dismiss })
-
 defineExpose({
   toggleShow,
   dismiss,

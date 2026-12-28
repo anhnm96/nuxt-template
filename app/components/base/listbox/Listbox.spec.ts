@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createBlock, h, nextTick, openBlock, withCtx } from 'vue'
 import { countUpdates } from '../../../../tests/utils/countUpdates'
 import { testI18n } from '../../../../tests/utils/i18n'
+import { isPressCancelled } from '../../../../tests/utils/isPressCancelled'
 import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost } from '../../../../tests/utils/popoverHost'
 import Listbox from './Listbox.vue'
@@ -227,7 +228,32 @@ describe('listbox, multiple', () => {
   })
 })
 
+describe('listbox, a held key is one press', () => {
+  it.each([{ key: 'Enter' }, { key: ' ' }, { key: 'a', ctrlKey: true }])('in the list, for $key', async (init) => {
+    const w = mountListbox({ multiple: true })
+    await focusList(w)
+    await press(w, init.key, init)
+    await press(w, init.key, { ...init, repeat: true })
+    expect(updates(w)).toHaveLength(1)
+  })
+
+  it('in the search field', async () => {
+    const w = mountListbox({ multiple: true, searchable: true })
+    field(w).element.focus()
+    await nextTick()
+    await field(w).trigger('keydown', { key: 'Enter' })
+    await field(w).trigger('keydown', { key: 'Enter', repeat: true })
+    expect(updates(w)).toHaveLength(1)
+  })
+})
+
 describe('listbox, search', () => {
+  it('keeps the focus on a press beside the field, and the field takes its press', () => {
+    const w = mountListbox({ searchable: true })
+    expect(isPressCancelled(w.get('[data-slot="listbox-search"]').element)).toBe(true)
+    expect(isPressCancelled(field(w).element)).toBe(false)
+  })
+
   it('filters by Label and keywords, and Enter selects the first match', async () => {
     const w = mountListbox({ searchable: true })
     field(w).element.focus()
@@ -369,11 +395,11 @@ describe('listbox, states', () => {
   })
 
   it('shows a spinner for a first load, and keeps the Options of a later load', async () => {
-    const w = mountListbox({ loading: true, items: [], searchable: true })
-    expect(w.find('[role="listbox"]').exists()).toBe(false)
-    // The attributes are for the list, and an element with no role cannot have a name.
-    expect(w.findAll('[aria-label]').map(el => el.element)).toEqual([field(w).element])
-    expect(field(w).attributes('aria-controls')).toBeUndefined()
+    const w = mountListbox({ loading: true, items: [], searchable: true, emptyText: 'Nothing' })
+    expect(list(w).attributes('aria-busy')).toBe('true')
+    expect(list(w).element.children).toHaveLength(1)
+    expect(list(w).text()).not.toContain('Nothing')
+    expect(field(w).attributes('aria-controls')).toBe(list(w).attributes('id'))
     await w.setProps({ items: fruits })
     expect(rows(w)).toHaveLength(4)
     expect(list(w).attributes('aria-busy')).toBe('true')
@@ -727,7 +753,7 @@ describe('listbox, reorderable', () => {
     it('hovers and clicks the Option under the pointer', async () => {
       const w = mountReorderable(all)
       await focusList(w)
-      await row(w, 'Cherry').trigger('mousemove')
+      await row(w, 'Cherry').trigger('mousemove', { movementX: 1 })
       expect(active(w)).toBe('Cherry')
       await row(w, 'Cherry').trigger('mousedown')
       await row(w, 'Cherry').trigger('click')
@@ -846,7 +872,19 @@ describe('listbox, autofocus', () => {
     expect(document.activeElement).toBe(field(searchable).element)
   })
 
-  it('focuses the list after a first load, but does not take the focus from the user', async () => {
+  it('keeps the focus on the list when a refetch empties the Options', async () => {
+    const w = mountListbox()
+    await focusList(w)
+    await press(w, 'ArrowDown')
+    await w.setProps({ loading: true, items: [] })
+    expect(document.activeElement).toBe(list(w).element)
+    expect(list(w).attributes('aria-activedescendant')).toBeUndefined()
+    await w.setProps({ loading: false, items: fruits })
+    expect(document.activeElement).toBe(list(w).element)
+    expect(active(w)).toBe('Apple')
+  })
+
+  it('focuses the list during a first load, but does not take the focus from the user', async () => {
     const w = mountListbox({ autofocus: true, loading: true, items: [] })
     await w.setProps({ loading: false, items: fruits })
     expect(document.activeElement).toBe(list(w).element)
@@ -874,7 +912,10 @@ describe('listbox, autofocus', () => {
   it('knows that it has the focus, so hover moves the Active Option', async () => {
     const w = mountListbox({ autofocus: true })
     await nextTick()
-    await row(w, 'Cherry').trigger('mousemove')
+    await row(w, 'Cherry').trigger('mousemove', { movementX: 1 })
+    expect(active(w)).toBe('Cherry')
+    // WebKit sends this one when the list scrolls under a pointer that rests.
+    await row(w, 'Apple').trigger('mousemove')
     expect(active(w)).toBe('Cherry')
   })
 

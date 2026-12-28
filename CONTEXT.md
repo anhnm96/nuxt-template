@@ -203,7 +203,7 @@ _Avoid_: Filter, search text, input value
 **Dirty Query**:
 A Query that has text and does not describe the model: the user edited it since the last choice, or
 there is no Value. The Value stays during the edit, except in Freeform. The list narrows
-only by a Dirty Query, and every exit rule keys off it.
+only by a Dirty Query, and Abandon undoes it.
 _Avoid_: Unmatched query, invalid query, pending query
 
 **Last Commit**:
@@ -214,9 +214,9 @@ none, and Abandon then leaves the text empty until the Items can supply a Label.
 _Avoid_: Previous value, cached selection, pending option
 
 **Abandon**:
-Leaving a Dirty Query behind — by blur, by `Tab`, or by the second `Escape`. The Label of the Value
-comes back, and the Value does not change. Freeform keeps the text. An empty Query is never Abandoned:
-it is an intentional clear.
+Undoing the text when the user leaves it — by blur, by `Tab`, or by the second `Escape`. It undoes a Dirty
+Query, and also an empty Query when the parent refused the clear and kept the Value. The Label of the Value
+comes back, and the Value does not change. Freeform keeps the text.
 _Avoid_: Cancel, revert, reset
 
 **Freeform**:

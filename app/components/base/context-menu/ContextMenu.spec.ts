@@ -1,6 +1,8 @@
 import { mount } from '@vue/test-utils'
 import { defineComponent, h, reactive } from 'vue'
 import MenuItem from '~/components/base/menu/MenuItem.vue'
+import { keydown } from '../../../../tests/utils/keydown'
+import { addPopoverHost } from '../../../../tests/utils/popoverHost'
 import ContextMenu from './ContextMenu.vue'
 
 /**
@@ -11,10 +13,7 @@ import ContextMenu from './ContextMenu.vue'
 const mounted: { unmount: () => void }[] = []
 
 beforeEach(() => {
-  // The Teleport target `app.vue` renders. Without it the popover never mounts.
-  const popovers = document.createElement('div')
-  popovers.className = 'popovers'
-  document.body.appendChild(popovers)
+  addPopoverHost()
 })
 
 afterEach(() => {
@@ -41,18 +40,6 @@ function menu() {
   return document.querySelector('[role="menu"]')
 }
 
-/** Settles the open watcher, which awaits a tick of its own before focusing. */
-async function settle() {
-  await nextTick()
-  await nextTick()
-}
-
-function keydown(anchor: HTMLElement, init: KeyboardEventInit) {
-  const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
-  anchor.dispatchEvent(event)
-  return event
-}
-
 function rightClick(anchor: HTMLElement, at = { clientX: 40, clientY: 60 }) {
   const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ...at })
   anchor.dispatchEvent(event)
@@ -66,7 +53,7 @@ describe('contextMenu — keyboard summon', () => {
   ])('opens on %s, and cancels the browser\'s own menu', async (_name, init) => {
     const { anchor } = await mountAnchor()
     const event = keydown(anchor, init)
-    await settle()
+    await nextTick()
     expect(event.defaultPrevented).toBe(true)
     expect(menu()).not.toBeNull()
   })
@@ -74,7 +61,7 @@ describe('contextMenu — keyboard summon', () => {
   it('leaves F10 alone without Shift', async () => {
     const { anchor } = await mountAnchor()
     const event = keydown(anchor, { key: 'F10' })
-    await settle()
+    await nextTick()
     expect(event.defaultPrevented).toBe(false)
     expect(menu()).toBeNull()
   })
@@ -89,7 +76,7 @@ describe('contextMenu — keyboard summon', () => {
     const { anchor } = await mountAnchor()
     keydown(anchor, { key: 'F10', shiftKey: true })
     const followUp = rightClick(anchor, { clientX: 0, clientY: 0 })
-    await settle()
+    await nextTick()
     expect(followUp.defaultPrevented).toBe(true)
     expect(menu()).not.toBeNull()
   })
@@ -102,12 +89,25 @@ describe('contextMenu — keyboard summon', () => {
   it('treats a later right-click as a pointer gesture', async () => {
     const { anchor } = await mountAnchor()
     keydown(anchor, { key: 'F10', shiftKey: true })
-    await settle()
+    await nextTick()
     anchor.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     const event = rightClick(anchor)
-    await settle()
+    await nextTick()
     expect(event.defaultPrevented).toBe(true)
     expect(menu()).not.toBeNull()
+  })
+})
+
+describe('contextMenu — Tab', () => {
+  it('closes the Menu and leaves from the element that had the focus', async () => {
+    const { anchor } = await mountAnchor()
+    anchor.focus()
+    keydown(anchor, { key: 'F10', shiftKey: true })
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('menuitem'))
+    const event = keydown(document.activeElement!, { key: 'Tab' })
+    expect(document.activeElement).toBe(anchor)
+    expect(event.defaultPrevented).toBe(false)
+    await vi.waitFor(() => expect(menu()).toBeNull())
   })
 })
 
@@ -120,7 +120,7 @@ describe('contextMenu — disabled', () => {
   it('does not cancel the keyboard gesture', async () => {
     const { anchor } = await mountAnchor({ disabled: true })
     const event = keydown(anchor, { key: 'F10', shiftKey: true })
-    await settle()
+    await nextTick()
     expect(event.defaultPrevented).toBe(false)
     expect(menu()).toBeNull()
   })
@@ -128,7 +128,7 @@ describe('contextMenu — disabled', () => {
   it('does not cancel a right-click', async () => {
     const { anchor } = await mountAnchor({ disabled: true })
     const event = rightClick(anchor)
-    await settle()
+    await nextTick()
     expect(event.defaultPrevented).toBe(false)
     expect(menu()).toBeNull()
   })

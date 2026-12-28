@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { ListboxState } from '~/components/base/listbox/ListboxView.vue'
-import type { ListGroup } from '~/composables/useOptionList'
 import ListboxView from '~/components/base/listbox/ListboxView.vue'
 import { injectAutocompleteContext } from './context'
 
@@ -10,39 +9,17 @@ const { autocomplete } = ctx
 /** Read one time: the popup mounts on each open. */
 const listName = popupNameAttrs(ctx.triggerId.value)
 
-/**
- * The three states are ordered, not combined. A first load has nothing to report yet, so it
- * outranks "No results" — a field that announces no results while it is still fetching them is
- * wrong.
- *
- * `loading` is aliased from `isLoadingFirstPage` rather than recomputed: `listboxIsRendered`,
- * which the input's `aria-controls` hangs off, uses the same condition, and an `aria-controls`
- * pointing at an id that resolves to nothing is worse than no relationship at all.
- */
-interface PopupView {
-  state: ListboxState
-  groups: ListGroup<any>[]
-  query: string
-}
-
-const liveView = computed<PopupView>(() => {
-  const groups = autocomplete.groups.value
-  if (autocomplete.isLoadingFirstPage.value) return { state: 'loading', groups, query: '' }
-  // Only the empty state shows the Query, so only that state reads it. A keystroke that
-  // leaves the Groups unchanged, as under `externalFilter`, then does not replace the view.
-  if (groups.length) return { state: 'options', groups, query: '' }
-  return { state: 'empty', groups, query: autocomplete.searchQuery.value }
+/** The order matters. See DESIGN.md, "Two empty states, not one". */
+const listboxState = computed<ListboxState>(() => {
+  if (autocomplete.isLoadingFirstPage.value) return 'loading'
+  return autocomplete.groups.value.length ? 'options' : 'empty'
 })
 
 /**
- * What the popup draws. It freezes when the popup starts to close, because Abandon puts the Label back
- * during the leave transition. It watches `isOpen` too, so a reopen reads the live state. See DESIGN.md,
- * "The popup freezes what it draws while closing".
+ * Only the empty state shows the Query. A keystroke that leaves the Groups unchanged, as under
+ * `externalFilter`, then does not render the list again.
  */
-const view = shallowRef(liveView.value)
-watch([liveView, ctx.isOpen], ([next, isOpen]) => {
-  if (isOpen) view.value = next
-})
+const emptyQuery = computed(() => listboxState.value === 'empty' ? autocomplete.searchQuery.value : '')
 </script>
 
 <template>
@@ -54,11 +31,11 @@ watch([liveView, ctx.isOpen], ([next, isOpen]) => {
     <!-- listbox -->
     <ListboxView
       :id="ctx.listboxId.value"
-      :state="view.state"
-      :groups="view.groups"
+      :state="listboxState"
+      :groups="autocomplete.groups.value"
       v-bind="listName"
       :empty-text="ctx.emptyText.value"
-      :query="view.query"
+      :query="emptyQuery"
       :loading-more="autocomplete.isLoadingMore.value"
     >
       <template #loading>

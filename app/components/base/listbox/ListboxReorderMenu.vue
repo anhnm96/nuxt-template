@@ -37,21 +37,7 @@ const popover = usePopover({
   anchor: () => props.anchor,
 })
 
-// A Menu Item closes its Host through this context. The list around this menu provides no such
-// context, so a Menu in the slots of the consumer still reaches its own Host.
-provideHostContext({ dismiss: popover.dismiss })
-
 const { t } = useI18n()
-const menu = useTemplateRef('menu')
-
-// A click on the handle asks for the menu, so the focus goes into it. `ListboxReorder` mounts the
-// menu on its first open, so the watch runs at once too. On close, `usePopover` returns the focus
-// to the list, which held it when the menu opened.
-watch(open, async (value) => {
-  if (!value) return
-  await nextTick()
-  menu.value?.focus()
-}, { immediate: true })
 
 const isFirst = computed(() => props.index <= 0)
 const isLast = computed(() => props.index >= props.count - 1)
@@ -59,7 +45,7 @@ const isLast = computed(() => props.index >= props.count - 1)
 
 <template>
   <PopoverSurface :popover="popover" :slot-name="slotName">
-    <Menu ref="menu" :label="label">
+    <Menu :label="label">
       <MenuItem :disabled="isFirst" @select="emit('reorder', 0)">
         {{ t('reorder.to_top') }}
       </MenuItem>

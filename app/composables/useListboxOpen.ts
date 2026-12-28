@@ -1,4 +1,4 @@
-import type { Ref } from 'vue'
+import type { MaybeRefOrGetter, Ref } from 'vue'
 import type { UseOptionListReturn } from './useOptionList'
 
 /**
@@ -13,10 +13,16 @@ export interface UseListboxOpenOptions {
   /** The open state. The host owns it; a Popover and the consumer can both write it. */
   isOpen: Ref<boolean>
   /**
-   * Whether the popup may open now. Checked by `open()` only. A host must also give the same
-   * answer to its Popover as `disabled`, or a mouse click opens what the keyboard refuses.
+   * The user can change nothing. `open()` refuses, and an open popup closes: a disabled control takes no
+   * key, so `Escape` could not close it.
    */
-  canOpen: () => boolean
+  disabled?: MaybeRefOrGetter<boolean | undefined>
+  /**
+   * Whether the popup may open now, apart from `disabled`. Checked by `open()` only, so it closes
+   * nothing. A host must also give both answers to its Popover as `disabled`, or a mouse click opens
+   * what the keyboard refuses.
+   */
+  canOpen?: () => boolean
   /**
    * The position for `open()` with no argument, and for an open that did not go through
    * `open()` at all.
@@ -41,7 +47,7 @@ export interface UseListboxOpenOptions {
  * take `isOpen`.
  */
 export function useListboxOpen<T>(list: UseOptionListReturn<T>, options: UseListboxOpenOptions) {
-  const { visibleOptions, activeKey, activeIndex, isSelected, setActiveIndex, scrollActiveIntoView, navigate } = list
+  const { visibleOptions, activeIndex, isSelected, setActiveIndex, scrollActiveIntoView, navigate } = list
 
   /**
    * Positions the Active Option for a freshly-opened popup. The Selected Option goes to the
@@ -56,10 +62,7 @@ export function useListboxOpen<T>(list: UseOptionListReturn<T>, options: UseList
       scrollActiveIntoView('center')
       return
     }
-    if (position === 'selected-or-none') {
-      activeKey.value = null
-      return
-    }
+    if (position === 'selected-or-none') return setActiveIndex(-1)
     navigate(position === 'selected-or-first' ? list.firstReachableIndex() : list.lastReachableIndex())
   }
 
@@ -72,14 +75,11 @@ export function useListboxOpen<T>(list: UseOptionListReturn<T>, options: UseList
 
   /** Returns whether the popup actually opened; callers must not act on a refused open. */
   function open(position: OpenPosition = options.defaultPosition): boolean {
-    if (!options.canOpen()) return false
+    if (toValue(options.disabled) || options.canOpen?.() === false) return false
     openWasHandled = true
     options.isOpen.value = true
-    if (position === 'none') {
-      activeKey.value = null
-      return true
-    }
-    positionOnOpen(position)
+    if (position === 'none') setActiveIndex(-1)
+    else positionOnOpen(position)
     return true
   }
 
@@ -89,7 +89,7 @@ export function useListboxOpen<T>(list: UseOptionListReturn<T>, options: UseList
 
   watch(options.isOpen, (isOpen) => {
     if (!isOpen) {
-      activeKey.value = null
+      setActiveIndex(-1)
       openWasHandled = false
       options.onClose?.()
       return
@@ -105,6 +105,8 @@ export function useListboxOpen<T>(list: UseOptionListReturn<T>, options: UseList
     if (activeIndex.value !== -1) return
     options.onActiveLost()
   })
+
+  watch(() => toValue(options.disabled), isDisabled => isDisabled && close())
 
   return { open, close }
 }

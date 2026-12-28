@@ -74,19 +74,15 @@ const triggerAttrs = computed(() => {
 })
 
 /**
- * Open is not enough: the popup swaps the listbox out for a spinner while it is blocked, and
- * `blocked` can arrive *after* opening — a refetch that empties `items` leaves the popover up,
- * because `Popover` only gates opening. An `aria-controls` pointing at an id that resolves to
- * nothing is worse than no relationship at all.
- */
-const listboxIsRendered = computed(() => props.isOpen && !props.blocked)
-
-/**
  * When searchable, the search field in the popup has the focus while it is open, so the field and
  * not the trigger names the Active Option. The trigger stays a combobox: a button would take its
  * name from the `<Label>` and hide the value. See DESIGN.md — "Typeahead vs Search".
  */
-const namesActiveOption = computed(() => !props.searchable && listboxIsRendered.value)
+const namesActiveOption = computed(() => !props.searchable && props.isOpen)
+
+const triggerRef = useTemplateRef('triggerRef')
+
+defineExpose({ triggerRef })
 </script>
 
 <template>
@@ -104,6 +100,7 @@ const namesActiveOption = computed(() => !props.searchable && listboxIsRendered.
     <button
       v-bind="triggerAttrs"
       :id="id"
+      ref="triggerRef"
       type="button"
       class="select-trigger"
       :disabled="disabled"
@@ -115,7 +112,7 @@ const namesActiveOption = computed(() => !props.searchable && listboxIsRendered.
       :aria-keyshortcuts="canClear ? 'Delete' : undefined"
       role="combobox"
       aria-haspopup="listbox"
-      :aria-controls="listboxIsRendered ? listboxId : undefined"
+      :aria-controls="isOpen ? listboxId : undefined"
       :aria-activedescendant="namesActiveOption ? activeDescendantId : undefined"
       data-slot="select-trigger"
     >

@@ -6,6 +6,10 @@ import MaskedRange from 'imask/masked/range'
 import Calendar from '~/components/base/calendar/Calendar.vue'
 import { quarterIndexOf } from '~/components/base/calendar/utils'
 
+// The root is the box of the Popover, which has `display: contents` and no role. A name or a class does
+// nothing there, so the attributes go to the field.
+defineOptions({ inheritAttrs: false })
+
 /**
  * A date input. It shows a masked text field above a `Calendar`, for the `period` you set.
  *
@@ -217,11 +221,14 @@ const maskOptions = computed<FactoryOpts>(() => {
       `aria-controls` only while the popover is up, because the id it names does not exist
       otherwise — the same reason `SelectControl` gates its own.
 
+      The attributes after `v-bind` win, so `$attrs` cannot change the wiring of the field.
+
       A click opens and never closes. A user clicks in an open field to put the caret in the
       text; `Escape`, a pick and a click outside close the popover.
     -->
     <template #default="{ toggleShow }">
       <MaskedInput
+        v-bind="$attrs"
         :id="fieldId"
         :key="`${period}${separator}`"
         v-model="modelValue"

@@ -20,17 +20,12 @@ const props = defineProps<{
   isOpen: boolean
   placeholder?: string
   disabled?: boolean
+  readonly?: boolean
   invalid?: boolean
   required?: boolean
   loading?: boolean
   /** Whether the clear button should be rendered at all. */
   canClear?: boolean
-  /**
-   * Whether the popup is currently rendering the listbox. It is not, while the Query is below
-   * a longer Query or the first load is still running — and an `aria-controls` pointing at
-   * an id that resolves to nothing is worse than no relationship at all.
-   */
-  listboxIsRendered?: boolean
   activeDescendantId?: string
   clearLabel?: string
   toggleLabel?: string
@@ -117,13 +112,14 @@ defineExpose({ inputRef, focus: () => inputRef.value?.focus(), selectAll })
       :value="text"
       :placeholder="placeholder"
       :disabled="disabled"
+      :readonly="readonly"
       :required="required"
       autocomplete="off"
       aria-autocomplete="list"
       aria-haspopup="listbox"
       :aria-expanded="isOpen"
-      :aria-controls="listboxIsRendered ? listboxId : undefined"
-      :aria-activedescendant="listboxIsRendered ? activeDescendantId : undefined"
+      :aria-controls="isOpen ? listboxId : undefined"
+      :aria-activedescendant="isOpen ? activeDescendantId : undefined"
       :aria-invalid="invalid || undefined"
       :aria-required="required || undefined"
       :aria-busy="loading || undefined"
@@ -161,8 +157,8 @@ defineExpose({ inputRef, focus: () => inputRef.value?.focus(), selectAll })
       class="select-indicator autocomplete-indicator"
       :aria-label="toggleLabel"
       :aria-expanded="isOpen"
-      :aria-controls="listboxIsRendered ? listboxId : undefined"
-      :disabled="disabled"
+      :aria-controls="isOpen ? listboxId : undefined"
+      :disabled="disabled || readonly"
       data-slot="autocomplete-toggle"
       @mousedown.prevent
       @click.stop="emit('toggle')"

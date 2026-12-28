@@ -232,12 +232,12 @@ has one height, 32px by default, and content that is higher is cut. For other he
 | `filterFn` | `(item, query) => boolean \| number` | — | Replaces the match. A score above 0 keeps the Option, best first. See [Search](#search). |
 | `reorderable` | `boolean` | `false` | The user can change the order of `items`. See [Reorder](#reorder). |
 | `emptyText` | `string` | `listbox.empty`: "No results" | Shown and announced when there is no Option to show. Give it also with an `#empty` slot: a screen reader hears this text. |
-| `loading` | `boolean` | `false` | Shows a spinner while `items` is empty. With Items, sets `aria-busy`, and a screen reader hears that the list loads while the user is in it. |
+| `loading` | `boolean` | `false` | Shows a spinner while `items` is empty. It sets `aria-busy`, and a screen reader hears that the list loads while the user is in it. |
 | `virtual` | `boolean \| { optionHeight?, groupHeight?, overscan? }` | `false` | See [Virtual list](#virtual-list). |
 | `disabled` | `boolean` | `false` | The user cannot change the selection, and the list is not a `Tab` stop. A browser can still let `Tab` reach a list that scrolls, so that the user can read it. |
 | `invalid` | `boolean` | `false` | Shows the error border and sets `aria-invalid`. |
 | `required` | `boolean` | `false` | Sets `aria-required`. It does not validate. |
-| `autofocus` | `boolean` | `false` | Takes the focus on mount: the search field if there is one, otherwise the list. During a first load, the list takes it when the Options arrive, unless the user moved the focus. |
+| `autofocus` | `boolean` | `false` | Takes the focus on mount: the search field if there is one, otherwise the list. It does so during a first load too. |
 | `id` | `string` | generated | The id of the `role="listbox"` element. |
 
 A default in `code` that starts with `listbox.` is an i18n key in the `common` locale files, with its
@@ -283,6 +283,8 @@ puts the Active Option on that row. It stays when the focus leaves, so a return 
 same row.
 
 `Shift` + click selects a range, as `Shift` + `Space` does.
+
+A held `Enter`, `Space` or `Ctrl` + `A` acts on the list one time.
 
 ## Accessibility
 
@@ -330,5 +332,9 @@ To make the box higher than 20rem, raise `max-h-*` too: `class="h-96 max-h-none"
 - **There is no hidden input,** so a native form submit does not include the value.
 - **An inline arrow for `itemValue` or `itemChildren` needs a typed parameter,** such as
   `(g: Game) => g.id`. A key needs nothing.
+- **Keep an accessor function outside the template.** An inline `:item-label="g => g.name"` is a new
+  function for each render of the parent, so every Option is built again. A key has no such cost.
+- **An Item is an object, and its Value is never `null`.** `items` cannot be strings. `null` means that
+  nothing is selected.
 - **You cannot set the search text.** The `search` event reports it. A search on a server is not
   supported: the list always narrows `items` itself.

@@ -33,6 +33,9 @@ const parent = inject(PARENT_POPOVER, null)
 provide(PARENT_POPOVER, props.popover)
 parent?.nested.add(props.popover)
 onBeforeUnmount(() => parent?.nested.delete(props.popover))
+
+// Provided here and not by each Host, so a `Menu` in any Popover can close it.
+provideHostContext(props.popover)
 </script>
 
 <template>
@@ -42,6 +45,7 @@ onBeforeUnmount(() => parent?.nested.delete(props.popover))
       class="z-(--popover)"
       :style="{ ...popover.styles.value, ...styleVars }"
       @keydown="popover.handleEscape"
+      @keydown.tab="popover.handleTab"
     >
       <Transition :name="transition" appear @after-leave="popover.onAfterLeave">
         <div

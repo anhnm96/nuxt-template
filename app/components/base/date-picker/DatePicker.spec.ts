@@ -6,6 +6,7 @@
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { realClickOutside } from '../../../../tests/utils/clickOutside'
 import { testI18n } from '../../../../tests/utils/i18n'
+import { keydown } from '../../../../tests/utils/keydown'
 import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import { trapFocus } from '../../../plugins/trapFocus'
 import DatePicker from './DatePicker.vue'
@@ -305,6 +306,25 @@ describe('the field announces its popup', () => {
   })
 })
 
+describe('the attributes of the consumer', () => {
+  it('go to the field, so the name and the error border show there', () => {
+    const wrapper = mountPicker({ 'aria-label': 'Start date', 'class': 'invalid' })
+    expect(input(wrapper).attributes('aria-label')).toBe('Start date')
+    expect(input(wrapper).classes()).toEqual(expect.arrayContaining(['inputtext', 'invalid']))
+    expect(wrapper.attributes('aria-label')).toBeUndefined()
+    expect(wrapper.classes()).not.toContain('invalid')
+  })
+
+  it('cannot change the wiring of the field, and add their listeners to it', async () => {
+    const onKeydown = vi.fn()
+    const wrapper = mountPicker({ 'role': 'textbox', 'aria-expanded': 'true', onKeydown })
+    expect(input(wrapper).attributes()).toMatchObject({ 'role': 'combobox', 'aria-expanded': 'false' })
+    await arrowInto(wrapper)
+    expect(onKeydown).toHaveBeenCalledOnce()
+    expect(input(wrapper).attributes('aria-expanded')).toBe('true')
+  })
+})
+
 describe('focus hand-off', () => {
   /**
    * Real timers: Vue's `patchEvent` skips ancestor invokers when `Date` is frozen, which
@@ -430,7 +450,7 @@ describe('focus hand-off', () => {
     const roving = document.activeElement as HTMLElement
     expect(roving.closest('.calendar')).not.toBeNull()
 
-    roving.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    keydown(roving, { key: 'Tab' })
     await nextTick()
 
     expect(document.activeElement?.closest('.calendar')).not.toBeNull()

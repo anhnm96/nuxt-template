@@ -151,9 +151,9 @@ The trigger is `hasHost`: whether a `HostContext` was injected. A Menu rendered 
 has no Host, mounting means nothing was opened, and taking the page's focus on render would
 be exactly the bug ADR-0005 records for an inline `<Calendar period="quarter">`.
 
-`ContextMenu` keeps its own `focus()` call as well, because it is not redundant: reopening
-while the leave transition is still running never unmounts the Menu, so `onMounted` does not
-fire a second time.
+A Host does not need a `focus()` call of its own, also for a reopen while the leave transition
+runs. Vue unmounts the Menu at the close, and only its elements stay for the transition, so
+`onMounted` runs again.
 
 ## Opening does not scroll the page
 
@@ -215,14 +215,13 @@ Every item disabled is a reachable state, not a theoretical one: in `pages/group
 deepest-level row with live descendants disables both of its items. The Menu then takes the
 tab stop itself, which is the fallback the Calendar panels already use (ADR-0005).
 
-Without it the failure is worse than "cannot navigate". A `ContextMenu` focuses its Menu on
-open; if that call finds nothing to focus, focus stays outside the popover, and the Host
-handles `Escape` on an element that never receives a keypress — so the Menu cannot be
-dismissed from the keyboard at all.
+Without it the failure is worse than "cannot navigate". The Menu takes the focus on mount; if it
+finds nothing to focus, focus stays outside the popover, and the Host handles `Escape` on an
+element that never receives a keypress — so the Menu cannot be dismissed from the keyboard at all.
 
 `focus()` writes `tabindex` straight onto the element rather than waiting for the flag to
-render. A Host focuses the Menu in the same tick it mounts, and `.focus()` does nothing to
-an element that is not focusable yet.
+render. The Menu calls it in the same tick it mounts, and `.focus()` does nothing to an element
+that is not focusable yet.
 
 ## Groups bound a radio set, and navigation cannot see them
 
@@ -258,9 +257,12 @@ Activating a Menu Item closes the popover around it. The Menu cannot name that p
 the two Hosts are shaped differently: `Dropdown` hands `toggleShow` to its `#popover` slot,
 and `ContextMenu` has no such slot at all.
 
-So both provide `HostContext`, and the Menu injects it. Close-on-activate stops being a
-`toggleShow(false)` that each of the nine call sites has to remember — which is exactly what
-the old code did, once per site.
+So the surface of every Popover provides `HostContext`, and the Menu injects it. Close-on-activate
+stops being a `toggleShow(false)` that each of the nine call sites has to remember — which is
+exactly what the old code did, once per site.
+
+The Menu does not handle `Tab`. The surface sees that nothing is ahead of the one tab stop, and closes. See
+the [Popover design](../popover/DESIGN.md#tab-leaves-from-the-element-that-had-the-focus).
 
 The injection carries a no-op fallback, so a Menu rendered outside any popover still works.
 

@@ -74,6 +74,12 @@ export interface Popover {
    * the host because the teleport moved them out of its subtree.
    */
   handleEscape: (event: KeyboardEvent) => void
+  /**
+   * Dismisses on a `Tab` that leaves the content. The browser then moves on from the element that had
+   * the focus when the Popover opened. `PopoverSurface` calls it; nothing else should. See DESIGN.md,
+   * "`Tab` leaves from the element that had the focus".
+   */
+  handleTab: (event: KeyboardEvent) => void
   /** Releases the teleport once the leave transition has finished. */
   onAfterLeave: () => void
   /**
@@ -197,6 +203,20 @@ export function usePopover(options: UsePopoverOptions): Popover {
     }, 0)
   })
 
+  function handleTab(event: KeyboardEvent) {
+    // A focus trap in the content cancels the key that it uses.
+    if (event.defaultPrevented || isComposing(event) || !popoverEl.value) return
+    const from = event.target as HTMLElement
+    const ahead = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING
+    if (getTabStops(popoverEl.value, event.shiftKey).some(stop => from.compareDocumentPosition(stop) & ahead)) return
+
+    dismiss()
+    if (!lastFocusedElement) return
+    lastFocusedElement.focus()
+    // The focus trap of a dialog around the reference does not see a key of the Popover.
+    if (!lastFocusedElement.dispatchEvent(new KeyboardEvent('keydown', event))) event.preventDefault()
+  }
+
   // ------------------------------------------------------------ mount lifecycle
 
   // Gated separately from `isOpen`, so closing does not unmount the teleport before the
@@ -227,6 +247,7 @@ export function usePopover(options: UsePopoverOptions): Popover {
     dismiss,
     handleClickOutside,
     handleEscape,
+    handleTab,
     onAfterLeave,
     update,
   }

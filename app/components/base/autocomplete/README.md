@@ -98,7 +98,7 @@ Blur, `Tab` and a second `Escape` all run the same rule:
 | the text is empty | the field stays empty | the field stays empty |
 
 An empty field is always a deliberate clear, so select-all plus `Delete` is the keyboard path to
-emptying the field.
+emptying the field. If you refuse the `null` and keep the Value, the Label comes back when the user leaves.
 
 A Value whose Item has not arrived yet has no Label. The field then goes back to empty, keeps the
 Value, and shows the Label as soon as `items` can supply it.
@@ -287,8 +287,8 @@ async function loadMore() {
 - **One request at a time.** Until the promise settles, a spinner row shows at the end of the
   list, the listbox has `aria-busy="true"`, and the component does not call `loadMore`
   again.
-- **One request for each end.** The component asks one time for each count of Visible Options
-  and each Query. A page that adds nothing therefore ends the requests, and a function with no
+- **One request for each end.** The component asks one time for each end of the list, which is the count of
+  Visible Options with the last one. A new Query can ask again. A page that adds nothing therefore ends the requests, and a function with no
   more pages can return at once.
 - **A failed page asks again** the next time the user reaches the end, not at once: a scroll or
   the wheel down, or `ArrowDown` on the last Option. Report the error from `loadMore`.
@@ -322,7 +322,8 @@ async function loadMore() {
 | `toggleLabel` | `string` | `listbox.show_options`: "Show options" | Accessible name for the chevron |
 | `loading` | `boolean` | `false` | The list is not yet authoritative. Does not disable the control |
 | `loadMore` | `() => unknown` | — | Loads the next page into `items` at the end of the list. See "Loading more" |
-| `disabled` | `boolean` | `false` | |
+| `disabled` | `boolean` | `false` | The user cannot focus the field. It closes an open popup |
+| `readonly` | `boolean` | `false` | The user can focus the field and copy its text. Nothing opens or changes, and there is no clear button |
 | `invalid` | `boolean` | `false` | |
 | `required` | `boolean` | `false` | |
 | `virtual` | `boolean \| { optionHeight?: number, groupHeight?: number, overscan?: number }` | `false` | Renders only the Options in view. See [Virtual list](#virtual-list) |
@@ -394,6 +395,8 @@ The input is a text field first, so the text-editing keys keep their usual meani
 | `Alt`+`ArrowUp` | close |
 | `Home` `End` `Space` `Delete` `Backspace` | edit the text |
 
+A held `Enter` counts one time. The `Enter` that commits an Option does not also submit the form.
+
 Three differences from [`Select`](../select/README.md) are deliberate:
 
 - **`Home` and `End` move the caret.** An editable combobox cannot take them for the list.
@@ -409,8 +412,8 @@ Three differences from [`Select`](../select/README.md) are deliberate:
   `role="group"` labelled by their heading.
 - Focus never leaves the input. The Active Option is reported with `aria-activedescendant`, so
   the list is navigable while typing continues.
-- `aria-controls` and `aria-activedescendant` are set only while a listbox is actually
-  rendered — not during the first load, when the popup holds a spinner instead.
+- `aria-controls` and `aria-activedescendant` are set only while the popup is open. During a first load
+  the listbox has `aria-busy` and holds a spinner.
 - **Name the input yourself.** A `<Label for="…">` paired with `id`, or `aria-label`; nothing
   is inferred. In development, an input with no name logs a warning. The list takes the name of the
   input when it opens.
@@ -460,6 +463,10 @@ Rows also carry `data-active` and `data-disabled`.
   Item to show it anyway. The Value itself is safe either way: only an empty text clears it.
 - **`itemKey` is required when `itemValue` is omitted.** Without it the whole Item becomes the
   Key, so a Value restored from JSON never resolves. The component warns once in dev.
+- **Keep an accessor function outside the template.** An inline `:item-label="g => g.name"` is a new
+  function for each render of the parent, so every Option is built again. A key has no such cost.
+- **An Item is an object, and its Value is never `null`.** `items` cannot be strings. `null` means that
+  nothing is selected.
 - **No `minQueryLength`.** Your `search` handler already decides which texts are worth a request, so
   the component would hold a second copy of that number. Empty `items` below it yourself and bind
   `emptyText` with it — see "Async". Both halves matter: the second is what stops the field

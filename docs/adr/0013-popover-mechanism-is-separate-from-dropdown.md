@@ -8,7 +8,7 @@ Four layers, each with one job:
 
 | | Owns |
 | --- | --- |
-| `usePopover` | floating placement, the teleport, the leave-transition lifecycle, `Escape`, click-outside, focus restore |
+| `usePopover` | floating placement, the teleport, the leave-transition lifecycle, `Escape`, `Tab` out, click-outside, focus restore |
 | `PopoverSurface` | the teleport markup, the transition, the surface element |
 | `Popover` | the reference element, `--trigger-width`, the surface, the `Escape` wiring |
 | `Dropdown` | the Trigger merge: click, `aria-haspopup` / `aria-expanded`, `ArrowDown` |
@@ -60,7 +60,7 @@ element, with no mode flag between them.
 | --- | --- |
 | Floating placement, `autoUpdate`, the teleport | The click handler and the trigger's ARIA |
 | The `isMounted` / `afterLeave` lifecycle | The `Slot` merge onto the consumer's element |
-| `Escape`, click-outside, focus capture and restore | `ArrowDown` roving focus |
+| `Escape`, `Tab` out, click-outside, focus capture and restore | `ArrowDown` roving focus |
 | `--trigger-origin`, from the resolved placement | `--trigger-width`, which needs a measured Trigger |
 
 Click-outside is in the mechanism as a resolved boolean that defaults to `true`. The mechanism

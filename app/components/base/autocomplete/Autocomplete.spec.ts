@@ -188,15 +188,33 @@ describe('autocomplete — accessibility', () => {
     expect(document.querySelectorAll('[role="combobox"]')).toHaveLength(1)
   })
 
-  it('points `aria-controls` at the listbox only while one is rendered', async () => {
+  it('points `aria-controls` at the listbox while it is open, also during a first load', async () => {
     const wrapper = mountAutocomplete({ items: [], loading: true, externalFilter: true })
-    await type(wrapper, 'a')
-    // The first load draws a spinner, so there is no listbox to point at.
     expect(input(wrapper).attributes('aria-controls')).toBeUndefined()
+    await type(wrapper, 'a')
+    const listbox = document.getElementById(input(wrapper).attributes('aria-controls')!)!
+    expect(listbox.getAttribute('aria-busy')).toBe('true')
     await wrapper.setProps({ items: games, loading: false })
-    const id = input(wrapper).attributes('aria-controls')
-    expect(id).toBeTruthy()
-    expect(document.getElementById(id!)).not.toBeNull()
+    expect(document.getElementById(input(wrapper).attributes('aria-controls')!)).toBe(listbox)
+    expect(listbox.hasAttribute('aria-busy')).toBe(false)
+  })
+
+  it('closes when it becomes disabled', async () => {
+    const wrapper = mountAutocomplete()
+    await input(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await wrapper.setProps({ disabled: true })
+    expect(input(wrapper).attributes('aria-expanded')).toBe('false')
+  })
+
+  it('opens nothing and clears nothing while `readonly`, and stays focusable', async () => {
+    const wrapper = mountAutocomplete({ readonly: true, clearable: true, modelValue: 'g1' })
+    expect(input(wrapper).attributes('readonly')).toBeDefined()
+    expect(input(wrapper).attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-slot="clear"]').exists()).toBe(false)
+    await input(wrapper).trigger('click')
+    await input(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await wrapper.get('[data-slot="autocomplete-toggle"]').trigger('click')
+    expect(input(wrapper).attributes('aria-expanded')).toBe('false')
   })
 
   it('reports expansion on the input', async () => {

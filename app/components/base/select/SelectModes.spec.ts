@@ -375,6 +375,22 @@ describe('select — action Row', () => {
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('zzz')
   })
 
+  it('has no `aria-selected`, because it can never be selected', async () => {
+    const { wrapper } = mountWithAction()
+    await trigger(wrapper).trigger('click')
+    expect(actionRow().hasAttribute('aria-selected')).toBe(false)
+    expect(rows()[0]!.getAttribute('aria-selected')).toBe('false')
+  })
+
+  it('stays in the listbox while a refetch shows the spinner, so the Active Option is in the document', async () => {
+    const { wrapper } = mountWithAction()
+    await trigger(wrapper).trigger('click')
+    await wrapper.setProps({ items: [], loading: true })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    expect(trigger(wrapper).attributes('aria-activedescendant')).toBe(actionRow().id)
+    expect(document.querySelector('[role="listbox"]')!.contains(actionRow())).toBe(true)
+  })
+
   it('emits `select` on a click', async () => {
     const { wrapper, onSelect } = mountWithAction()
     await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })

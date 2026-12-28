@@ -1,6 +1,6 @@
 /**
- * What a Host offers the content inside its Popover. Provided by `Dropdown` and
- * `ContextMenu`, and injected by content that has to close the thing wrapping it.
+ * What a Host offers the content inside its Popover. `PopoverSurface` provides it, and content
+ * that has to close the thing wrapping it injects it.
  *
  * It exists because a `Menu` owns no placement of its own, so activating a Menu Item has
  * to reach a Host the Menu cannot name. See CONTEXT.md — Host, Menu Host.

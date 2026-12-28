@@ -211,6 +211,8 @@
     "month": "Month",
     "quarter": "Quarter",
     "year": "Year",
+    "start_date": "Start date",
+    "end_date": "End date",
 
     "date_no": "Date {no}",
     "day_no": "1 day | {count} days",

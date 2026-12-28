@@ -25,7 +25,7 @@ const props = defineProps<{
   /** The element that scrolls. */
   scroller: () => HTMLElement | null
   /** The props that each Row has in any list. */
-  optionProps: (index: number, position: number, setSize: number) => { index: number } & Record<string, any>
+  optionProps: (index: number, group: ListGroup<any>, position: number) => { index: number } & Record<string, any>
 }>()
 
 const emit = defineEmits<{
@@ -132,7 +132,7 @@ const dragKeep = computed(() => {
     @dragend="onDragEnd"
   >
     <template #default="{ item: option, index }">
-      <ListboxOption :option="option" reorderable v-bind="optionProps(offset + index, index, dragOptions.length)">
+      <ListboxOption :option="option" reorderable v-bind="optionProps(offset + index, group, index)">
         <template #default="optionSlot">
           <slot name="option" v-bind="optionSlot" />
         </template>

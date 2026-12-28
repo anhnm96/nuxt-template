@@ -124,8 +124,10 @@ work under any Host. See [CONTEXT.md](../../../../CONTEXT.md) — Host, Menu Hos
 | Key | Does |
 | --- | --- |
 | `ArrowDown` on the trigger | Opens |
-| `ArrowDown` in an open Popover | Moves focus to the first focusable child |
+| `ArrowDown` in an open Popover | Moves focus to the first control |
+| `Enter` / `Space` on a button or a link | A held key counts one time. The browser clicks again for each repeat, and that would open the Popover again |
 | `Escape` | Dismisses. Always, even when `disabled` |
+| `Tab` on the last control of the content, `Shift`+`Tab` on the first | Dismisses, and goes to the control after or before the trigger |
 
 The Popover is teleported to the end of the document, so `ArrowDown` is the only keyboard route
 into it — `Tab` from the trigger skips straight past.
@@ -133,7 +135,7 @@ into it — `Tab` from the trigger skips straight past.
 **Dropdown does not move focus into the Popover when it opens**, only when `ArrowDown` is
 pressed on the trigger. A Popover opened by *clicking* leaves focus on the trigger, and because
 the Popover is teleported, keystrokes there never reach its content. Content with its own
-keyboard handling must take focus itself, the way `Menu` and `ContextMenu` do.
+keyboard handling must take focus itself, the way `Menu` does.
 
 ### Focus on close
 
@@ -194,5 +196,5 @@ on the trigger — *unless* your element sets its own `data-slot`, which wins (s
   element's own `@click`, so toggling yourself as well closes the Popover the instant it opens.
   This reproduces only with a real mouse, never with a scripted click — see
   [DESIGN.md](./DESIGN.md#the-double-toggle-hazard).
-- **No focus trap.** The Popover is not modal; `Tab` leaves it, which is correct for a menu. A
+- **No focus trap.** The Popover is not modal, and `Tab` leaves it after the last control. A
   dialog needs `ConfirmDialog`, not this.

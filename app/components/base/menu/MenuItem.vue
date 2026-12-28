@@ -45,6 +45,14 @@ function activate() {
 }
 
 /**
+ * A held key is one press. The `Enter` that opens the Menu moves the focus to the first row, and its
+ * repeats would activate that row.
+ */
+function handleActivationKey(event: KeyboardEvent) {
+  if (!event.repeat) activate()
+}
+
+/**
  * Hovering moves real focus, so arrowing after pointing continues from where the pointer
  * is. `mousemove` rather than `mouseenter`, and guarded: a Menu that opens under a
  * stationary cursor must not grab focus before the user has moved anything.
@@ -68,8 +76,8 @@ function handleMouseMove(event: MouseEvent) {
     :data-disabled="disabled || undefined"
     data-slot="menu-item"
     @click="activate"
-    @keydown.enter.prevent="activate"
-    @keydown.space.prevent="!menu.isTyping() && activate()"
+    @keydown.enter.prevent="handleActivationKey"
+    @keydown.space.prevent="!menu.isTyping() && handleActivationKey($event)"
     @mousemove="handleMouseMove"
     @mousedown.prevent
   >

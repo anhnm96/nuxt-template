@@ -396,6 +396,16 @@ describe('Tree — selection', () => {
     expect(Array.isArray(model.value)).toBe(true)
   })
 
+  it.each(['Enter', ' '])('toggles a Parent Node one time while the user holds "%s"', async (key) => {
+    const onActivate = vi.fn()
+    const { expanded } = mountTree({ props: { onActivate } })
+    await focusRow('Music')
+    await press(key)
+    expect((await press(key, { repeat: true })).defaultPrevented).toBe(true)
+    expect(expanded.value).toEqual(['music'])
+    expect(onActivate).toHaveBeenCalledTimes(key === 'Enter' ? 1 : 0)
+  })
+
   it('only toggles a Parent Node under `selectParents: false`', async () => {
     const { model, expanded } = mountTree({ model: null, props: { selectParents: false } })
     expect(row('Music').hasAttribute('aria-selected')).toBe(false)

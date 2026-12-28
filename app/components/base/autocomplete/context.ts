@@ -6,11 +6,6 @@ export interface AutocompleteContext {
   /** The popup takes the name of the Trigger with this id for its list. */
   triggerId: ComputedRef<string>
   listboxId: ComputedRef<string>
-  /**
-   * Whether the popup is open. `Popover` keeps the surface mounted through its leave
-   * transition, so the popup needs this to tell "open" from "on the way out".
-   */
-  isOpen: Ref<boolean>
   /** Shown when there are no Visible Options and nothing is loading. */
   emptyText: ComputedRef<string>
 }

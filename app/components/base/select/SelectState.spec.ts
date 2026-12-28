@@ -26,9 +26,19 @@ function trigger(wrapper: ReturnType<typeof mountSelect>) {
   return wrapper.get('[data-slot="select-trigger"]')
 }
 
+function triggerEl(wrapper: ReturnType<typeof mountSelect>) {
+  return trigger(wrapper).element as HTMLElement
+}
+
 /** The search field in the popup. */
 function searchField() {
   return document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+}
+
+async function type(text: string) {
+  searchField().value = text
+  searchField().dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
 }
 
 afterEach(async () => {
@@ -246,9 +256,8 @@ describe('select — review regressions, round 2', () => {
     expect(trigger(wrapper).text()).toBe('Select options')
   })
 
-  it('drops aria-controls when the listbox is swapped out for the spinner', async () => {
-    // Dropdown only gates *opening*, so a refetch that empties `items` leaves the popover
-    // up while SelectPopup replaces the listbox — the id would resolve to nothing.
+  it('keeps the listbox that aria-controls names when a refetch empties the Options', async () => {
+    // The Popover only gates *opening*, so the popup stays open and shows the spinner.
     const wrapper = mountSelect()
     const el = trigger(wrapper)
     await el.trigger('keydown', { key: 'ArrowDown' })
@@ -259,8 +268,80 @@ describe('select — review regressions, round 2', () => {
     await wrapper.setProps({ items: [], loading: true })
     await nextTick()
     expect(el.attributes('aria-expanded')).toBe('true')
-    expect(document.getElementById(listboxId)).toBeNull()
-    expect(el.attributes('aria-controls')).toBeUndefined()
+    expect(document.getElementById(listboxId)!.getAttribute('aria-busy')).toBe('true')
+    expect(el.attributes('aria-controls')).toBe(listboxId)
+  })
+})
+
+describe('select — the props change while the popup is open', () => {
+  const isOpen = (wrapper: ReturnType<typeof mountSelect>) => trigger(wrapper).attributes('aria-expanded') === 'true'
+
+  async function openSearchable(props: Record<string, any> = {}) {
+    const wrapper = mountSelect({ searchable: true, ...props })
+    triggerEl(wrapper).focus()
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    await vi.waitFor(() => expect(document.activeElement).toBe(searchField()))
+    return wrapper
+  }
+
+  it('closes when it becomes disabled, because a disabled trigger cannot take Escape', async () => {
+    const wrapper = await openSearchable()
+    await wrapper.setProps({ disabled: true })
+    expect(isOpen(wrapper)).toBe(false)
+  })
+
+  it('ends the search and focuses the trigger when `searchable` turns off', async () => {
+    const wrapper = await openSearchable()
+    await type('battle')
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(1)
+    await wrapper.setProps({ searchable: false })
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(games.length)
+    expect(document.activeElement).toBe(triggerEl(wrapper))
+  })
+
+  it('moves the focus of the clear button to the search field, and to the trigger while closed', async () => {
+    const wrapper = await openSearchable({ clearable: true, modelValue: 'g1' })
+    const clear = wrapper.get<HTMLElement>('[data-slot="clear"]')
+    clear.element.focus()
+    await clear.trigger('click')
+    await nextTick()
+    expect(document.activeElement).toBe(searchField())
+
+    const closed = mountSelect({ clearable: true, modelValue: 'g1' })
+    await closed.get('[data-slot="clear"]').trigger('click')
+    await nextTick()
+    expect(document.activeElement).toBe(triggerEl(closed))
+  })
+})
+
+describe('select — a click on the trigger', () => {
+  it('focuses it, because Safari does not', async () => {
+    const wrapper = mountSelect()
+    // `trigger` moves no focus, and a click in Safari does not either.
+    await trigger(wrapper).trigger('click')
+    expect(document.activeElement).toBe(triggerEl(wrapper))
+  })
+})
+
+describe('select — `itemKey` together with `itemValue`', () => {
+  const rows = [
+    { id: 1, name: 'Alpha', range: { from: 1 } },
+    { id: 2, name: 'Bravo', range: { from: 2 } },
+  ]
+  const props = { items: rows, itemKey: 'id', itemLabel: 'name', itemValue: 'range' }
+
+  it('resolves an object Value that comes back as a reactive proxy', () => {
+    addPopoverHost()
+    const page = reactive({ range: rows[1]!.range })
+    // A render function, because `mount` makes its `props` reactive, and with them the Items.
+    const wrapper = mount({ render: () => h(Select, { ...props, modelValue: page.range }) }, { global: mountGlobal() })
+    expect(wrapper.get('[data-slot="select-trigger"]').text()).toBe('Bravo')
+  })
+
+  it('counts a Value that no Item has', () => {
+    const wrapper = mountSelect({ ...props, multiple: true, modelValue: [rows[0]!.range, { from: 9 }] })
+    expect(trigger(wrapper).text()).toContain('Alpha')
+    expect(wrapper.get('[data-slot="select-more"]').text()).toBe('+1')
   })
 })
 
@@ -320,12 +401,6 @@ describe('select — custom #search slot', () => {
 })
 
 describe('select — `search`', () => {
-  async function type(text: string) {
-    searchField().value = text
-    searchField().dispatchEvent(new Event('input', { bubbles: true }))
-    await nextTick()
-  }
-
   it('fires for each change of the Search Query, and for its reset on close', async () => {
     const wrapper = mountSelect({ searchable: true, externalFilter: true })
     // The key that opens the popup is the first character of the search.
@@ -351,7 +426,6 @@ describe('select — `search`', () => {
 describe('select — `focus` and `blur`', () => {
   /** The control reports a `blur` in a timer when no other element takes the focus. */
   const settle = () => sleep(5)
-  const triggerEl = (wrapper: ReturnType<typeof mountSelect>) => trigger(wrapper).element as HTMLButtonElement
 
   it('fires neither when the focus moves into the popup and back', async () => {
     const wrapper = mountSelect({ searchable: true })
@@ -447,9 +521,7 @@ describe('select — renders', () => {
   it('renders no Row again for a search whose matches come from the parent', async () => {
     const wrapper = await openCounting({ searchable: true, externalFilter: true })
     updatedRows.count = 0
-    searchField().value = 'zzz'
-    searchField().dispatchEvent(new Event('input'))
-    await nextTick()
+    await type('zzz')
     expect(wrapper.emitted('search')).toEqual([['zzz']])
     expect(updatedRows.count).toBe(0)
   })
@@ -459,9 +531,7 @@ describe('select — renders', () => {
     await trigger(wrapper).trigger('click')
     await nextTick()
     for (const text of ['zz', 'zzz']) {
-      searchField().value = text
-      searchField().dispatchEvent(new Event('input'))
-      await nextTick()
+      await type(text)
       expect(document.querySelector('[role="listbox"]')!.textContent!.trim()).toBe(`Nothing for ${text}`)
     }
   })

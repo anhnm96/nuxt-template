@@ -58,8 +58,8 @@ request for focus." `DatePicker` opens with focus still in its text field, becau
 who clicked a field to type a date is still typing.
 
 A context menu has no competing input to protect, and a right-click *is* the request. A
-keyboard user who pressed the context-menu key has nowhere else to go. So the Menu is
-focused on open, through the `focus()` it exposes.
+keyboard user who pressed the context-menu key has nowhere else to go. The Menu takes the
+focus itself, as it does in every Popover.
 
 Focus restore on close mirrors `Dropdown`'s: the element focused at open time is remembered,
 and restored only when focus is still inside the popover, on `<body>`, or gone. Restoring

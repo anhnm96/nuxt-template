@@ -33,6 +33,16 @@ describe('useOptionSelection', () => {
     expect(model.value).toEqual([])
   })
 
+  it('keeps the Value of the model when `multiple` turns on', () => {
+    const multiple = ref(false)
+    const model = ref<any>('a')
+    const { selectedValues, select } = useOptionSelection(model, () => multiple.value)
+    multiple.value = true
+    expect(selectedValues.value).toEqual(['a'])
+    select(option('b'), keyOfValue)
+    expect(model.value).toEqual(['a', 'b'])
+  })
+
   it('removes each copy of a Value that the parent gave two times', () => {
     const model = ref<any>(['a', 'b', 'a'])
     const { select } = useOptionSelection(model, () => true)

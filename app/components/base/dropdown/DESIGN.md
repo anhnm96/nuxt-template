@@ -56,6 +56,9 @@ inside the teleported surface never reaches the trigger's wrapper.
 Dropdown's model is roving focus: `ArrowDown` moves DOM focus into the Popover. That is the only
 keyboard route in, because `Tab` from the trigger skips the teleported content entirely.
 
+A click also focuses the trigger. Safari, and Firefox on macOS, do not focus a button on a click.
+`ArrowDown` and `Escape` would then go nowhere, and `Tab` in the content would have no trigger to leave from.
+
 It is also the reason `Select` and the three Field Popovers render a bare `Popover` instead. Select's
 model is `aria-activedescendant` — DOM focus stays on the trigger for the whole interaction and
 only a highlight moves ([ADR-0001](../../../../docs/adr/0001-select-uses-aria-activedescendant.md)).
@@ -86,17 +89,6 @@ It defaults to `true`, and so does `restoreFocus`. Both `withDefaults` entries a
 a `boolean` prop compiles to `type: Boolean`, and Vue casts an *absent* one to `false` unless
 the props object carries a `default` key. Without the entry, click-outside stops for every
 consumer and nothing else fails. `Dropdown.spec.ts` guards both.
-
-## Dismissal from inside the Popover
-
-Dropdown provides a `HostContext` carrying `dismiss()`. It exists because a `Menu` owns no
-placement and cannot name its host, yet activating a Menu Item has to close whatever that host
-is — `Dropdown` here, `ContextMenu` elsewhere. The `toggleShow` slot prop cannot serve:
-`ContextMenu` has no `#popover` slot to hand it through.
-
-The alternative was leaving every call site to write `toggleShow(false)` next to its own
-handler, which is what the PrimeVue-era code did at all eight toolbar popovers. One site
-forgetting leaves a menu open over the thing it just changed.
 
 ## The double-toggle hazard
 
@@ -131,7 +123,7 @@ It measures the consumer's own element rather than a wrapper that merely contain
 
 ## Out of scope
 
-- **Focus trapping.** The Popover is not a modal; `Tab` leaves it, which is correct for a menu.
+- **Focus trapping.** The Popover is not a modal, and `Tab` leaves it after the last control.
   A host that needs a trap applies one to its own content, as `DatePicker` does.
 - **Submenus.** A Popover in the content can open and close on its own (see
   [Popover](../popover/README.md#a-popover-in-a-popover)), but no key or hover opens a menu from an

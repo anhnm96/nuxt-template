@@ -34,6 +34,7 @@ export interface UseAutocompleteOptions<T>
    * keystroke that starts the request is the same one that should show the popup. See ADR-0012.
    */
   loading?: MaybeRefOrGetter<boolean | undefined>
+  /** The user can change nothing: the control is disabled or read-only. */
   disabled?: MaybeRefOrGetter<boolean | undefined>
   /** Reads the model. */
   selectedValue: MaybeRefOrGetter<unknown>
@@ -73,11 +74,6 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
   /** The text that narrows the list. Empty while the Query is the Label of the Value. */
   const searchQuery = computed(() => isDirty.value ? query.value : '')
 
-  /**
-   * Abandon has text to undo. In Freeform the text is the value, so there is nothing to undo.
-   */
-  const canAbandon = computed(() => isDirty.value && !toValue(options.freeform))
-
   const list = useOptionList<T>({
     items: options.items,
     accessors: options.accessors,
@@ -99,7 +95,7 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     componentName: 'Autocomplete',
   })
 
-  const { allOptions, groups, visibleOptions, activeKey, activeOption, activeDescendantId, keyOfValue, isSelected, setScrollToIndex, navigate, nav } = list
+  const { allOptions, groups, visibleOptions, activeKey, activeIndex, activeOption, activeDescendantId, keyOfValue, isSelected, setActiveIndex, setScrollToIndex, navigate, nav } = list
 
   /** The Option behind the current Value, once `items` can resolve it. */
   const selectedOption = computed(() => allOptions.value.find(isSelected) ?? null)
@@ -113,11 +109,18 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
   const lastCommit = shallowRef<ListOption<T> | null>(null)
 
   /**
+   * Abandon has text to undo: an edit, or an empty field over a Value that the parent did not clear. In
+   * Freeform the text is the value, so there is nothing to undo.
+   */
+  const canAbandon = computed(() => !toValue(options.freeform)
+    && (isDirty.value || (!query.value.trim() && hasValue.value && lastCommit.value !== null)))
+
+  /**
    * By Key, because a parent can give an equal object on each render. `undefined` and `null` are the
-   * same: a form that normalises its shape changes nothing.
+   * same: a form that normalises its shape changes nothing. A `ref` of the page gives a proxy.
    */
   function isSameValue(a: unknown, b: unknown) {
-    if ((a ?? null) === (b ?? null)) return true
+    if (toRaw(a ?? null) === toRaw(b ?? null)) return true
     // A Value whose Item is missing can have no Key.
     const key = keyOfValue(a)
     return key !== null && key === keyOfValue(b)
@@ -172,15 +175,6 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     busy: options.loading,
   })
 
-  /**
-   * Whether the popup is currently rendering the listbox. The popup branches on it and the
-   * input's `aria-controls` / `aria-activedescendant` hang off it, so it lives here rather
-   * than being recomputed in both — an `aria-controls` pointing at an id that resolves to
-   * nothing is worse than no relationship at all.
-   */
-  const listboxIsRendered = computed(() =>
-    options.isOpen.value && !isLoadingFirstPage.value)
-
   // ---------------------------------------------------------------- navigation
 
   /**
@@ -193,16 +187,10 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
    * to no Active Option makes `Enter` mean "use my text", which is the safe reading.
    */
   function syncAutoHighlight() {
-    if (!(toValue(options.autoHighlight) ?? !toValue(options.freeform))) {
-      activeKey.value = null
-      return
-    }
+    if (!(toValue(options.autoHighlight) ?? !toValue(options.freeform))) return setActiveIndex(-1)
     const q = foldText(query.value.trim())
     const index = list.firstReachableIndex()
-    if (!q || index === -1 || !foldText(visibleOptions.value[index]!.label).startsWith(q)) {
-      activeKey.value = null
-      return
-    }
+    if (!q || index === -1 || !foldText(visibleOptions.value[index]!.label).startsWith(q)) return setActiveIndex(-1)
     navigate(index)
   }
 
@@ -233,7 +221,7 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
    */
   const { open, close } = useListboxOpen(list, {
     isOpen: options.isOpen,
-    canOpen: () => !toValue(options.disabled),
+    disabled: options.disabled,
     defaultPosition: 'selected-or-none',
     onActiveLost() {
       // `syncAutoHighlight` also clears a stale Key when it declines to highlight.
@@ -246,7 +234,7 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
 
   /** The pointer moved to another Row. */
   function hoverIndex(index: number) {
-    list.setActiveIndex(index)
+    setActiveIndex(index)
     end.onUserMove()
   }
 
@@ -279,8 +267,7 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     composition.value = undefined
     query.value = ''
     isEdited.value = false
-    lastCommit.value = null
-    activeKey.value = null
+    setActiveIndex(-1)
     if (hadText) options.onSearch?.('')
   }
 
@@ -293,6 +280,8 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
    */
   function abandon() {
     if (!canAbandon.value) return
+    // A clear that the parent takes after this is a new Value for the text.
+    ownWrite = null
     isEdited.value = false
     query.value = lastCommit.value?.label ?? ''
   }
@@ -399,6 +388,8 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
 
   function handleKeydown(event: KeyboardEvent) {
     if (toValue(options.disabled) || isComposing(event)) return
+    // A held `Enter` is one press. The `Enter` that chose an Option would otherwise also submit the form.
+    if (event.repeat && event.key === 'Enter') return event.preventDefault()
     if (options.isOpen.value) return handleOpenKeydown(event)
     handleClosedKeydown(event)
   }
@@ -407,13 +398,12 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
     fieldText,
     groups,
     visibleOptions,
-    activeKey,
+    activeIndex,
     activeDescendantId,
     hasValue,
     isDirty,
     searchQuery,
     isLoadingFirstPage,
-    listboxIsRendered,
     lastCommit,
     isSelected,
     open,

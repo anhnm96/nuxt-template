@@ -137,12 +137,6 @@ const nav = useListNavigation({
 })
 
 function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Tab') {
-    // "Focus moved" and "value changed" are never the same gesture, so this commits nothing.
-    // Deliberately not prevented: the Tab itself still moves focus out.
-    host.dismiss()
-    return
-  }
   // `Shift`+`F10` and the context-menu key summon the browser's own menu, which would open
   // on top of this one. No Host can stop it: the popover is teleported, so the keypress
   // never reaches the element whose handler would cancel it. A Menu is already a context
@@ -157,7 +151,7 @@ function handleKeydown(event: KeyboardEvent) {
     return
   }
 
-  // `Enter` and `Space` belong to the item that has focus; `Escape` belongs to the Host.
+  // `Enter` and `Space` belong to the item that has focus; `Escape` and `Tab` belong to the Host.
   // A Space inside a Typeahead buffer is the exception: the item ignores it, and it bubbles to here.
   nav.handleKeydown(event)
 }
@@ -183,9 +177,6 @@ if (import.meta.dev) {
  * has a Host, because mounting inside a popover means the user just opened it — see
  * DESIGN.md, "Opening is a request for focus". Leaving it to the Host does not work.
  *
- * It stays exposed for `ContextMenu`, where it is not redundant: re-opening while the leave
- * transition still runs reuses the Menu, so `onMounted` does not fire a second time.
- *
  * A plain `focus()` does not scroll the page. See DESIGN.md, "Opening does not scroll the page".
  */
 function focus() {
@@ -196,7 +187,7 @@ function focus() {
   // the popover, where the Host's `Escape` handler would never see a keypress.
   //
   // The attribute is written directly instead of waiting for `needsOwnTabStop` to render:
-  // a Host focuses the Menu in the same tick it mounts, and `.focus()` does nothing to an
+  // the Menu calls this in the same tick it mounts, and `.focus()` does nothing to an
   // element that is not focusable yet. The flag is set with it so the next patch agrees.
   const el = listEl.value
   if (!el) return

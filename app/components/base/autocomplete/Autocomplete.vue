@@ -39,6 +39,8 @@ export interface AutocompleteProps<
    * Guarded by the `autoHighlight` cases in `AutocompleteState.spec.ts`.
    */
   autoHighlight?: boolean
+  /** The user can focus the field and copy its text, and can change nothing. */
+  readonly?: boolean
   toggleLabel?: string
   /**
    * Attributes for the input, for example `{ input: 'py-1 text-sm' }`. `class` on the
@@ -92,6 +94,9 @@ const fallbackId = useId()
 const autocompleteId = computed(() => props.id ?? fallbackId)
 const listboxId = computed(() => `${autocompleteId.value}-listbox`)
 
+/** The user can change nothing. */
+const isLocked = computed(() => !!props.disabled || !!props.readonly)
+
 const autocomplete = useAutocomplete<Item>({
   items: () => props.items,
   // `props` is reactive, so an accessor that changes at runtime stays reactive. The cast
@@ -106,7 +111,7 @@ const autocomplete = useAutocomplete<Item>({
   autoHighlight: () => props.autoHighlight,
   loading: () => props.loading,
   loadMore: () => props.loadMore,
-  disabled: () => props.disabled,
+  disabled: isLocked,
   selectedValue: () => modelValue.value,
   onValueChange: value => (modelValue.value = value as AutocompleteModel<Item, VK>),
   onSearch: text => emit('search', text),
@@ -126,7 +131,7 @@ const statusSource: ListStatusSource = {
   isInUse: () => isOpen.value,
   query: () => autocomplete.searchQuery.value,
   count: () => autocomplete.visibleOptions.value.length,
-  loading: () => !!props.loading,
+  loading: () => !!props.loading || autocomplete.isLoadingMore.value,
   emptyText: () => labels.value.empty,
 }
 
@@ -159,7 +164,7 @@ watch(isOpen, async (open) => {
 })
 
 const canClear = computed(() =>
-  !!props.clearable && !props.disabled && (autocomplete.hasValue.value || !!query.value))
+  !!props.clearable && !isLocked.value && (autocomplete.hasValue.value || !!query.value))
 
 function onInputClick() {
   // Already open: repositioning the Active Option here would move the highlight out from
@@ -182,7 +187,6 @@ function onClear() {
 provideAutocompleteContext({
   autocomplete,
   listboxId,
-  isOpen,
   triggerId: autocompleteId,
   emptyText: computed(() => labels.value.empty),
 })
@@ -210,7 +214,7 @@ defineExpose({
   <Popover
     v-model:open="isOpen"
     placement="bottom-start"
-    :disabled="disabled"
+    :disabled="isLocked"
     slot-name="autocomplete"
   >
     <AutocompleteControl
@@ -221,11 +225,11 @@ defineExpose({
       :is-open="isOpen"
       :placeholder="labels.placeholder"
       :disabled="disabled"
+      :readonly="readonly"
       :invalid="invalid"
       :required="required"
       :loading="loading"
       :can-clear="canClear"
-      :listbox-is-rendered="autocomplete.listboxIsRendered.value"
       :active-descendant-id="autocomplete.activeDescendantId.value"
       :clear-label="labels.clear"
       :toggle-label="labels.toggle"

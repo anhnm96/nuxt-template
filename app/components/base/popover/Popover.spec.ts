@@ -6,6 +6,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { h } from 'vue'
 import { realClickOutside } from '../../../../tests/utils/clickOutside'
+import { keydown } from '../../../../tests/utils/keydown'
 import { addPopoverHost } from '../../../../tests/utils/popoverHost'
 import Popover from './Popover.vue'
 import { POPOVER_HOST } from './usePopover'
@@ -124,7 +125,7 @@ describe('popover click-outside', () => {
  */
 describe('popover focus restore', () => {
   /** Mounts a closed Popover, focuses its reference input and opens it, as a user would. */
-  async function openFromReference() {
+  async function openFromReference(content = '<button class="inside">Inside</button>') {
     addPopoverHost()
     const outside = document.createElement('button')
     document.body.appendChild(outside)
@@ -132,7 +133,7 @@ describe('popover focus restore', () => {
       props: { 'open': false, 'onUpdate:open': (value: boolean) => wrapper.setProps({ open: value }) },
       slots: {
         default: '<div class="reference"><input></div>',
-        popover: '<button class="inside">Inside</button>',
+        popover: content,
       },
       attachTo: document.body,
       global: { directives: { clickOutside: realClickOutside() } },
@@ -225,6 +226,69 @@ describe('popover focus restore', () => {
     await afterRestore()
     expect(document.activeElement).not.toBe(reference)
     wrapper.unmount()
+  })
+
+  /** The browser then moves the focus. `popover-tab.spec.ts` in `tests/playwright/e2e` shows where it goes. */
+  describe('a Tab in the content', () => {
+    const CONTENT = '<p class="text" tabindex="-1">Text</p><button class="first" /><button class="last" />'
+    const shiftKey = true
+
+    const inside = (name: string) => document.querySelector<HTMLElement>(`${POPOVER_HOST} .${name}`)!
+
+    function tabFrom(name: string, init: KeyboardEventInit = {}) {
+      inside(name).focus()
+      return keydown(inside(name), { key: 'Tab', ...init })
+    }
+
+    it.each([
+      ['Tab on the last control', 'last', {}],
+      ['Shift+Tab on the first control', 'first', { shiftKey }],
+      ['Shift+Tab before the first control', 'text', { shiftKey }],
+    ])('closes on %s, and the browser moves on from the reference', async (_name, from, init) => {
+      const { wrapper, reference } = await openFromReference(CONTENT)
+      const event = tabFrom(from, init)
+      expect(document.activeElement).toBe(reference)
+      expect(event.defaultPrevented).toBe(false)
+      await flushPromises()
+      expect(wrapper.props('open')).toBe(false)
+      wrapper.unmount()
+    })
+
+    it.each([
+      ['Tab on the first control', 'first', {}],
+      ['Shift+Tab on the last control', 'last', { shiftKey }],
+      ['Tab before the first control', 'text', {}],
+      ['Tab in an IME composition', 'last', { isComposing: true }],
+    ])('leaves %s to the browser, which stays in the content', async (_name, from, init) => {
+      const { wrapper } = await openFromReference(CONTENT)
+      expect(tabFrom(from, init).defaultPrevented).toBe(false)
+      expect(document.activeElement).toBe(inside(from))
+      await flushPromises()
+      expect(wrapper.props('open')).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('stays open when the content uses the key, as a focus trap does', async () => {
+      const { wrapper } = await openFromReference(CONTENT)
+      inside('last').addEventListener('keydown', event => event.preventDefault())
+      tabFrom('last')
+      expect(document.activeElement).toBe(inside('last'))
+      await flushPromises()
+      expect(wrapper.props('open')).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('reaches a focus trap around the reference', async () => {
+      const { wrapper, reference } = await openFromReference(CONTENT)
+      const seen: [string, boolean][] = []
+      reference.parentElement!.addEventListener('keydown', (event) => {
+        seen.push([event.key, event.shiftKey])
+        event.preventDefault()
+      })
+      expect(tabFrom('first', { shiftKey }).defaultPrevented).toBe(true)
+      expect(seen).toEqual([['Tab', true]])
+      wrapper.unmount()
+    })
   })
 
   it('leaves focus on another control that the user clicked', async () => {

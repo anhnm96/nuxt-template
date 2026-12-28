@@ -271,8 +271,8 @@ async function loadMore() {
 - **One request at a time.** Until the promise settles, a spinner row shows at the end of the
   list, the listbox has `aria-busy="true"`, and the component does not call `loadMore`
   again.
-- **One request for each end.** The component asks one time for each count of Visible Options
-  and each Search Query. A page that adds nothing therefore ends the requests, and a function with no
+- **One request for each end.** The component asks one time for each end of the list, which is the count of
+  Visible Options with the last one. A new Search Query can ask again. A page that adds nothing therefore ends the requests, and a function with no
   more pages can return at once.
 - **A failed page asks again** the next time the user reaches the end, not at once: a scroll or
   the wheel down, or `ArrowDown` on the last Option. Report the error from `loadMore`.
@@ -304,7 +304,7 @@ async function loadMore() {
 | `clearLabel` | `string` | `listbox.clear`: "Clear selection" | Accessible name for the clear button. |
 | `loading` | `boolean` | `false` | The list isn't authoritative yet. Does **not** disable the control. |
 | `loadMore` | `() => unknown` | — | Loads the next page into `items` at the end of the list. See "Loading more". |
-| `disabled` | `boolean` | `false` | |
+| `disabled` | `boolean` | `false` | The user cannot focus or open the Select. It closes an open popup. |
 | `invalid` | `boolean` | `false` | Error styling + `aria-invalid`. Pass your own validation state. |
 | `required` | `boolean` | `false` | Presentational — sets `aria-required`. |
 | `separator` | `string` | `', '` | Joins the labels the trigger shows under `multiple`. |
@@ -319,6 +319,10 @@ async function loadMore() {
 | `update:modelValue` | `V[]` or `V \| null` | An Option is selected or deselected, or the selection is cleared. |
 | `search` | `string` | The Search Query changed, also when a close resets it after a search. The text has no spaces around it. See [Loading and async](#loading-and-async). |
 | `focus`, `blur` | — | The focus entered or left the control. A move between the trigger and the popup fires neither, and a switch to another window fires neither. |
+
+A `keydown` listener gets the native event of the trigger. The trigger also gets the `Tab` that the user
+presses in the search field, so a focus trap around the Select sees it. No other key of the search field
+comes there.
 
 `SelectAction` has the prop `disabled` and the event `select`. See [Action Row](#action-row).
 
@@ -337,7 +341,8 @@ English text beside it.
 
 Use the `#search` slot for a field that looks different, and not to read the Search Query: that is the
 `search` event. The slot has no `onKeydown` prop on purpose — the container already handles keydown,
-and binding it to your field too would handle every key twice.
+and binding it to your field too would handle every key twice. Another control in the slot, such as a button,
+keeps its own keys, and `Tab` goes to it before it leaves the popup.
 
 ```vue
 <template>
@@ -375,18 +380,20 @@ listeners) lands on the focusable trigger. To put a class or a style on the trig
 | Key | Does |
 | --- | --- |
 | `ArrowDown` / `ArrowUp` | Move one row. Clamps at the ends — deliberately does not wrap |
-| `Home` / `End` | First / last enabled Row. `Home` reaches the select-all Row; `End` stops at the last Option, before the action Row |
+| `Home` / `End` | First / last enabled Row. `Home` reaches the select-all Row; `End` stops at the last Option, before the action Row. With `Shift` in the search field, they select its text |
 | `PageUp` / `PageDown` | Move 10 |
 | ⌘+`ArrowUp` / ⌘+`ArrowDown` | The same as `Home` / `End`, on an Apple platform |
 | Ctrl+`P` / Ctrl+`N` | Move one row, on an Apple platform |
 | `Enter` | Select the active Option. On the action Row, emit `select` on its `SelectAction` and close, with no change to `v-model` |
 | `Space` | Select — unless `searchable`, where it types a space, or inside a Typeahead buffer, where it is part of the typed text |
-| `Tab` | Close **without** committing |
+| `Tab` / `Shift`+`Tab` | Close **without** committing, and go to the control after or before the trigger |
 | `Escape` | Close |
 | `Alt`+`ArrowUp` | Select the active Option and close. With `multiple`, on the action Row or with no active Option, only close |
 | any printable char | Typeahead, ignoring case, accents and the kana script — unless `searchable`, where it types. Buffer clears after 500ms and wraps |
 
 Disabled Options are skipped, never landed on.
+
+A held `Enter` or `Space` counts one time. The `Enter` that opens the popup does not also select an Option.
 
 ## Accessibility
 
@@ -461,5 +468,9 @@ with `aria-checked`. The action Row is the `option` in `listbox-trailing`.
 - **Text in an IME composition does not search until the user confirms it.** On Android the built-in
   field searches at once, because some keyboards there compose all text. A field with `v-model` in the
   `#search` slot waits on Android too.
+- **Keep an accessor function outside the template.** An inline `:item-label="g => g.name"` is a new
+  function for each render of the parent, so every Option is built again. A key has no such cost.
+- **An Item is an object, and its Value is never `null`.** `items` cannot be strings. `null` means that
+  nothing is selected.
 - **You cannot set the Search Query.** The `search` event reports it. Only the `#search` slot gets the
   ref.

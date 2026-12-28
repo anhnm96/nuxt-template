@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils'
+import { h } from 'vue'
 import { realClickOutside } from '../../../../tests/utils/clickOutside'
 import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
@@ -224,6 +225,24 @@ describe('autocomplete — clearing', () => {
     const wrapper = mountAutocomplete({ modelValue: 'g1', clearable: true })
     await wrapper.get('[data-slot="clear"]').trigger('click')
     expect(lastValue(wrapper)).toBeNull()
+    expect(value(wrapper)).toBe('')
+  })
+
+  it.each(['the clear button', 'the keyboard'])('puts the Label back when the parent refuses a clear with %s', async (way) => {
+    const wrapper = mountAutocomplete({ 'modelValue': 'g1', 'clearable': true, 'onUpdate:modelValue': () => {} })
+    if (way === 'the keyboard') await type(wrapper, '')
+    else await wrapper.get('[data-slot="clear"]').trigger('click')
+    // The user can type a new search first, so the text stays empty while the field has the focus.
+    expect(value(wrapper)).toBe('')
+    await leave(wrapper)
+    expect(value(wrapper)).toBe('Alpha Strike')
+  })
+
+  it('stays empty when the parent takes the clear after the user left', async () => {
+    const wrapper = mountAutocomplete({ 'modelValue': 'g1', 'clearable': true, 'onUpdate:modelValue': () => {} })
+    await wrapper.get('[data-slot="clear"]').trigger('click')
+    await leave(wrapper)
+    await wrapper.setProps({ modelValue: null })
     expect(value(wrapper)).toBe('')
   })
 
@@ -592,6 +611,32 @@ describe('autocomplete — the parent clears the Value', () => {
     await leave(wrapper)
     expect(value(wrapper)).toBe('Alpha Strike')
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('does the same for an object Value, which a `ref` of the page gives back as a proxy', async () => {
+    const rows = games.map(game => ({ ...game, code: { id: game.gameId } }))
+    const model = ref<unknown>(null)
+    const items = shallowRef(rows)
+    addPopoverHost()
+    // Vue Test Utils makes its `props` reactive, Items included, so only a parent component shows this.
+    const wrapper = mount(() => h(Autocomplete as any, {
+      'items': items.value,
+      'itemLabel': 'gameName',
+      'itemKey': 'gameId',
+      'itemValue': 'code',
+      'externalFilter': true,
+      'modelValue': model.value,
+      'onUpdate:modelValue': (next: unknown) => (model.value = next),
+    }), { attachTo: document.body, global: mountGlobal() }) as unknown as Wrapper
+    mounted.push(wrapper)
+    await type(wrapper, 'Alpha')
+    await clickOption('Alpha Strike')
+    await type(wrapper, 'Dune')
+    items.value = [rows[2]!]
+    await nextTick()
+    await leave(wrapper)
+    expect(model.value).toEqual({ id: 'g1' })
+    expect(value(wrapper)).toBe('Alpha Strike')
   })
 })
 

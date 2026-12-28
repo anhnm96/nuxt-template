@@ -27,8 +27,8 @@ listbox/
 
 ## Why `Listbox` is a host and not a mode of the view
 
-The view cannot own its list. `AutocompletePopup` passes it a frozen snapshot while the popup closes
-([below](#the-view-what-it-draws-arrives-as-props-and-the-live-state-arrives-as-context)), so what it draws must come from outside. A `Listbox` that did both would take
+The view does not own its list, because each host builds it in its own way
+([below](#the-view-what-it-draws-arrives-as-props-and-the-live-state-arrives-as-context)). A `Listbox` that did both would take
 `groups` and `state` in one mode and `items` and `v-model` in the other, and would throw or not
 without a provider. `Listbox` is one more host instead. The view needed two additions for it: the
 checkbox of a Row shows the mixed state of select-all, and a reorderable list can have that Row above
@@ -91,7 +91,8 @@ search field of a `Select` is in the popup beside the Rows, so it is a component
 
 The Search Query has the same cost. `ListboxView` uses it only for the `#empty` slot, so `SelectPopup` and
 `AutocompletePopup` give it to `ListboxView` only in the `empty` state. Under `externalFilter` a keystroke
-leaves the Options unchanged, and it then renders no Row. The `#action` slot of a `Select` gets the Search
+leaves the Options unchanged, and it then renders no Row. This does not hold for an `Autocomplete` with a bound
+`v-model:query`: the parent renders for each keystroke, and with it every Row. The `#action` slot of a `Select` gets the Search
 Query in every state, and `SelectActionScope` renders that slot apart from the Rows.
 
 ## The status region
@@ -143,20 +144,19 @@ The two halves are separate on purpose.
 
 - **Props on `ListboxView`:** `state`, `groups`, `query`, the ids and the texts. These decide what
   is on screen.
-- **`ListboxContext` for `ListboxOption`:** `activeKey`, `isSelected`, `setActiveIndex`,
+- **`ListboxContext` for `ListboxOption`:** `activeDescendantId`, `isSelected`, `setActiveIndex`,
   `onOptionPress` and `onOptionSelect`. These decide how a row that is already on screen looks
   and what a press or a click on it does.
-- **`ListboxContext` for `ListboxView`:** `virtual` and `setScrollToIndex`. `virtual` is a mode and
-  not content, so no host freezes it, and the context saves a prop through each host's popup.
+- **`ListboxContext` for `ListboxView`:** `activeIndex`, `virtual` and `setScrollToIndex`. The context
+  saves a prop through each host's popup.
 
-`AutocompletePopup` is the reason. It freezes what it draws from the moment the popup starts to
-close, because Abandon restores the Label during the leave transition, and a live list would
-change from "No results" to every Option while it fades. A `ListboxView` that read `groups` from
-the list itself could not be frozen from outside. A `ListboxView` that takes `groups` as a prop
-draws whatever snapshot its host passes.
+A view that takes what it draws is easy to test and to reuse: a spec gives it Groups, and needs no list and
+no search. The live state is in the context because a prop for it would render every Row when the Active
+Option moves.
 
-The rows keep reading live state. Nothing is navigable while the popup closes, so a live
-highlight on a frozen list is not visible.
+A Row compares the id of the Active Option with its own, and not the Key. Two Options can have one Key, such
+as one in "Recent" and in "All". With the Key, both Rows showed as Active and the arrows never left the first
+two Groups.
 
 ## The three states are ordered by the host
 
@@ -166,9 +166,9 @@ to show. `Autocomplete` opens and shows the spinner, because the keystroke that 
 request is the one that opens the popup. `Listbox` is always in view, so it shows the spinner in its
 box. A `TransferList` has no first load.
 
-While `state` is `loading`, no element carries the listbox `id`. A host must then remove
-`aria-controls` from its control. Each host takes both answers from one condition:
-`isBlocked` in `useSelect`, `isLoadingFirstPage` in `useAutocomplete`, and `state` in `Listbox`.
+The `role="listbox"` element is there in each state, and has `aria-busy` while `state` is `loading`. Before, a
+spinner replaced it. A refetch that emptied `items` then took the focus from a `Listbox`, each host had to
+remove its `aria-controls`, and a `Select` named an action Row that was not in the document.
 
 ## The flat index is computed here
 
@@ -288,21 +288,20 @@ near the view and the kept Option has two runs of Options, with a spacer between
 `aria-posinset` and its `aria-setsize`, and the spacers still count it at its real position.
 
 `keep` is a number that is `-1` while the Active Option is near the view. A move of the Active
-Option inside the view therefore does not build `rendered` again. The index comes from
-`groups`, not from the host, because `groups` can be a frozen snapshot.
+Option inside the view therefore does not build `rendered` again.
 
 ### The width is fixed
 
 Without `virtual` the list follows the widest Label, between the width of the trigger and
 `25rem`. With only some Rows in the document that width changes during a scroll. A Virtual
-List has the width of the trigger, with the same 180px minimum, by one CSS rule on
-`data-virtual`.
+List has the width of the trigger, and at least 180px, by one CSS rule on `data-virtual`.
 
 ### `aria-posinset` and `aria-setsize`
 
 A screen reader counts the Options that are in the document. A Virtual List sets both
 attributes on each Option. The values count within the Group, because the set of an Option in
-a `role="group"` is that Group. A list that renders every Option does not set them; the
+a `role="group"` is that Group. Groups with no label have no role, so their Options are one set: the
+select-all Row is the first of the Options after it. A list that renders every Option does not set them; the
 browser computes the same values.
 
 ### Known limitations
@@ -337,13 +336,14 @@ A host with `loadMore` loads the next page when the user reaches the end of the 
   ([ADR-0020](../../../../docs/adr/0020-tree-owns-the-loading-state.md)). `loadMore` returns
   a promise, and a request cannot stay shown after its promise settles. A `load-more` event
   with a consumer flag was the other option. It can leave a spinner that never stops.
-- **One request for each end.** The key of a request is the Query and the count of Visible
-  Options. A page that adds no Options gives the same key, so the requests end with no
-  `hasMore` prop. A new Query or new `items` give a new key.
+- **One request for each end.** An end is the count of the matched Options and the Key of the last
+  one. A page that adds no Options gives the same end, so the requests stop with no `hasMore` prop. The
+  Key tells a list from another one of the same length, such as after a change of category. A new Query
+  forgets the last request, so a search that comes back to an earlier text asks again.
 - **The end is checked again when the host can load.** That is when a request settles, and
   when the `loading` prop of the host becomes false. A short page can leave the end in view, and no
   scroll comes to report it.
-- **Only the user asks again for a failed page.** A failed request keeps its key, so a check
+- **Only the user asks again for a failed page.** A failed request keeps its end, so a check
   that a render or a settled load starts does not repeat it. Otherwise a failure with the end
   in view asks again at once, in a loop while the server fails. A consumer that sets `loading`
   around its own `loadMore` makes the same loop through the check above.
@@ -524,7 +524,8 @@ keeps the rest.
 | Builds the list | `useOptionList`. Pass its `groups` to the `groups` prop. |
 | Provides the live state | `provideListbox(list, onOptionSelect, virtual?)`. `list` is the return value of `useOptionList`. |
 | Decides what a click does | `onOptionSelect(option)`. Replace, toggle or commit, and close the popup if there is one. `ListboxView` does not call it for a disabled Option. |
-| Handles the keys | `nav.handleKeydown(event)` on the element that has focus. `ListboxView` has no key handler. |
+| Handles the keys | `nav.handleKeydown(event)` on the element that has focus. `ListboxView` has no key handler. A held `Enter` repeats the event, so a host that toggles or closes must ignore `event.repeat`. |
+| Keeps the focus on the control, in a Popover | Cancel `mousedown` around `ListboxView`, except on a text field. `ListboxView` cancels it only on an Option, and a press on the scrollbar moves the focus to the Popover. |
 | Names the Active Option | `aria-activedescendant` on the element that has focus, from `activeDescendantId`. |
 | Names the list | `aria-label` or `aria-labelledby` on `ListboxView`. |
 | Announces the matches | `<ListStatus :source>`, mounted with the control. |
@@ -544,13 +545,11 @@ things by a first load.
 
 | `state` | What renders |
 | --- | --- |
-| `'loading'` | The `#loading` slot, or a spinner. **No element has the listbox `id`.** |
+| `'loading'` | The listbox with `aria-busy`, and in it the `#loading` slot or a spinner. |
 | `'options'` | `groups`. |
 | `'empty'` | The listbox with the `#empty` slot, or `emptyText`. |
 
-Give `loading` priority over `empty`: a first load has no result to report yet. While `state`
-is `loading`, remove `aria-controls` and `aria-activedescendant` from the control, because the
-id that they name is not in the document.
+Give `loading` priority over `empty`: a first load has no result to report yet.
 
 ### Props, events and slots
 
@@ -568,7 +567,7 @@ id that they name is not in the document.
 
 Attributes and native listeners go to the `role="listbox"` element, and so does the name of the list. An
 `aria-labelledby` with the id of the control is a last resort: a browser reads the content of the control,
-which is its value. `ListboxView` exposes that element as `el`, which is `null` while `state` is `loading`.
+which is its value. `ListboxView` exposes that element as `el`.
 
 A click on an Option calls `onOptionSelect` from the context, not an event.
 
@@ -590,7 +589,7 @@ calls `onOptionPress(index)` when the host gives it.
 
 | Input | Result |
 | --- | --- |
-| Pointer moves over an Option | The Option becomes the Active Option. The list does not scroll. A disabled Option does not become active. |
+| Pointer moves over an Option | The Option becomes the Active Option. The list does not scroll. A disabled Option does not become active. A `mousemove` with no movement does nothing: WebKit sends one when the list scrolls under a pointer that rests. |
 | Press on an Option | Focus stays where it is; `mousedown` is cancelled. Calls `onOptionPress(index)` when the host gives it. A disabled Option does not call it. |
 | Press on the `data-reorder-handle` element of a Row, with `reorderable` | `mousedown` is not cancelled, so a drag can start. Calls `onOptionPress(index)`, also for a disabled Option. |
 | Click on an Option | Calls `onOptionSelect(option, event, part)`. `part` is `check` for a click on the check area with `checkArea`, otherwise `row`. A disabled Option does nothing. |
@@ -608,6 +607,16 @@ calls `onOptionPress(index)` when the host gives it.
   press. The exception is a press on the `data-reorder-handle` element with `reorderable`: the
   browser gives the focus to the nearest focusable ancestor, so a drag can start. Use
   `reorderable` only in a host whose listbox has the focus, as `Listbox` and `TransferList` do.
+
+## Accepted limits
+
+- **A bound model renders every Row for each write.** The parent renders, and `Listbox` with it. A toggle in a
+  `multiple` Listbox of 50 Options updated 50 Rows, and an arrow key updates 2. Nothing shows that 50 is too
+  many, so measure on a page first.
+- **An inline accessor builds every Option again** for each render of the parent, because it is a new
+  function. A key does not.
+- **Two clicks in one task keep only the second** in a bound `multiple` list. `defineModel` gives the old Value
+  until the parent renders. A user cannot do this, and a script can.
 
 ## Out of scope
 

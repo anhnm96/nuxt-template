@@ -71,8 +71,6 @@ const { dismiss } = popover
 
 // ─── Open / close ───────────────────────────────────────────────────────────
 
-const menuRef = useTemplateRef('menuRef')
-
 /**
  * Set by `open()` so the `isOpen` watcher can tell an open it drove from one it did not —
  * a consumer writing `v-model:open` reaches `isOpen` without passing through here. Mirrors
@@ -180,15 +178,8 @@ useEventListener(document, 'contextmenu', (event: MouseEvent) => {
   dismiss()
 })
 
-/**
- * Unlike `Calendar` (ADR-0005: "opening a popover over a control is not a request for
- * focus"), a context menu *is* the request — there is no competing input to protect, and a
- * keyboard user who pressed the context-menu key has nowhere else to go.
- *
- * `usePopover` captures and restores focus; this watcher only places it, and corrects the
- * position for an open that no gesture drove.
- */
-watch(isOpen, async (value) => {
+/** Corrects the position for an open that no gesture drove. */
+watch(isOpen, (value) => {
   if (!value) {
     openWasHandled = false
     return
@@ -199,11 +190,7 @@ watch(isOpen, async (value) => {
     // the last right-click happened to leave behind.
     hasPoint.value = false
   }
-  await nextTick()
-  menuRef.value?.focus()
 })
-
-provideHostContext({ dismiss })
 
 defineExpose({
   open,
@@ -213,7 +200,7 @@ defineExpose({
 
 <template>
   <PopoverSurface :popover="popover" slot-name="context-menu">
-    <Menu ref="menuRef" :label="label" :labelled-by="labelledBy">
+    <Menu :label="label" :labelled-by="labelledBy">
       <slot />
     </Menu>
   </PopoverSurface>

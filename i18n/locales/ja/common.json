@@ -191,12 +191,14 @@
     "end_date_before_start_date": "終了日は、開始日以前に設定できません。"
   },
   "datepicker": {
-    "date": "仕事",
+    "date": "日",
     "month": "月",
-    "quarter": "分岐",
+    "quarter": "四半期",
     "year": "年",
+    "start_date": "開始日",
+    "end_date": "終了日",
 
-    "date_no": "{no}仕事",
+    "date_no": "{no}日",
     "day_no": "{count}日",
     "quarter_no": "第{no}四半期",
     "year_no": "{no}年",

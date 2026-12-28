@@ -13,11 +13,13 @@ export const REORDER_HANDLE = '[data-reorder-handle]'
 /**
  * The live state an option row reads. A host provides it from its `useOptionList`.
  *
- * What `ListboxView` draws is not here. It arrives as props, so a host can freeze it — see
- * DESIGN.md.
+ * What `ListboxView` draws is not here. It arrives as props. See DESIGN.md.
  */
 export interface ListboxContext {
-  activeKey: Ref<Key | null>
+  /** The id of the Active Option. A Row compares it with its own, because two Options can have one Key. */
+  activeDescendantId: Readonly<Ref<string | undefined>>
+  /** The index of the Active Option in the Visible Options, or `-1`. */
+  activeIndex: Readonly<Ref<number>>
   isSelected: (option: ListOption<any>) => boolean
   /** Moves the Active Option without scrolling. A Row calls it when the pointer moves on it and it is not Active. */
   setActiveIndex: (index: number) => void
@@ -37,7 +39,7 @@ export interface ListboxContext {
    * knows which Rows are in the document.
    */
   setScrollToIndex: (scrollToIndex: ScrollToIndex) => void
-  /** The `virtual` prop of the host. It is a mode and not content, so a host does not freeze it. */
+  /** The `virtual` prop of the host. */
   virtual: () => VirtualProp | undefined
   /**
    * `ListboxView` calls it when the end of the list is in view. `byUser` is `true` for a scroll or

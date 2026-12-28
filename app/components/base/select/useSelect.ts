@@ -85,7 +85,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     trailing: () => actionRow(toValue(options.action), toValue(options.id)),
   })
 
-  const { allOptions, matchedOptions, groups, activeKey, activeOption, activeDescendantId, keyOfValue, selectedKeys, isSelected, setScrollToIndex, navigate, nav } = list
+  const { allOptions, matchedOptions, groups, activeIndex, activeOption, activeDescendantId, keyOfValue, selectedKeys, isSelected, setScrollToIndex, navigate, nav } = list
 
   // ---------------------------------------------------------------- select all
 
@@ -121,7 +121,8 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
 
   const { open, close } = useListboxOpen(list, {
     isOpen: options.isOpen,
-    canOpen: () => !toValue(options.disabled) && !isBlocked.value,
+    disabled: options.disabled,
+    canOpen: () => !isBlocked.value,
     // A mouse click opens the Popover directly. It positions the way `ArrowDown` does, so
     // the current selection is highlighted and scrolled into view.
     defaultPosition: 'selected-or-first',
@@ -194,6 +195,8 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     // Option when every Visible Option is disabled.
     const edge = nav.edgeOf(event)
     if (edge) {
+      // `Shift` selects the text of the search field.
+      if (searchable && event.shiftKey) return
       event.preventDefault()
       navigate(edge === 'first' ? nav.firstEnabled() : lastForEnd())
       return onUserMove()
@@ -231,6 +234,8 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
 
   function handleKeydown(event: KeyboardEvent) {
     if (toValue(options.disabled) || isComposing(event)) return
+    // A held key is one press. The `Enter` that opens the popup would otherwise also choose an Option.
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) return event.preventDefault()
     const searchable = toValue(options.searchable) ?? false
     if (options.isOpen.value) return handleOpenKeydown(event, searchable)
     handleClosedKeydown(event, searchable)
@@ -243,7 +248,7 @@ export function useSelect<T>(options: UseSelectOptions<T>) {
     groups,
     actionRow: list.trailingRow,
     isBlocked,
-    activeKey,
+    activeIndex,
     activeDescendantId,
     selectedKeys,
     isSelected,

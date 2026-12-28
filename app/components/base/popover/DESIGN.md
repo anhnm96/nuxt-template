@@ -8,7 +8,7 @@ Three levels, each with one job:
 
 | | Owns |
 | --- | --- |
-| `usePopover` | placement, the mount lifecycle, `Escape`, click-outside, focus restore |
+| `usePopover` | placement, the mount lifecycle, `Escape`, `Tab` out, click-outside, focus restore |
 | `<Popover>` | the reference element, `--trigger-width`, the surface, the `Escape` wiring |
 | `Dropdown` | the trigger merge: click, `aria-*`, `ArrowDown` |
 
@@ -61,7 +61,7 @@ Everything that needs a Trigger stays in `Dropdown`:
 | --- | --- |
 | Floating placement, `autoUpdate`, the teleport | The click handler and the trigger's ARIA |
 | The `isMounted` / `afterLeave` lifecycle | The `Slot` merge onto the consumer's element |
-| `Escape`, click-outside, focus capture and restore | `ArrowDown` roving focus |
+| `Escape`, `Tab` out, click-outside, focus capture and restore | `ArrowDown` roving focus |
 | `--trigger-origin`, from the resolved placement | `--trigger-width`, which needs a measured Trigger |
 
 Click-outside is in the mechanism, but only as a resolved boolean that defaults to `true`. The
@@ -190,6 +190,31 @@ setTimeout(() => {
   restoreLastFocused()
 }, 0)
 ```
+
+## `Tab` leaves from the element that had the focus
+
+The surface is at the end of the document. From there, the browser moves on from the wrong place:
+`Shift`+`Tab` in a `Menu` went to the last control of the page. `Tab` in a `Listbox` went to `<body>`, and
+the Popover stayed open.
+
+`handleTab` acts when no tab stop of the surface is ahead of the focus. It closes the Popover, focuses the
+element that had the focus when it opened, and does not cancel the key. The browser then moves on from that
+element, as it would with no Popover there. It also sends the key to that element. Without that, a trigger
+at the edge of a dialog would let the focus go behind the dialog: the focus trap does not see a key of the
+surface.
+
+- **The surface handles it, and not each content.** `Menu` and `Select` did it alone at first, and a
+  `Listbox` or a form in a `Dropdown` did not. A Menu has one tab stop, so any `Tab` leaves it. In a form,
+  `Tab` first moves inside the content.
+- **It works through nested Popovers.** The key that it sends reaches the surface around the element. When
+  nothing is ahead there too, that surface also closes.
+- **A focus trap in the content wins.** It cancels the key, as the one in `DatePicker` does.
+- **An IME composition keeps the key.** On macOS, `Tab` walks the candidates.
+- **A right-click where nothing takes the focus has no element to leave from.** `Tab` then still moves on
+  from the end of the page.
+- **The element can act on the key.** A rich-text editor indents a list for `Tab`. No Popover opens over a
+  focused editor today. If one does, do not send the key when
+  `lastFocusedElement.isContentEditable` is `true`.
 
 ## Click-outside and the `anchor`
 

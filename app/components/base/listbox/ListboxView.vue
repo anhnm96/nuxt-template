@@ -13,12 +13,10 @@ import { toRowHeights, useVirtualRows } from './useVirtualRows'
  *
  * Internal to those four hosts. A consumer uses `Listbox`.
  *
- * Attributes go to the `role="listbox"` element, so none is in the document while `state` is `loading`.
- * The host gives the name of the listbox there: `aria-label` or `aria-labelledby`.
+ * Attributes go to the `role="listbox"` element. The host gives the name of the listbox there:
+ * `aria-label` or `aria-labelledby`.
  *
- * What it draws arrives as props and not through `ListboxContext`. `AutocompletePopup` must
- * be able to pass a frozen snapshot while it closes, and a view that read the list itself
- * could not be frozen from outside. See DESIGN.md.
+ * What it draws arrives as props and not through `ListboxContext`. See DESIGN.md.
  */
 export type ListboxState = 'loading' | 'options' | 'empty'
 
@@ -37,8 +35,6 @@ const props = defineProps<{
   /**
    * The three states are ordered, not combined. A first load has nothing to report yet, so
    * the host must give it priority over `empty`.
-   *
-   * While `loading`, no element carries `id`. The host must then remove its `aria-controls`.
    */
   state: ListboxState
   /** Drawn while `state` is `options`. Rendering only — navigation stays flat. */
@@ -51,9 +47,8 @@ const props = defineProps<{
   /** The host loads the next page. A row with a spinner shows at the end of the list. */
   loadingMore?: boolean
   /**
-   * A Row after `groups` that stays pinned at the bottom of the list, also in the `empty`
-   * state. It must be the last of the host's Visible Options. Its content is the `#trailing`
-   * slot.
+   * A Row after `groups` that stays pinned at the bottom of the list, in each `state`. It must be
+   * the last of the host's Visible Options. Its content is the `#trailing` slot.
    */
   trailing?: ListOption<any> | null
   /** @defaultValue 'tick' */
@@ -77,11 +72,11 @@ const emit = defineEmits<{
   reorder: [key: Key, to: number]
 }>()
 
-const { activeKey, virtual, setScrollToIndex, reachEnd, canLoadMore } = injectListboxContext()
+const { activeIndex, virtual, setScrollToIndex, reachEnd, canLoadMore } = injectListboxContext()
 
 const list = useTemplateRef('list')
 defineExpose({
-  /** The `role="listbox"` element. `null` while `state` is `loading`. */
+  /** The `role="listbox"` element. */
   el: list,
 })
 
@@ -95,23 +90,12 @@ const heights = computed<RowHeights | undefined>((previous) => {
     && previous.optionHeight === next.optionHeight && previous.groupHeight === next.groupHeight
   return isEqual ? previous : next
 })
-/**
- * Built only in a Virtual List, one time for each list. `groups` can be a frozen snapshot, so
- * the index comes from it and not from the host's live list.
- */
-const indexByKey = computed(() => {
-  const map = new Map<Key, number>()
-  if (!heights.value) return map
-  let index = 0
-  for (const group of props.groups) {
-    for (const option of group.options) map.set(option.key, index++)
-  }
-  return map
-})
-const activeIndex = computed(() => activeKey.value === null ? -1 : indexByKey.value.get(activeKey.value) ?? -1)
 
+function countOptions(groups: ListGroup<any>[]) {
+  return groups.reduce((count, group) => count + group.options.length, 0)
+}
 /** The index of the trailing Row in the Visible Options: after every Option of `groups`. */
-const trailingIndex = computed(() => props.groups.reduce((count, group) => count + group.options.length, 0))
+const trailingIndex = computed(() => countOptions(props.groups))
 
 const trailingEl = useTemplateRef('trailingEl')
 
@@ -144,15 +128,22 @@ function heightStyle(height: number) {
 const optionStyle = computed(() => heights.value && heightStyle(heights.value.optionHeight))
 const labelStyle = computed(() => heights.value && heightStyle(heights.value.groupHeight))
 
-/** The props of a Row, also in `ListboxReorderRows`. `index` is in the Visible Options. */
-function optionProps(index: number, position: number, setSize: number) {
+/**
+ * The Groups with no label. Only a Group with a label has a role, so the Options of the others are one set: the
+ * select-all Row, and the Options with no Group.
+ */
+const plainGroups = computed(() => props.groups.filter(group => !group.label))
+
+/** The props of a Row, also in `ListboxReorderRows`. `index` is in the Visible Options, and `position` in `group`. */
+function optionProps(index: number, group: ListGroup<any>, position: number) {
+  const set = group.label ? [group] : plainGroups.value
   return {
     'index': index,
     'indicator': props.indicator,
     'checkArea': props.checkArea,
     'style': optionStyle.value,
-    'aria-posinset': heights.value ? position + 1 : undefined,
-    'aria-setsize': heights.value ? setSize : undefined,
+    'aria-posinset': heights.value && countOptions(set.slice(0, set.indexOf(group))) + position + 1,
+    'aria-setsize': heights.value && countOptions(set),
   }
 }
 
@@ -230,25 +221,26 @@ watch(() => canLoadMore?.value, ready => ready && checkEnd(false), { flush: 'pos
 </script>
 
 <template>
-  <div v-if="state === 'loading'" class="relative grid min-h-24 place-items-center">
-    <slot name="loading">
-      <InnerLoading />
-    </slot>
-  </div>
-
   <div
-    v-else
     :id="id"
     ref="list"
     role="listbox"
     class="select-list"
     :aria-multiselectable="multiselectable || undefined"
-    :aria-busy="loadingMore || undefined"
+    :aria-busy="state === 'loading' || loadingMore || undefined"
     :data-virtual="heights ? '' : undefined"
     data-slot="listbox"
     v-bind="$attrs"
   >
-    <template v-if="state === 'options'">
+    <!-- Inside the listbox, so a list that has the focus keeps it when a refetch empties the Options. -->
+    <!-- loading -->
+    <div v-if="state === 'loading'" role="presentation" class="relative grid min-h-24 shrink-0 place-items-center">
+      <slot name="loading">
+        <InnerLoading />
+      </slot>
+    </div>
+
+    <template v-else-if="state === 'options'">
       <!-- The spacers have the height of the Rows that a Virtual List does not render. -->
       <div v-if="rendered.before" aria-hidden="true" class="shrink-0" :style="heightStyle(rendered.before)" />
 
@@ -304,7 +296,7 @@ watch(() => canLoadMore?.value, ready => ready && checkEnd(false), { flush: 'pos
               v-for="(option, optionIndex) in run.options"
               :key="option.key"
               :option="option"
-              v-bind="optionProps(run.firstIndex + optionIndex, run.start + optionIndex, group.options.length)"
+              v-bind="optionProps(run.firstIndex + optionIndex, group, run.start + optionIndex)"
             >
               <template #default="optionSlot">
                 <slot name="option" v-bind="optionSlot" />
@@ -337,7 +329,7 @@ watch(() => canLoadMore?.value, ready => ready && checkEnd(false), { flush: 'pos
 
     <!-- trailing -->
     <div v-if="trailing" ref="trailingEl" class="select-trailing" data-slot="listbox-trailing">
-      <ListboxOption :option="trailing" :index="trailingIndex">
+      <ListboxOption :option="trailing" :index="trailingIndex" indicator="none">
         <template #default="optionSlot">
           <slot name="trailing" v-bind="optionSlot" />
         </template>

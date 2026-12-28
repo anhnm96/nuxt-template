@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
+import { keydown } from '../../../../tests/utils/keydown'
 import Menu from './Menu.vue'
 import MenuGroup from './MenuGroup.vue'
 import MenuItem from './MenuItem.vue'
@@ -34,7 +35,7 @@ function mountMenu(slot: () => any, props: Record<string, any> = {}) {
 }
 
 /** A Menu under a Host that records dismissal. */
-function mountHostedMenu(slot: () => any, dismiss: () => void) {
+function mountHostedMenu(slot: () => any, dismiss = () => {}) {
   return mountHost(defineComponent({
     setup() {
       provideHostContext({ dismiss })
@@ -170,7 +171,7 @@ describe('menu — the roving tabindex', () => {
     mountHostedMenu(() => [
       h(MenuItem, { checked: false }, () => '8'),
       h(MenuItem, { checked: true }, () => '11'),
-    ], () => {})
+    ])
     await nextTick()
     expect(focusedLabel()).toBe('11')
   })
@@ -231,7 +232,7 @@ describe('menu — the roving tabindex', () => {
     mountHostedMenu(() => [
       h(MenuItem, { disabled: true }, () => 'Add'),
       h(MenuItem, { disabled: locked.value }, () => 'Delete'),
-    ], () => {})
+    ])
     await nextTick()
     expect(document.activeElement).toBe(document.querySelector('[role="menu"]'))
 
@@ -247,7 +248,7 @@ describe('menu — the roving tabindex', () => {
     mountHostedMenu(() => [
       h(MenuItem, null, () => 'One'),
       h(MenuItem, { disabled: locked.value }, () => 'Two'),
-    ], () => {})
+    ])
     items()[1]!.focus()
     await nextTick()
     locked.value = true
@@ -483,6 +484,16 @@ describe('menu — activation', () => {
     expect(onSelect).toHaveBeenCalledOnce()
   })
 
+  it.each(['Enter', ' '])('does not activate on a repeat of a held "%s"', async (key) => {
+    const onSelect = vi.fn()
+    mountMenu(() => [h(MenuItem, { onSelect }, () => 'Add')])
+    items()[0]!.focus()
+    await press(key, { repeat: true })
+    expect(onSelect).not.toHaveBeenCalled()
+    await press(key)
+    expect(onSelect).toHaveBeenCalledOnce()
+  })
+
   it('takes Space inside a Typeahead buffer as part of the typed text, and does not activate', async () => {
     const onSelect = vi.fn()
     mountMenu(() => [
@@ -528,16 +539,15 @@ describe('menu — activation', () => {
     expect(focusedLabel()).toBe('Add')
   })
 
-  it('Tab dismisses without activating', async () => {
-    const dismiss = vi.fn()
+  /** The Host then closes. See `Dropdown.spec.ts` and `ContextMenu.spec.ts`. */
+  it('leaves Tab to the Host without activating', () => {
     const onSelect = vi.fn()
-    mountHostedMenu(() => [h(MenuItem, { onSelect }, () => 'Add')], dismiss)
-
-    expect(items()).toHaveLength(1)
+    mountMenu(() => [h(MenuItem, { onSelect }, () => 'Add'), h(MenuItem, null, () => 'Delete')])
     items()[0]!.focus()
+
+    const event = keydown(items()[0]!, { key: 'Tab' })
+    expect(event.defaultPrevented).toBe(false)
     expect(focusedLabel()).toBe('Add')
-    await press('Tab')
-    expect(dismiss).toHaveBeenCalledOnce()
     expect(onSelect).not.toHaveBeenCalled()
   })
 })

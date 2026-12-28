@@ -162,8 +162,9 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
 
   // ---------------------------------------------------------------------- keys
 
-  function actOnActive(part: ListboxClickPart = 'row', range = false) {
-    if (activeOption.value) options.act(activeOption.value, part, range)
+  /** A held key is one press, or each repeat would toggle the Option again. */
+  function actOnActive(event: KeyboardEvent, part: ListboxClickPart = 'row') {
+    if (activeOption.value && !event.repeat) options.act(activeOption.value, part, part === 'check' && event.shiftKey)
   }
 
   /** `handleFirst` gets each key of the list first, also in a disabled list. It returns `true` for a key that it uses. */
@@ -178,12 +179,12 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
       // Typeahead keeps Space inside a buffer, for a Label of two words.
       if (event.key === ' ' && nav.isTyping()) return nav.handleKeydown(event)
       event.preventDefault()
-      return event.key === ' ' && isMultiple ? actOnActive('check', event.shiftKey) : actOnActive()
+      return actOnActive(event, event.key === ' ' && isMultiple ? 'check' : 'row')
     }
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'a') {
       // Also without checks: the browser would select the text of the page.
       event.preventDefault()
-      if (isMultiple) toggleAll()
+      if (isMultiple && !event.repeat) toggleAll()
       return
     }
     // Without checks, the list has no range. `Shift` and an arrow only move the Active Option.
@@ -199,7 +200,7 @@ export function useInlineListbox<T>(options: UseInlineListboxOptions<T>) {
     if (isComposing(event)) return
     if (event.key === 'Enter') {
       event.preventDefault()
-      return actOnActive()
+      return actOnActive(event)
     }
     if (event.key === 'Escape' && query.value) {
       // The search has text, so `Escape` clears it and does not close a dialog around the list.

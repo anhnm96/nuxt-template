@@ -87,6 +87,22 @@ describe('select — groups', () => {
     expect(document.querySelectorAll('[data-slot="group-label"]')).toHaveLength(1)
   })
 
+  it('tells two Options with one Key apart, such as one in "Recent" and in "All"', async () => {
+    const items = [
+      ...['a', 'b'].map(id => ({ id, name: id, cat: 'Recent' })),
+      ...['a', 'b', 'c'].map(id => ({ id, name: id, cat: 'All' })),
+    ]
+    const wrapper = mountGrouped({ items })
+    await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+    const visited = [activeLabel(trigger(wrapper).element)]
+    for (let i = 0; i < 4; i++) {
+      await trigger(wrapper).trigger('keydown', { key: 'ArrowDown' })
+      visited.push(activeLabel(trigger(wrapper).element))
+      expect(document.querySelectorAll('[role="option"][data-active]')).toHaveLength(1)
+    }
+    expect(visited).toEqual(['a', 'b', 'a', 'b', 'c'])
+  })
+
   it('navigates across group boundaries in visual order, never onto a header', async () => {
     const wrapper = mountGrouped()
     const el = trigger(wrapper)

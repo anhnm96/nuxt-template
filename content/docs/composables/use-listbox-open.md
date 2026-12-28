@@ -36,7 +36,6 @@ const list = useOptionList<Fruit>({
 
 const { open, close } = useListboxOpen(list, {
   isOpen,
-  canOpen: () => true,
   defaultPosition: 'selected-or-first',
   onActiveLost: () => list.navigate(list.nav.firstEnabled()),
 })
@@ -100,7 +99,8 @@ function useListboxOpen<T>(
 | Option | Type | What it does |
 | --- | --- | --- |
 | `isOpen` | `Ref<boolean>` | The open state. The host owns it, and anything else can write it. |
-| `canOpen` | `() => boolean` | Whether the popup may open now. `open()` checks it. |
+| `disabled` | `MaybeRefOrGetter<boolean \| undefined>` | Optional. The user can change nothing. `open()` refuses, and an open popup closes. |
+| `canOpen` | `() => boolean` | Optional. Whether the popup may open now, apart from `disabled`. `open()` checks it. |
 | `defaultPosition` | `'selected-or-first' \| 'selected-or-last' \| 'selected-or-none'` | The position for `open()` with no argument, and for an open that did not go through `open()`. |
 | `onActiveLost` | `() => void` | Called while open, when the Visible Options change and no longer hold the Active Option. |
 | `onClose` | `() => void` | Optional. Called after the popup closes and the Active Option is cleared. |
@@ -116,14 +116,15 @@ function useListboxOpen<T>(
 
 ## Behaviour
 
-- **`open()` returns whether the popup opened.** It returns `false` when `canOpen()` is `false`. Do not act on a refused open: for example, do not seed a Query from the key that asked for it.
+- **`open()` returns whether the popup opened.** It returns `false` when `disabled` is `true` or `canOpen()` is `false`. Do not act on a refused open: for example, do not seed a Query from the key that asked for it.
 - **An open that did not go through `open()` is positioned too.** A click that writes `isOpen`, or a consumer that binds it, lands on `defaultPosition`.
 - **`open()` positions the Active Option one time.** The watcher on `isOpen` does not position it again, so an open with `none` stays on nothing.
 - **A close clears the Active Option,** then calls `onClose`.
+- **A control that becomes `disabled` closes its popup,** because it takes no key, and `Escape` could not close it. A `canOpen()` that becomes `false` closes nothing.
 - **A changed list calls `onActiveLost` only when the Active Option is gone.** A list that still holds the Active Option does not move it.
 
 ## Notes
 
-- `canOpen` gates `open()` only. A host that also lets a click write `isOpen` must give the same answer to whatever handles that click. [Select](/docs/components/select) passes its blocked state to its Popover as `disabled` for this reason.
+- `disabled` and `canOpen` do not gate a write to `isOpen`. A host that also lets a click write it must give the same answer to whatever handles that click. [Select](/docs/components/select) passes its blocked state to its Popover as `disabled` for this reason.
 - `selected-or-none` is for an editable field. After a mouse open with nothing selected, `Enter` then means "use my text" and does not commit the first Option.
 - Call `useListboxOpen` after the code that `onActiveLost` needs. It registers its watchers when it runs.

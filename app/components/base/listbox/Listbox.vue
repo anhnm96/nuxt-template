@@ -200,16 +200,13 @@ function showSelected() {
 onMounted(() => {
   if (props.autofocus) focus()
   showSelected()
-  const focusedAtMount = document.activeElement
-  watch(state, (_now, before) => {
-    if (before !== 'loading') return
-    // The list did not exist at the mount. The user can have moved the focus since then.
-    if (props.autofocus && document.activeElement === focusedAtMount) focus()
-    // The search field can have the focus since before the Options arrived.
-    if (root.value?.contains(document.activeElement)) onFocus()
-    showSelected()
-  }, { flush: 'post' })
 })
+watch(state, (_now, before) => {
+  if (before !== 'loading') return
+  // The list or its field can have the focus since before the Options arrived.
+  if (hasFocus.value) onFocus()
+  showSelected()
+}, { flush: 'post' })
 </script>
 
 <template>
@@ -220,8 +217,9 @@ onMounted(() => {
     :style="($attrs.style as any)"
     data-slot="listbox-root"
   >
+    <!-- A press on the padding would move the focus out of the field, in a Popover to its surface. -->
     <!-- search -->
-    <div v-if="searchable" class="shrink-0 border-b border-elevated p-2" data-slot="listbox-search">
+    <div v-if="searchable" class="shrink-0 border-b border-elevated p-2" data-slot="listbox-search" @mousedown.self.prevent>
       <input
         ref="field"
         v-model="query"
@@ -230,7 +228,7 @@ onMounted(() => {
         autocomplete="off"
         class="inputtext"
         :size="1"
-        :aria-controls="state === 'loading' ? undefined : listId"
+        :aria-controls="listId"
         :placeholder="labels.search"
         :disabled="disabled"
       >

@@ -25,6 +25,9 @@ export interface SelectContext {
   emptyText: ComputedRef<string>
 }
 
+/** The field that takes the text of a search: the built-in one, or one in the `#search` slot. */
+export const SEARCH_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="false"])'
+
 export const [provideSelectContext, injectSelectContext]
   = createContext<SelectContext>('SelectContext')
 

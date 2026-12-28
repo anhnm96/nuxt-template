@@ -47,7 +47,9 @@ function toggleShow(value?: boolean) {
 }
 
 // Declared outside `referenceProps`, so the trigger keeps one listener across toggles.
-function handleTriggerClick() {
+function handleTriggerClick(event: MouseEvent) {
+  // Safari, and Firefox on macOS, do not focus a button on a click. The keys would then go nowhere.
+  (event.currentTarget as HTMLElement | null)?.focus()
   toggleShow()
 }
 
@@ -76,6 +78,10 @@ const referenceProps = computed(() => ({
  * a keystroke reaching here came from the trigger.
  */
 function handleKeydown(event: KeyboardEvent) {
+  // A button clicks again for each repeat of a held key. The key that activated a row of a Menu, which gives
+  // the focus back, would open the Menu again. A field as the trigger keeps the key for its text.
+  const isActivationKey = event.key === 'Enter' || event.key === ' '
+  if (event.repeat && isActivationKey && (event.target as Element).matches('button, a')) return event.preventDefault()
   if (event.key !== 'ArrowDown') return
 
   event.preventDefault()
@@ -83,10 +89,8 @@ function handleKeydown(event: KeyboardEvent) {
     toggleShow(true)
     return
   }
-  const firstFocusable = popoverRef.value?.popoverEl?.querySelector<HTMLElement>(
-    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-  )
-  firstFocusable?.focus()
+  const surface = popoverRef.value?.popoverEl
+  if (surface) getTabStops(surface)[0]?.focus()
 }
 
 defineExpose({

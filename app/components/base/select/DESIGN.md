@@ -91,6 +91,11 @@ URL query vs. a freshly-fetched list — are not reference-equal, and `find(i =>
 would silently return `undefined`. Key also serves as the `v-for` key and gives multiple mode
 O(1) `Set` membership.
 
+With both `itemKey` and `itemValue`, a Value does not hold its Key, so it finds its Key through the Item with
+the same Value. That comparison is by reference, on the raw objects: a page keeps its model in a `ref`, which
+gives the object back as a proxy. A Value that no Item has then has no Key, and the trigger counts it as an
+Unresolved Value.
+
 ### Groups
 
 `itemGroup` takes flat rows and clusters them. **Groups appear in first-appearance order** —
@@ -234,9 +239,9 @@ such as "Create new". The slot holds a `SelectAction`.
   development. A second `SelectAction` in the slot also warns, because only the last one
   handles the Row. The popup warns when `#action` has no `SelectAction`.
 - **The Row has no Label.** The consumer draws the content, so Typeahead cannot match it.
-- **The Row has no tick column.** The Row is never Selected, so the column is always empty. An
-  empty column moved the content to the right of the Option labels. `select.css` hides the
-  column, and a consumer icon in a box of `w-4` takes its place.
+- **The Row has no tick column and no `aria-selected`.** The Row is never Selected, so it has
+  `indicator="none"`. An empty column moved the content to the right of the Option labels. A consumer
+  icon in a box of `w-4` takes its place.
 
 - **The Row is an Option in the listbox, for the same reason as the select-all Row.** A button
   in a footer below the listbox cannot be the Active Option, so the keyboard cannot reach it:
@@ -339,6 +344,13 @@ Deliberate choices, so they don't get "fixed":
   run the action Row, which is not a Value. With `multiple` there is no one Value to set.
 - **`Tab` does not commit.** "Focus moved" and "value changed" must never be the same gesture,
   even though Chrome-autofill muscle memory expects otherwise in a searchable combobox.
+- **`Shift`+`Home` and `Shift`+`End` stay with the text of the search field.** They select it, as in any field.
+- **`Tab` in the search field leaves from the trigger**, or from the control that opened the popup. The
+  surface handles it. Another control in the popup, such as a button in the `#search` slot, gets the focus
+  first. See the [Popover design](../popover/DESIGN.md#tab-leaves-from-the-element-that-had-the-focus).
+- **A held `Enter` or `Space` is one press.** The keymap cancels each repeat. Before this rule, the
+  `Enter` that opened the popup also chose the first Option, and with `multiple` each repeat toggled the
+  Active Option. In the search field, a held Space therefore types one space.
 - **`PageUp`/`PageDown` is a flat 10**, not a measured viewport page — deterministic and
   testable, and independent of CSS.
 - **Repeating a character walks same-letter Options.** A buffer of one character repeated is
@@ -353,7 +365,7 @@ Deliberate choices, so they don't get "fixed":
 The movement arithmetic lives in
 [`useListNavigation`](../../../composables/useListNavigation.ts), shared with `base/menu`
 ([ADR-0009](../../../../docs/adr/0009-menus-are-menus-not-listboxes.md)). Only the algorithm
-is shared: the cursor stays in `useSelect` as `activeKey`, because this widget moves a
+is shared: the cursor stays in `useOptionList` as the Active Option, because this widget moves a
 virtual cursor (ADR-0001) where a Menu moves real focus. `Home` and `End` stay outside the
 shared keymap — they pass the `-1` from an all-disabled list on to `navigate`, which is what
 clears the Active Option, where the shared edge moves ignore an edge they cannot reach.
@@ -419,7 +431,7 @@ Known gap, accepted: a **sighted keyboard-only user who does not use a screen re
 of removing the stop, and "they can use the mouse" is not an answer for someone who is
 keyboard-only by necessity.
 
-Clearing **returns focus to the trigger**. The button unmounts the instant there is nothing
+Clearing **returns focus to the trigger**, or to the search field while a searchable popup is open. The button unmounts the instant there is nothing
 left to clear, so without this focus lands on `<body>` and a keyboard user loses their place
 in the form — a Focus Order failure, not a missing nicety. It also earns the announcement for
 free: focus landing on the trigger makes the new state read out.
@@ -519,6 +531,9 @@ and flips it back — the popover vanishes the instant it appears. Scripted `.cl
 `dispatchEvent` never reproduces it, because the calling script is still on the stack and no
 checkpoint runs. Verify click behaviour with real input, not `el.click()`.
 
+The click also focuses the trigger. Safari, and Firefox on macOS, do not focus a button on a click, and the keys
+would then go nowhere.
+
 A mouse open does not go through `useSelect.open()`. `useListboxOpen` sees `isOpen` rise
 without it and positions the Active Option the way `ArrowDown` does. That is also why the
 blocked state reaches `Popover` as `disabled`: a guard in `open()` alone would block the
@@ -553,7 +568,7 @@ absolutely positioned popup — which is what this popup is: its width is the `m
 its children.
 
 Concretely: in Poppins at 14px the field's intrinsic width is ~280px, which beats the list's
-`max(--trigger-width, 200px)` and makes the popup visibly wider than the control that opened
+`--trigger-width` and makes the popup visibly wider than the control that opened
 it. `size="1"` drops that contribution to ~65px so the list is the only thing sizing the
 popup; `w-full` still stretches the field to fill it. Do not remove it.
 

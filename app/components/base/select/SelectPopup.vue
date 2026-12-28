@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ListboxState } from '~/components/base/listbox/ListboxView.vue'
 import ListboxView from '~/components/base/listbox/ListboxView.vue'
-import { injectSelectContext, SelectActionScope } from './context'
+import { injectSelectContext, SEARCH_FIELD, SelectActionScope } from './context'
 import SelectSearch from './SelectSearch.vue'
 
 const ctx = injectSelectContext()
@@ -23,6 +23,14 @@ const listboxState = computed<ListboxState>(() => {
  */
 const emptyQuery = computed(() => listboxState.value === 'empty' ? select.query.value : '')
 
+/**
+ * A press on the scrollbar, a Group label or the padding would move the focus to the surface of the
+ * Popover, which does not handle the keys of the list. A field keeps its press, which places the caret.
+ */
+function keepFocus(event: MouseEvent) {
+  if (!(event.target as Element).closest(SEARCH_FIELD)) event.preventDefault()
+}
+
 const slots = useSlots()
 
 onMounted(() => {
@@ -34,7 +42,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="list-popup" data-slot="select-popup">
+  <div class="list-popup" data-slot="select-popup" @mousedown="keepFocus">
     <!-- search -->
     <SelectSearch v-if="ctx.searchable.value">
       <template v-if="$slots.search" #default="slotProps">

@@ -726,7 +726,7 @@ Under `replace`, Ctrl with Shift adds the Range to the selection instead of repl
 `Ctrl+Shift+click` does. This holds for `Ctrl+Shift+Space`, the arrow keys, `Home` and `End`.
 Under `toggle`, Ctrl with Shift is the same as Shift.
 
-With a modifier, Enter does what Space does. On macOS, ⌘ replaces Ctrl, and macOS
+A held `Enter` or `Space` counts one time. With a modifier, Enter does what Space does. On macOS, ⌘ replaces Ctrl, and macOS
 keeps `⌘+Space` for Spotlight, so the page never receives it. Use `⌘+Enter` to toggle one
 Node there.
 

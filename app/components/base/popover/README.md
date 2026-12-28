@@ -132,6 +132,7 @@ Returns a `Popover`:
 | `dismiss` | `() => void` | `toggle(false)`. |
 | `handleClickOutside` | `(event: Event) => void` | Dismisses on a click outside the surface, the Popovers nested in it and the `anchor`, when `dismissOnClickOutside` allows it. `PopoverSurface` wires this. |
 | `handleEscape` | `(event: KeyboardEvent) => void` | Dismisses on `Escape` and stops the event. Ignores an `Escape` during an IME composition, which cancels the composition. |
+| `handleTab` | `(event: KeyboardEvent) => void` | Dismisses on a `Tab` that leaves the content. `PopoverSurface` wires this. |
 | `onAfterLeave` | `() => void` | Releases the teleport. `PopoverSurface` wires this. |
 | `update` | `() => void` | Re-measures. Needed only when the reference moves without changing identity — a cursor `VirtualElement` does. |
 
@@ -159,6 +160,7 @@ wrapper: the teleport moved them out of its subtree.
 | Key | Does |
 | --- | --- |
 | `Escape` | Dismisses. Always, even while `disabled`. |
+| `Tab` on the last control of the content, `Shift`+`Tab` on the first | Dismisses, and goes to the control after or before the one that had the focus when the Popover opened. Content that cancels the key keeps the Popover open. |
 
 That is the whole keymap. A Popover has no navigation of its own; its content brings that, and
 a host that wants `ArrowDown` to open uses `Dropdown` or writes it itself.
@@ -177,6 +179,7 @@ control by then.
 | --- | --- | --- |
 | `Escape` from content that holds focus | Inside the surface | Returns to the trigger. |
 | An item that closes the Popover | Inside the surface, or inside a nested Popover | Returns to the trigger. |
+| `Tab` that leaves the content | Inside the surface | Goes to the control after or before the trigger. |
 | `Escape` or `Tab` from the trigger | The trigger | Stays where the key puts it. |
 | A click on empty page space | `<body>` | Stays on `<body>`. |
 | A click on another control | That control | Stays there. |
@@ -195,12 +198,8 @@ that has the focus. The components must be nested: for an element that only look
 ## Dismissal from inside
 
 The Popover's content can close it without knowing what is hosting it, by injecting
-`HostContext` and calling `dismiss()`. `usePopover` does **not** provide it — a Host does, so
-that the same content works under `Dropdown` and `ContextMenu` alike:
-
-```ts
-provideHostContext({ dismiss: popover.dismiss })
-```
+`HostContext` and calling `dismiss()`. `PopoverSurface` provides it, so the same content works
+under every Host.
 
 `Menu` relies on this, which is how activating a Menu Item dismisses its Host with nothing
 wired at the call site. See [`CONTEXT.md`](../../../../CONTEXT.md) — Host.
@@ -235,8 +234,8 @@ shadow and background. `.popover-list` is the common scrolling menu body — cap
 - **You own `Escape` on the reference side.** Nothing wires it for you; see above.
 - **`setPopoverEl` is for `PopoverSurface`.** Calling it yourself detaches positioning from the
   element actually on screen.
-- **No focus trap.** The Popover is not modal, and `Tab` leaves it. That is correct for a menu;
-  a dialog needs `ConfirmDialog`. A host that needs a trap applies one to its own content —
+- **No focus trap.** The Popover is not modal, and `Tab` leaves it after the last control. A
+  dialog needs `ConfirmDialog`. A host that needs a trap applies one to its own content —
   `DatePicker` puts `v-trap-focus.manual` on the `Calendar` inside.
 - **No submenus, and no arrow pointing at the reference.** Floating UI supports an arrow;
   nothing has needed one.

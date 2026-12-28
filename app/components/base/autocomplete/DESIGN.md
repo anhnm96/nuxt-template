@@ -25,7 +25,7 @@ identity.
 base/autocomplete/
   Autocomplete.vue          root: props, both models, the open/clear/toggle gestures
   AutocompleteControl.vue   the control box: input, clear button, chevron, $attrs split
-  AutocompletePopup.vue     the frozen view, around the shared ListboxView
+  AutocompletePopup.vue     the popup: its state, around the shared ListboxView
   useAutocomplete.ts        the policy: two models, Last Commit, Abandon, keyboard
   context.ts                createContext, per the house pattern
 
@@ -103,6 +103,9 @@ With no Active Option, `Enter` passes through, so a form submits. Not with text 
 the form would send `jp`, or `null`, under a text that says `zzz`. The user has two ways on: choose an
 Option, or press `Escape` until the Label is back.
 
+A repeat of a held `Enter` never passes through. The first `Enter` commits and closes the popup, and the
+repeat would then submit the form.
+
 ## Abandon
 
 Blur, `Tab` and the second `Escape` share one policy, because they are one intention.
@@ -116,6 +119,10 @@ conservative reading wins there and not for empty.
 That leaves one seam, accepted: delete down to `Fra` and leave, and Japan comes back; delete all
 the way and leave, and the field is empty. The same gesture, decided by one character.
 
+A parent can refuse the clear and keep the Value. An empty field would then hide a Value that the form still
+sends, so Abandon puts the Label back. It waits until the user leaves, because the user can empty the text only
+to type another search.
+
 ### Blur closes before it abandons, and the order is the point
 
 A press outside takes the focus on `mousedown`; click-outside closes the popup on `click`. Abandoning
@@ -127,6 +134,9 @@ Closing on blur is right on its own terms as well: a field that has lost focus s
 a popup behind. It is always safe here, because every pointer gesture inside the control
 prevents `mousedown`.
 
+The Label comes back while the popup still fades, and the popup does not change. `PopoverSurface` unmounts
+the content at the close, so only its elements fade. `list-popup.spec.ts` in `tests/playwright/e2e` checks it.
+
 ### A switch to another window is not a leave
 
 The browser fires a native `blur` on the input for it, and Abandon once ran there. A user who went to
@@ -136,20 +146,6 @@ from that one, and the component has one answer to "did the user leave?".
 
 What this gives up: the difference between the Value and the text can last while the window is in the
 background. Nothing can submit the form from there.
-
-### The popup freezes what it draws while closing
-
-Closing first is not sufficient. `Popover` keeps its surface mounted through its leave
-transition, and the Label that `abandon()` writes lands inside that window, so the swap would still
-be visible on the way out. `AutocompletePopup` resolves the whole render into one `view` value and
-stops updating it while `isOpen` is false.
-
-It watches `isOpen` as well as the view, so reopening picks the live state back up. The popup
-does remount on each open today, which would hide the omission — and would leave this depending
-on a detail of how `PopoverSurface` nests its `v-if` inside its `<Transition>`.
-
-`useAutocomplete` is untouched by any of this: it keeps reporting the truth, and only what is
-drawn is frozen. Nothing is navigable while the popup closes, so the freeze costs nothing.
 
 ### Focus is not restored on close
 
@@ -309,21 +305,15 @@ Select refuses to open while loading with no Items, because the popup would be a
 a spinner the trigger already shows. Here that is backwards: the keystroke that starts the
 request is the same one that should show the popup.
 
-`listboxIsRendered` lives in the composable rather than being recomputed in the popup and the
-control. The popup branches on it and the input's `aria-controls` / `aria-activedescendant` hang
-off it; an `aria-controls` pointing at an id that resolves to nothing is worse than no
-relationship at all, so the three must not drift.
+## The list sets the width of the popup
 
-## The popup sizes itself, not its list
+`.select-list` is at least as wide as the field, and grows with its Labels up to `25rem`. The surface follows it,
+as in a Select. `.autocomplete-popup` adds only a minimum of 180px. A narrow field would otherwise make a popup
+that is too narrow for a spinner or a line of text, and an Autocomplete shows those on the path of every
+server-backed search. A Select refuses to open while it has nothing to list.
 
-`.select-list` carries Select's `min-width: max(var(--trigger-width), 180px)`, and only two of
-the three popup states render it. The loading state has no list, so the
-popover collapsed to the width of a spinner or a line of text. `.autocomplete-popup` takes the
-sizing instead, so every state is the same width.
-
-Select never showed this: it refuses to open while it has nothing to list, so that branch is
-nearly unreachable there. An Autocomplete always opens, which puts the loading state on the
-path of every server-backed search.
+Do not give the popup a width of its own from the field. It had one, and a later change made the list wider than
+the field. The list was then wider than its surface, with the scrollbar outside it.
 
 ## Two empty states, not one
 

@@ -8,7 +8,7 @@ import type { ListOption, OptionAccessors, OptionModel, OptionTypeOf } from '~/c
 import type { ActionHandle } from './context'
 import type { ListStatusSource } from '~/components/base/listbox/ListStatus.vue'
 import { provideListbox } from '~/components/base/listbox/context'
-import { provideSelectContext } from './context'
+import { provideSelectContext, SEARCH_FIELD } from './context'
 import SelectControl from './SelectControl.vue'
 import SelectPopup from './SelectPopup.vue'
 import { useSelect } from './useSelect'
@@ -140,7 +140,7 @@ const statusSource: ListStatusSource = {
   isInUse: () => isOpen.value,
   query: () => select.query.value,
   count: () => select.matchedOptions.value.length,
-  loading: () => !!props.loading,
+  loading: () => !!props.loading || select.isLoadingMore.value,
   emptyText: () => labels.value.empty,
 }
 
@@ -155,16 +155,19 @@ const selectedOption = computed(() => selectedOptions.value[0] ?? null)
 
 /**
  * Selected Values with no matching Item. Counted by distinct Key, so a Value the parent
- * happened to pass twice cannot inflate it — and clamped at zero, because `items` carrying
- * two rows with the same Key makes `selectedOptions` the larger of the two.
+ * happened to pass twice cannot inflate it. With `itemKey` and `itemValue` such a Value has no Key,
+ * so it counts by itself.
  *
  * Rendered rather than hidden: joining only the resolved labels under-reports the selection
  * while `items` is still arriving, and the form would then submit more than the trigger
  * admits to. Only reachable when `multiple` — a single Select resolves all-or-nothing and
  * falls through to the placeholder instead.
  */
-const unresolvedCount = computed(() =>
-  Math.max(0, select.selectedKeys.value.size - selectedOptions.value.length))
+const unresolvedCount = computed(() => {
+  const resolvedKeys = new Set(selectedOptions.value.map(option => option.key))
+  const withoutKey = new Set(selectedValues.value.filter(value => !isNullish(value) && select.keyOfValue(value) === null))
+  return select.selectedKeys.value.size - resolvedKeys.size + withoutKey.size
+})
 const resolving = computed(() => unresolvedCount.value > 0 && !!props.loading)
 
 const shownOptions = computed(() => props.maxLabels === undefined
@@ -213,14 +216,28 @@ useControlFocus({
 function onClear() {
   selection.setValues([])
   // The clear button unmounts the moment there is nothing to clear, so focus would land on
-  // <body> and the keyboard user would lose their place in the form.
+  // <body> and the keyboard user would lose their place in the form. While a searchable popup is
+  // open, their place is the search field.
   nextTick(() => {
-    // `$el` is `any`, so a generic `querySelector<HTMLElement>` here is an untyped call with
-    // a type argument (TS2347). Narrow the element first instead.
-    const control = controlRef.value?.$el as HTMLElement | undefined
-    control?.querySelector<HTMLElement>('[data-slot="select-trigger"]')?.focus()
+    const field = isOpen.value && props.searchable
+      ? popoverRef.value?.popoverEl?.querySelector<HTMLElement>(SEARCH_FIELD)
+      : undefined
+    ;(field ?? controlRef.value?.triggerRef)?.focus()
   })
 }
+
+function onTriggerClick(toggleShow: () => void) {
+  // Safari, and Firefox on macOS, do not focus a button on a click. The keys would then go nowhere.
+  controlRef.value?.triggerRef?.focus()
+  toggleShow()
+}
+
+// Without its field, the user can neither see nor end a search, and the focus would go with the field.
+watch(() => props.searchable, (isSearchable) => {
+  if (isSearchable || !isOpen.value) return
+  select.query.value = ''
+  controlRef.value?.triggerRef?.focus()
+})
 
 provideSelectContext({
   select,
@@ -275,7 +292,7 @@ defineExpose({
         :status-source="statusSource"
         :pt="pt"
         v-bind="$attrs"
-        @click="toggleShow()"
+        @click="onTriggerClick(toggleShow)"
         @clear="onClear"
         @keydown="select.handleKeydown"
       >

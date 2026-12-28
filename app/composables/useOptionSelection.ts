@@ -8,8 +8,10 @@ import type { ListOption } from './useOptionList'
 export function useOptionSelection(model: Ref<any>, multiple: () => boolean) {
   /** Zero or one Value in single mode. The model can be `undefined`, for a host with no `v-model`. */
   const selectedValues = computed<unknown[]>(() => {
-    if (multiple()) return model.value ?? []
-    return isNullish(model.value) ? [] : [model.value]
+    const value = model.value
+    // The model still holds one Value when `multiple` turns on.
+    if (multiple() && Array.isArray(value)) return value
+    return isNullish(value) ? [] : [value]
   })
 
   /** Writes a new array, or in single mode the first Value. An empty list clears the selection. */

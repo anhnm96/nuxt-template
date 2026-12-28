@@ -48,15 +48,9 @@
 }
 
 /*
- * Every popup state is the same width. The sizing cannot live on `.select-list`, which Select
- * owns and which only two of the four states render: the loading and "keep typing" states have
- * no list, so without this the popover collapses to the width of a spinner or a line of text.
- *
- * Select never showed that because it refuses to open while it has nothing to list. An
- * Autocomplete always opens — the keystroke that starts a request is the one that shows the
- * popup — so its loading state is reached on every server-backed search.
+ * Only a minimum: `.select-list` sets every other width. See `base/autocomplete/DESIGN.md`,
+ * "The list sets the width of the popup".
  */
 .autocomplete-popup {
-  min-width: max(var(--trigger-width, 0px), 180px);
-  max-width: 25rem;
+  min-width: 180px;
 }

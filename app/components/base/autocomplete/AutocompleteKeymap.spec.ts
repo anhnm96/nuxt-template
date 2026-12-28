@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils'
+import { keydown } from '../../../../tests/utils/keydown'
 import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost, removePopoverHosts } from '../../../../tests/utils/popoverHost'
 import Autocomplete from './Autocomplete.vue'
@@ -57,8 +58,11 @@ function activeLabel(wrapper: Wrapper) {
   return id ? document.getElementById(id)?.textContent?.trim() : undefined
 }
 
+/** Returns the event, which says whether the browser still uses the key: for the text, or to submit the form. */
 async function key(wrapper: Wrapper, name: string, init: KeyboardEventInit = {}) {
-  await input(wrapper).trigger('keydown', { key: name, ...init })
+  const event = keydown(input(wrapper).element, { key: name, ...init })
+  await nextTick()
+  return event
 }
 
 async function type(wrapper: Wrapper, value: string) {
@@ -156,6 +160,22 @@ describe('autocomplete keymap — open', () => {
     expect(isOpen(wrapper)).toBe(false)
   })
 
+  it('does not submit a form while the user holds the Enter that committed', async () => {
+    const wrapper = mountAutocomplete()
+    await key(wrapper, 'ArrowDown')
+    await key(wrapper, 'Enter')
+    expect((await key(wrapper, 'Enter', { repeat: true })).defaultPrevented).toBe(true)
+    expect((await key(wrapper, 'Enter')).defaultPrevented).toBe(false)
+  })
+
+  it('commits nothing for a repeat of Enter', async () => {
+    const wrapper = mountAutocomplete()
+    await key(wrapper, 'ArrowDown')
+    await key(wrapper, 'Enter', { repeat: true })
+    expect(isOpen(wrapper)).toBe(true)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
   it('closes on Alt+ArrowUp without committing', async () => {
     const wrapper = mountAutocomplete()
     await key(wrapper, 'ArrowDown')
@@ -193,9 +213,7 @@ describe('autocomplete keymap — Home and End are caret keys', () => {
   it('leaves Home for the browser to handle', async () => {
     const wrapper = mountAutocomplete()
     await key(wrapper, 'ArrowDown')
-    const event = new KeyboardEvent('keydown', { key: 'Home', cancelable: true, bubbles: true })
-    input(wrapper).element.dispatchEvent(event)
-    expect(event.defaultPrevented).toBe(false)
+    expect((await key(wrapper, 'Home')).defaultPrevented).toBe(false)
   })
 })
 
@@ -204,9 +222,7 @@ describe('autocomplete keymap — Enter with no Active Option', () => {
     const wrapper = mountAutocomplete({ freeform: true })
     await type(wrapper, 'anything')
     expect(activeLabel(wrapper)).toBeUndefined()
-    const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true })
-    input(wrapper).element.dispatchEvent(event)
-    expect(event.defaultPrevented).toBe(false)
+    expect((await key(wrapper, 'Enter')).defaultPrevented).toBe(false)
   })
 
   it('commits nothing', async () => {
@@ -217,29 +233,22 @@ describe('autocomplete keymap — Enter with no Active Option', () => {
     expect(text(wrapper)).toBe('anything')
   })
 
-  async function pressEnter(wrapper: Wrapper) {
-    const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true })
-    input(wrapper).element.dispatchEvent(event)
-    await nextTick()
-    return event
-  }
-
   it('does not submit a Dirty Query, which the form would not send', async () => {
     const wrapper = mountAutocomplete({ modelValue: 'g1' })
     await type(wrapper, 'zzz')
-    expect((await pressEnter(wrapper)).defaultPrevented).toBe(true)
+    expect((await key(wrapper, 'Enter')).defaultPrevented).toBe(true)
     await key(wrapper, 'Escape')
     expect(isOpen(wrapper)).toBe(false)
-    expect((await pressEnter(wrapper)).defaultPrevented).toBe(true)
+    expect((await key(wrapper, 'Enter')).defaultPrevented).toBe(true)
     // The Label is back, so the text says what the form sends.
     await key(wrapper, 'Escape')
-    expect((await pressEnter(wrapper)).defaultPrevented).toBe(false)
+    expect((await key(wrapper, 'Enter')).defaultPrevented).toBe(false)
   })
 
   it('submits an empty field', async () => {
     const wrapper = mountAutocomplete({ modelValue: 'g1' })
     await type(wrapper, '')
-    expect((await pressEnter(wrapper)).defaultPrevented).toBe(false)
+    expect((await key(wrapper, 'Enter')).defaultPrevented).toBe(false)
   })
 })
 
@@ -276,9 +285,7 @@ describe('autocomplete keymap — Escape is two-stage', () => {
   ])('leaves %s to whatever encloses it', async (_name, props) => {
     // Nothing to undo, so a dialog behind the Autocomplete still sees the key.
     const wrapper = mountAutocomplete(props)
-    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true })
-    input(wrapper).element.dispatchEvent(event)
-    expect(event.defaultPrevented).toBe(false)
+    expect((await key(wrapper, 'Escape')).defaultPrevented).toBe(false)
   })
 })
 
@@ -320,15 +327,12 @@ describe('autocomplete keymap — Apple list keys', () => {
   })
 
   it.each([
-    ['⌘+Shift+ArrowDown', { key: 'ArrowDown', metaKey: true, shiftKey: true }],
-    ['Home', { key: 'Home' }],
-  ])('leaves %s to the text field', async (_name, init) => {
+    ['⌘+Shift+ArrowDown', 'ArrowDown', { metaKey: true, shiftKey: true }],
+    ['Home', 'Home', {}],
+  ])('leaves %s to the text field', async (_name, pressed, init) => {
     // ⌘+Shift+arrow selects text, and `Home` moves the caret. See ADR-0012.
     const wrapper = await openList()
-    const event = new KeyboardEvent('keydown', { cancelable: true, bubbles: true, ...init })
-    input(wrapper).element.dispatchEvent(event)
-    await nextTick()
-    expect(event.defaultPrevented).toBe(false)
+    expect((await key(wrapper, pressed, init)).defaultPrevented).toBe(false)
     expect(activeLabel(wrapper)).toBe('Alpha Strike')
   })
 })

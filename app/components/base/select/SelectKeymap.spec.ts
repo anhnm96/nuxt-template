@@ -1,4 +1,7 @@
 import { mount } from '@vue/test-utils'
+import { h } from 'vue'
+import { isPressCancelled } from '../../../../tests/utils/isPressCancelled'
+import { keydown } from '../../../../tests/utils/keydown'
 import { mountGlobal } from '../../../../tests/utils/mountGlobal'
 import { addPopoverHost } from '../../../../tests/utils/popoverHost'
 import Select from './Select.vue'
@@ -48,10 +51,11 @@ const edgeDisabled: Row[] = [
  */
 const mounted: { unmount: () => void }[] = []
 
-function mountSelect(items: Row[] = rows, props: Record<string, any> = {}) {
+function mountSelect(items: Row[] = rows, props: Record<string, any> = {}, slots: Record<string, any> = {}) {
   addPopoverHost()
   const wrapper = mount(Select, {
     props: { items, itemLabel: 'name', itemValue: 'id', itemDisabled: 'off', ...props },
+    slots,
     attachTo: document.body,
     global: mountGlobal(),
   })
@@ -76,6 +80,10 @@ function active() {
   return id ? document.getElementById(id)?.textContent?.trim() : undefined
 }
 
+function searchField() {
+  return document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
+}
+
 function isOpen() {
   return document.querySelector('[role="listbox"]') !== null
 }
@@ -85,9 +93,16 @@ async function press(wrapper: Wrapper, key: string, init: Record<string, any> = 
   await nextTick()
 }
 
+/** Returns the event, which says whether the field still uses the key. */
+async function pressInField(key: string, init: KeyboardEventInit = {}) {
+  const event = keydown(searchField(), { key, ...init })
+  await nextTick()
+  return event
+}
+
 /** Opens the popup positioned the way `ArrowDown` does, then returns the wrapper. */
-async function open(items?: Row[], props?: Record<string, any>) {
-  const wrapper = mountSelect(items, props)
+async function open(items?: Row[], props?: Record<string, any>, slots?: Record<string, any>) {
+  const wrapper = mountSelect(items, props, slots)
   ;(trigger(wrapper).element as HTMLElement).focus()
   await press(wrapper, 'ArrowDown')
   return wrapper
@@ -126,6 +141,16 @@ describe('select — edge keys', () => {
     const wrapper = await open(edgeDisabled)
     await press(wrapper, 'End')
     expect(active()).toBe('Third')
+  })
+})
+
+describe('select — Shift with an edge key', () => {
+  it.each(['Home', 'End'])('leaves %s to the text of the search field', async (key) => {
+    await open(rows, { searchable: true })
+    await pressInField('ArrowDown')
+    const event = await pressInField(key, { shiftKey: true })
+    expect(event.defaultPrevented).toBe(false)
+    expect(active()).toBe('Bravo')
   })
 })
 
@@ -205,6 +230,78 @@ describe('select — Alt arrows', () => {
     await press(many, 'ArrowDown')
     await press(many, 'ArrowUp', { altKey: true })
     expect(many.emitted('update:modelValue')).toBeUndefined()
+  })
+})
+
+describe('select — a held key is one press', () => {
+  it.each(['Enter', ' '])('opens on "%s", and a repeat chooses nothing', async (key) => {
+    const wrapper = mountSelect()
+    await press(wrapper, key)
+    await press(wrapper, key, { repeat: true })
+    expect(isOpen()).toBe(true)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('does not open again after a choice', async () => {
+    const wrapper = await open()
+    await press(wrapper, 'Enter')
+    await press(wrapper, 'Enter', { repeat: true })
+    expect(trigger(wrapper).attributes('aria-expanded')).toBe('false')
+  })
+
+  it('chooses nothing in the search field, which has the focus after the open', async () => {
+    const wrapper = await open(rows, { searchable: true })
+    const event = await pressInField('Enter', { repeat: true })
+    expect(event.defaultPrevented).toBe(true)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+})
+
+describe('select — Tab in the search field', () => {
+  /** The browser then moves the focus. `popover-tab.spec.ts` in `tests/playwright/e2e` shows where it goes. */
+  it('leaves from the trigger, and chooses nothing', async () => {
+    const wrapper = await open(rows, { searchable: true })
+    await vi.waitFor(() => expect(document.activeElement).toBe(searchField()))
+    const event = keydown(searchField(), { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(trigger(wrapper).element)
+    expect(event.defaultPrevented).toBe(false)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('goes to another control in the `#search` slot first, which keeps its own keys', async () => {
+    const wrapper = await open(rows, { searchable: true }, {
+      search: () => [h('input'), h('button', { id: 'clear-search' })],
+    })
+    const button = document.getElementById('clear-search')!
+    keydown(searchField(), { key: 'Tab' })
+    await nextTick()
+    expect(document.activeElement).toBe(searchField())
+    expect(isOpen()).toBe(true)
+
+    button.focus()
+    expect(keydown(button, { key: 'Enter' }).defaultPrevented).toBe(false)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    keydown(button, { key: 'Tab' })
+    expect(document.activeElement).toBe(trigger(wrapper).element)
+    await nextTick()
+    expect(trigger(wrapper).attributes('aria-expanded')).toBe('false')
+  })
+})
+
+describe('select — a press in the popup keeps the focus', () => {
+  const slot = (name: string) => document.querySelector(`[data-slot="${name}"]`)!
+
+  it('on a Group label, the list and the box of the search field, but not on the field', async () => {
+    await open(rows, { searchable: true, itemGroup: () => 'All' })
+    expect(isPressCancelled(slot('group-label'))).toBe(true)
+    expect(isPressCancelled(slot('listbox'))).toBe(true)
+    expect(isPressCancelled(slot('select-search'))).toBe(true)
+    expect(isPressCancelled(searchField())).toBe(false)
+  })
+
+  it('without a search field', async () => {
+    await open()
+    expect(isPressCancelled(slot('listbox'))).toBe(true)
   })
 })
 
@@ -288,14 +385,7 @@ describe('select — Apple list keys', () => {
 })
 
 describe('select — IME composition in the search field', () => {
-  function searchField() {
-    return document.querySelector<HTMLInputElement>('[data-slot="select-search"] input')!
-  }
-
-  async function compose(key: string) {
-    searchField().dispatchEvent(new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true }))
-    await nextTick()
-  }
+  const compose = (key: string) => pressInField(key, { isComposing: true })
 
   it('leaves Enter to the IME and does not select', async () => {
     const wrapper = await open(rows, { searchable: true })

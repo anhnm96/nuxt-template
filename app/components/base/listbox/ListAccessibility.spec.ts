@@ -157,6 +157,14 @@ describe('status', () => {
     expect(status(w)).toBe('1 result')
   })
 
+  it.each([['Select', Select], ['Autocomplete', Autocomplete]])('says that a %s loads its next page', async (_name, component) => {
+    // The test DOM has no layout, so the end of the list is in view.
+    const w = mountControl(component, { loadMore: () => new Promise(() => {}) })
+    await w.get('[role="combobox"]').trigger('click')
+    await settle()
+    expect(status(w)).toBe('Loading…')
+  })
+
   it('does not count the Options of a filled Autocomplete: its text is not a search', async () => {
     const w = mountControl(Autocomplete, { modelValue: 'jp' })
     await w.get('input').trigger('click')

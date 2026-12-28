@@ -158,6 +158,8 @@ export function useTreeKeyboard<I>(options: UseTreeKeyboardOptions<I>) {
         break
       case 'Enter':
       case ' ':
+        // A held key is one press, or each repeat would toggle the Node again.
+        if (event.repeat) break
         if (key === 'Enter' && !options.onEnter(node, mods, event)) return
         // A Node that cannot be selected toggles instead. See DESIGN.md, "Enter and Space
         // toggle a Node that cannot be selected". `toggle` does nothing on a Leaf Node.

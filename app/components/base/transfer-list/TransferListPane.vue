@@ -224,7 +224,7 @@ provideListbox({
 <template>
   <section
     ref="pane"
-    class="inline-listbox flex min-h-0 flex-1 flex-col rounded-lg border border-elevated"
+    class="inline-listbox flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border border-elevated"
     data-slot="transfer-list-pane"
   >
     <!-- header -->
@@ -297,8 +297,8 @@ provideListbox({
         <span class="min-w-0 flex-1" data-slot="transfer-list-option">
           <slot name="item" :item="option.item.item" :list="side" :label="option.label" :description="option.item.description" :checked="selected" :locked="option.item.locked">
             <span class="flex flex-col">
-              <span class="leading-tight font-medium">{{ option.label }}</span>
-              <span v-if="option.item.description" class="text-xs text-muted">{{ option.item.description }}</span>
+              <span class="truncate leading-tight font-medium" :title="option.label">{{ option.label }}</span>
+              <span v-if="option.item.description" class="truncate text-xs text-muted" :title="option.item.description">{{ option.item.description }}</span>
             </span>
           </slot>
         </span>

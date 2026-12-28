@@ -34,6 +34,9 @@ The model is the **first day of the period**: `period="quarter"` emits 1 July fo
 | `disabled` | `boolean` | `false` | The field is disabled and the popover never opens. |
 | `separator` | `string` | `'.'` | Between the parts of the typed value, and the literal in the mask. |
 
+Every other attribute goes to the field: `aria-label`, `class`, `style`, `data-*` and listeners. The attributes
+that make it a combobox stay, and so does its `id`: use `inputId`. The class `invalid` gives it the error border.
+
 There are no slots and no exposed methods.
 
 There is no `placeholder` prop. An empty field shows the shape of the value: `YYYY.MM.DD`,
@@ -74,6 +77,8 @@ pick of the day that is already selected.
 The field is a `role="combobox"` with `aria-haspopup="grid"`, `aria-expanded`, and
 `aria-controls` pointing at the Calendar while the popover is open. Opening does **not** move
 focus — the field stays the primary control, and an explicit arrow key enters the grid.
+
+**Name the field yourself**, with `aria-label`, or with a `<label>` whose `for` is the `inputId`.
 
 ## Gotchas
 

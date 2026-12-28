@@ -174,8 +174,7 @@ export interface UseOptionListOptions<T> {
  * Keys are consumer-supplied and arbitrary: sanitising one into a DOM id can collide
  * (`'a b'` and `'a_b'` both become `a_b`), and in whole-Item mode with `itemKey` omitted
  * every Key stringifies to `[object Object]`, giving every Option the same id. Duplicate
- * ids break `aria-activedescendant` and `getElementById`-based scrolling silently, because
- * the visual highlight compares Keys directly and still looks correct.
+ * ids break `aria-activedescendant`, and each Row with the id of the Active Option shows as Active.
  */
 function toOptionId(id: string, index: number) {
   return `${id}-opt-${index}`
@@ -210,7 +209,8 @@ export function readKey<T>(item: T, acc: IdentityAccessors<T>): Key {
  * structurally-equal Values from different sources are not reference-equal.
  *
  * `findKey` resolves the Value through the Items. It runs only when `itemKey` and `itemValue`
- * are both given. Only then can the Value itself not give the Key.
+ * are both given. Only then can the Value itself not give the Key. It gets the raw Value: a `ref` gives
+ * an object as a proxy, which is not equal to the object in the Items.
  */
 export function resolveKeyOfValue<T>(
   value: unknown,
@@ -222,7 +222,7 @@ export function resolveKeyOfValue<T>(
   if (acc.itemValue === undefined) return readKey(value as T, acc)
   // Key defaults to Value, so no lookup is needed and no Items need to be loaded.
   if (acc.itemKey === undefined) return value as Key
-  return findKey(value) ?? null
+  return findKey(toRaw(value)) ?? null
 }
 
 /**
@@ -294,13 +294,14 @@ function rankMatches<T>(
 }
 
 /**
- * Maps each Value to its Key, for `resolveKeyOfValue`. A Map compares as `===` does. The first
+ * Maps each raw Value to its Key, for `resolveKeyOfValue`. A Map compares as `===` does. The first
  * entry with a Value wins, as a scan in order would find it.
  */
 export function mapKeyByValue(entries: readonly { value: unknown, key: Key }[]): Map<unknown, Key> {
   const map = new Map<unknown, Key>()
-  for (const { value, key } of entries) {
-    if (!map.has(value)) map.set(value, key)
+  for (const entry of entries) {
+    const value = toRaw(entry.value)
+    if (!map.has(value)) map.set(value, entry.key)
   }
   return map
 }
@@ -308,9 +309,11 @@ export function mapKeyByValue(entries: readonly { value: unknown, key: Key }[]):
 export function useOptionList<T>(options: UseOptionListOptions<T>) {
   /**
    * The Active Option is tracked by Key, not index — filtering reorders indices
-   * but a Key keeps pointing at the same Option.
+   * but a Key keeps pointing at the same Option. The id tells two Options with one Key apart, such as
+   * one in "Recent" and in "All".
    */
-  const activeKey = ref<Key | null>(null)
+  const activeIdentity = shallowRef<Pick<ListOption<T>, 'key' | 'id'> | null>(null)
+  const activeKey = computed(() => activeIdentity.value?.key ?? null)
 
   const accessors = () => toValue(options.accessors)
 
@@ -428,8 +431,11 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
   })
 
   const activeIndex = computed(() => {
-    if (activeKey.value === null) return -1
-    return visibleOptions.value.findIndex(o => o.key === activeKey.value)
+    if (!activeIdentity.value) return -1
+    const { key, id } = activeIdentity.value
+    const index = visibleOptions.value.findIndex(o => o.key === key && o.id === id)
+    // New `items` can give the Option another id.
+    return index === -1 ? visibleOptions.value.findIndex(o => o.key === key) : index
   })
 
   const activeOption = computed(() => visibleOptions.value[activeIndex.value] ?? null)
@@ -487,10 +493,12 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
     return visibleOptions.value.findLastIndex(isReachable)
   }
 
-  /** Pure state change. Pointer hover uses this: see `navigate` for why it must not scroll. */
+  /**
+   * Pure state change, and `-1` leaves no Active Option. Pointer hover uses this: see `navigate` for why it
+   * must not scroll.
+   */
   function setActiveIndex(index: number) {
-    const option = visibleOptions.value[index]
-    activeKey.value = option ? option.key : null
+    activeIdentity.value = visibleOptions.value[index] ?? null
   }
 
   /**
@@ -535,7 +543,7 @@ export function useOptionList<T>(options: UseOptionListOptions<T>) {
   /**
    * The movement arithmetic — stepping, the edges, the page keys, seeking past disabled
    * Options and Typeahead — is shared with `Menu`. ADR-0009 explains why only the algorithm
-   * is shared and not the data: the cursor stays here, because `activeKey` is a listbox's
+   * is shared and not the data: the cursor stays here, because the Active Option is a listbox's
    * (ADR-0001) and "move" for these widgets means `navigate`, which never takes DOM focus.
    */
   const nav = useListNavigation({
