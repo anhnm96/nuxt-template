@@ -4,9 +4,9 @@ import type { HTMLAttributes } from 'vue'
 import { usePopover } from './usePopover'
 
 /**
- * A reference element paired with a Popover. It assembles the five pieces every Host with a
- * trigger element needs — the reference ref, `usePopover`, `--trigger-width`, the surface and
- * `Escape` — and imposes no behaviour on the trigger itself.
+ * A reference element paired with a Popover. It assembles what every Host with a trigger
+ * element needs — the reference ref, `usePopover`, `--trigger-width`, the surface, `Escape`
+ * and the held key — and merges nothing onto the trigger itself.
  *
  * `Dropdown` is this plus the trigger merge: click, `aria-haspopup`, `aria-expanded` and
  * `ArrowDown`. A Host whose control supplies its own ARIA and owns its own keys uses this
@@ -25,7 +25,7 @@ export type PopoverProps = {
    */
   dismissOnClickOutside?: boolean
   /**
-   * Whether closing returns focus to whatever held it when the Popover opened, or to the element
+   * Whether closing returns focus to whatever held it when the Popover opened, or to the tab stop
    * of the reference that had it last. Turn it off for a Host whose reference keeps focus
    * throughout, as a text input does.
    * @defaultValue true
@@ -103,6 +103,18 @@ const popover = usePopover({
 
 const { toggle: toggleShow, dismiss } = popover
 
+/** The controls that each key presses. On an `<input>`, `Enter` submits the form. */
+const PRESSED_BY: Record<string, string> = { 'Enter': 'button, a, input', ' ': 'button' }
+
+/** Only the keys of the reference reach the root, because the surface is teleported. */
+function handleKeydown(event: KeyboardEvent) {
+  // A held key is one press. The key that closed the Popover from its content gives the focus back to the
+  // reference, and its repeats would open the Popover again. See DESIGN.md, "A held key is one press".
+  const pressed = PRESSED_BY[event.key]
+  if (event.repeat && pressed && (event.target as Element).matches(pressed)) event.preventDefault()
+  popover.handleEscape(event)
+}
+
 defineExpose({
   toggleShow,
   dismiss,
@@ -114,7 +126,7 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="rootRef" class="contents" :data-slot="slotName" @keydown="popover.handleEscape">
+  <div ref="rootRef" class="contents" :data-slot="slotName" @keydown="handleKeydown">
     <!-- reference -->
     <Slot v-bind="referenceProps">
       <slot v-bind="{ toggleShow, dismiss, isOpen }" />

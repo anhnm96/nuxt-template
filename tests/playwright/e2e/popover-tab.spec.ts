@@ -7,6 +7,27 @@ import { expect, test } from '@nuxt/test-utils/playwright'
  */
 const focused = (page: Page) => page.evaluateHandle(() => document.activeElement)
 
+// The browser focuses the clear button on the click, and the button then goes away.
+for (const key of ['Tab', 'Shift+Tab', 'Escape']) {
+  test(`${key} in a searchable Select that the user cleared leaves from the trigger`, async ({ page, goto }) => {
+    await goto('/playground/select', { waitUntil: 'hydration' })
+    const trigger = page.locator('#t-multi')
+    await trigger.focus()
+    if (key !== 'Escape') await page.keyboard.press(key)
+    const target = await focused(page)
+
+    await trigger.click()
+    await expect(page.locator('.popover :focus')).toBeVisible()
+    // It starts with no Value, and the clear button shows only with one.
+    await page.keyboard.press('Enter')
+    await page.locator('[data-slot="select-control"]:has(#t-multi) [data-slot="clear"]').click()
+    await expect(page.locator('.popover :focus')).toBeVisible()
+    await page.keyboard.press(key)
+    await expect(page.locator('.popover')).toBeHidden()
+    await expect.poll(() => page.evaluate(el => document.activeElement === el && el !== document.body, target)).toBe(true)
+  })
+}
+
 for (const [name, path, open, start] of [
   ['the Menu of a Dropdown', '/playground/menu', 'ArrowDown', 'button:text-is("Table")'],
   ['a ContextMenu', '/playground/menu', 'Shift+F10', 'div[tabindex="0"]:has-text("focus me, then Shift+F10")'],

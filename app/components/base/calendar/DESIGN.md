@@ -345,7 +345,11 @@ A key with `Alt`, `Ctrl` or `Command` belongs to the browser: `Alt`+`←` is "ba
 In a right-to-left page the next day is on the left, so `←` goes there. The direction is read from the
 computed style for each key, as `useSplitter` and `useColumnResize` do.
 
-`Enter` and `Space` are not in the keymap. The cells are native buttons, which already have both keys.
+The keymap does not pick with `Enter` or `Space`. The cells are native buttons, which already have both keys.
+
+**A held `Enter` is one press.** A button clicks again for each repeat of the key, so the keymap cancels each repeat
+on a cell. In range mode the second click picked the same day as the end, and a new start lost the old end. A button
+in the header still repeats, to go many months ahead. `Space` clicks on the way up, so it has no repeat.
 
 ## Moving real DOM focus
 

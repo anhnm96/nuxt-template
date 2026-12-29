@@ -308,20 +308,25 @@ describe('the field announces its popup', () => {
 
 describe('the attributes of the consumer', () => {
   it('go to the field, so the name and the error border show there', () => {
-    const wrapper = mountPicker({ 'aria-label': 'Start date', 'class': 'invalid' })
-    expect(input(wrapper).attributes('aria-label')).toBe('Start date')
+    const wrapper = mountPicker({ 'aria-label': 'Due date', 'class': 'invalid', 'name': 'due' })
+    expect(input(wrapper).attributes()).toMatchObject({ 'aria-label': 'Due date', 'name': 'due' })
     expect(input(wrapper).classes()).toEqual(expect.arrayContaining(['inputtext', 'invalid']))
-    expect(wrapper.attributes('aria-label')).toBeUndefined()
+    expect(wrapper.element.outerHTML.match(/Due date/g)).toHaveLength(1)
     expect(wrapper.classes()).not.toContain('invalid')
+  })
+
+  it.each(['id', 'inputId'])('can name the input for a label with `%s`', (name) => {
+    expect(input(mountPicker({ [name]: 'due' })).attributes('id')).toBe('due')
   })
 
   it('cannot change the wiring of the field, and add their listeners to it', async () => {
     const onKeydown = vi.fn()
-    const wrapper = mountPicker({ 'role': 'textbox', 'aria-expanded': 'true', onKeydown })
+    const wrapper = mountPicker({ 'role': 'textbox', 'aria-expanded': 'true', 'isOpen': true, 'calendar-id': 'other', onKeydown })
     expect(input(wrapper).attributes()).toMatchObject({ 'role': 'combobox', 'aria-expanded': 'false' })
     await arrowInto(wrapper)
     expect(onKeydown).toHaveBeenCalledOnce()
     expect(input(wrapper).attributes('aria-expanded')).toBe('true')
+    expect(document.getElementById(input(wrapper).attributes('aria-controls')!)).not.toBeNull()
   })
 })
 
@@ -485,30 +490,6 @@ describe('bounds reach the grid', () => {
       .find(b => b.textContent!.trim() === '9'
         && (b as HTMLElement).dataset.outside === undefined) as HTMLButtonElement
     expect(ninth.disabled).toBe(true)
-  })
-})
-
-describe('attributes of the consumer', () => {
-  it('reach the input, and not the wrapper', async () => {
-    const onFocus = vi.fn()
-    const wrapper = mountPicker({ 'aria-label': 'Due date', 'class': 'invalid', 'name': 'due', onFocus })
-    expect(input(wrapper).attributes()).toMatchObject({ 'aria-label': 'Due date', 'name': 'due', 'role': 'combobox' })
-    expect(input(wrapper).classes()).toEqual(expect.arrayContaining(['inputtext', 'invalid']))
-    expect(wrapper.element.outerHTML.match(/Due date/g)).toHaveLength(1)
-
-    input(wrapper).element.focus()
-    expect(onFocus).toHaveBeenCalledOnce()
-  })
-
-  it.each(['id', 'inputId'])('can name the input for a label with `%s`', (name) => {
-    expect(input(mountPicker({ [name]: 'due' })).attributes('id')).toBe('due')
-  })
-
-  it('cannot change what the picker sets itself', async () => {
-    const wrapper = mountPicker({ 'isOpen': true, 'calendar-id': 'other' })
-    expect(input(wrapper).attributes('aria-expanded')).toBe('false')
-    await open(wrapper)
-    expect(document.getElementById(input(wrapper).attributes('aria-controls')!)).not.toBeNull()
   })
 })
 

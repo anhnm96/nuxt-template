@@ -622,7 +622,7 @@ export function useCalendar(options: UseCalendarOptions) {
   }
 
   /**
-   * One keymap for every view, on the root. `Enter` and `Space` are not here: the cells are native
+   * One keymap for every view, on the root. `Enter` and `Space` do not pick here: the cells are native
    * buttons. `Escape` works in the header too. It bubbles to the wrapper only when the user did nothing
    * here that it can undo: no start that they picked, and no panel to leave.
    */
@@ -649,6 +649,8 @@ export function useCalendar(options: UseCalendarOptions) {
       return
     }
     if (props.disabled || !isNodeInside(body.value, event.target)) return
+    // A held `Enter` is one press. The `Enter` that picks the start would otherwise also pick the end.
+    if (event.repeat && event.key === 'Enter') return event.preventDefault()
 
     const target = targetOf(event, awaited ?? tabStop.value ?? pageRange.value.first)
     if (target === undefined) return

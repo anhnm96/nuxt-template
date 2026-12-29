@@ -69,19 +69,15 @@ const referenceProps = computed(() => ({
  * straight past it. `ArrowDown` is the only keyboard route in.
  *
  * A host that drives its own navigation does not use this component at all — it builds on
- * `Popover`, which merges nothing and therefore has no keyboard. See ADR-0013.
+ * `Popover`, which merges nothing and opens on no key. See ADR-0013.
  *
- * `Escape` is not handled here: `Popover` owns it in every configuration.
+ * `Escape` and a held key are not handled here: `Popover` owns them in every configuration.
  *
  * No "is focus inside the trigger?" guard is needed. This runs on `Popover`'s root, whose
  * only child that stays in the document is the trigger — the surface is teleported away — so
  * a keystroke reaching here came from the trigger.
  */
 function handleKeydown(event: KeyboardEvent) {
-  // A button clicks again for each repeat of a held key. The key that activated a row of a Menu, which gives
-  // the focus back, would open the Menu again. A field as the trigger keeps the key for its text.
-  const isActivationKey = event.key === 'Enter' || event.key === ' '
-  if (event.repeat && isActivationKey && (event.target as Element).matches('button, a')) return event.preventDefault()
   if (event.key !== 'ArrowDown') return
 
   event.preventDefault()

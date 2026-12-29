@@ -191,7 +191,7 @@ const isWide = useBreakpoints(breakpointsTailwind).greaterOrEqual('md')
         :aria-invalid="invalid || undefined"
         :disabled="isDisabled"
         :period :is-open :calendar-id
-        class="min-w-0 grow basis-28 data-active:border-primary"
+        class="min-w-0 grow basis-28 data-active:border-primary forced-colors:data-active:system-outline"
         :class="{ invalid }"
         @update:model-value="handleType(name, $event)"
         @open="openFor(name)"

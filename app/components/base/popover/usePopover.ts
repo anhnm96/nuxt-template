@@ -31,7 +31,7 @@ export interface UsePopoverOptions {
    */
   dismissOnClickOutside?: MaybeRefOrGetter<boolean | undefined>
   /**
-   * Whether closing returns focus to whatever held it when the Popover opened, or to the element of the
+   * Whether closing returns focus to whatever held it when the Popover opened, or to the tab stop of the
    * `anchor` that had it last.
    * @defaultValue true
    */
@@ -76,9 +76,9 @@ export interface Popover {
    */
   handleEscape: (event: KeyboardEvent) => void
   /**
-   * Dismisses on a `Tab` that leaves the content. The browser then moves on from the element that had
-   * the focus when the Popover opened. `PopoverSurface` calls it; nothing else should. See DESIGN.md,
-   * "`Tab` leaves from the element that had the focus".
+   * Dismisses on a `Tab` that leaves the content. The browser then moves on from the element that a
+   * close would restore. `PopoverSurface` calls it; nothing else should. See DESIGN.md, "`Tab` leaves
+   * from the element that had the focus".
    */
   handleTab: (event: KeyboardEvent) => void
   /** Releases the teleport once the leave transition has finished. */
@@ -177,9 +177,11 @@ export function usePopover(options: UsePopoverOptions): Popover {
   let lastFocusedElement = isOpen.value && !import.meta.server ? document.activeElement as HTMLElement | null : null
 
   // The reference can hold several controls, such as the two fields of a date range, and the user can go
-  // from one to the other while the Popover is open.
+  // from one to the other while the Popover is open. A control that is no tab stop does not count: the
+  // clear button of a Select goes away with its click, and no focus can go back to it.
   useEventListener(() => isOpen.value ? toValue(options.anchor) : null, 'focusin', (event) => {
-    lastFocusedElement = event.target as HTMLElement
+    const target = event.target as HTMLElement
+    if (target.tabIndex >= 0) lastFocusedElement = target
   })
 
   watch(isOpen, (value) => {

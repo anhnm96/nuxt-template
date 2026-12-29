@@ -10,7 +10,7 @@ Four layers, each with one job:
 | --- | --- |
 | `usePopover` | floating placement, the teleport, the leave-transition lifecycle, `Escape`, `Tab` out, click-outside, focus restore |
 | `PopoverSurface` | the teleport markup, the transition, the surface element |
-| `Popover` | the reference element, `--trigger-width`, the surface, the `Escape` wiring |
+| `Popover` | the reference element, `--trigger-width`, the surface, the `Escape` wiring, the held key |
 | `Dropdown` | the Trigger merge: click, `aria-haspopup` / `aria-expanded`, `ArrowDown` |
 
 `Select`, `Autocomplete`, `DatePicker`, `TimePicker` and `Dropdown` render a `Popover`.

@@ -26,7 +26,7 @@ async function mountOpen(props: Record<string, unknown> = {}) {
     props: { 'open': true, 'onUpdate:open': (value: boolean) => wrapper.setProps({ open: value }), ...props },
     slots: {
       default: '<div class="reference"><input></div>',
-      popover: '<p>Body</p>',
+      popover: '<button class="inside" />',
     },
     attachTo: document.body,
     global: { directives: { clickOutside: realClickOutside() } },
@@ -120,6 +120,36 @@ describe('popover click-outside', () => {
 })
 
 /**
+ * The browser turns `Enter` into a click of a button or a submit of the form, and a cancelled key does neither.
+ * `menu-held-key.spec.ts` and `calendar-examples.spec.ts` in `tests/playwright/e2e` show it.
+ */
+describe('popover — a held key on the reference', () => {
+  /** Whether the Popover cancels the first event of the key, and then a repeat. */
+  function cancelled(element: Element, key: string) {
+    return [false, true].map(repeat => keydown(element, { key, repeat }).defaultPrevented)
+  }
+
+  it.each([
+    ['Enter', 'button', true],
+    ['Enter', 'a', true],
+    ['Enter', 'input', true],
+    ['Enter', 'textarea', false],
+    [' ', 'button', true],
+    [' ', 'input', false],
+    ['ArrowDown', 'button', false],
+  ])('cancels a repeat of "%s" on a %s: %s', (key, tag, isCancelled) => {
+    const wrapper = mount(Popover, { slots: { default: `<${tag} />` } })
+    expect(cancelled(wrapper.get(tag).element, key)).toEqual([false, isCancelled])
+  })
+
+  it('repeats in the content, which has its own keys', async () => {
+    const { wrapper } = await mountOpen()
+    expect(cancelled(document.querySelector(`${POPOVER_HOST} .inside`)!, 'Enter')).toEqual([false, false])
+    wrapper.unmount()
+  })
+})
+
+/**
  * Focus returns on close only when focus was inside the Popover or its anchor at that moment.
  * Focus that the user put on `<body>` or on another control stays there.
  */
@@ -132,7 +162,7 @@ describe('popover focus restore', () => {
     const wrapper = mount(Popover, {
       props: { 'open': false, 'onUpdate:open': (value: boolean) => wrapper.setProps({ open: value }) },
       slots: {
-        default: '<div class="reference"><input><input></div>',
+        default: '<div class="reference"><input><input><button class="clear" tabindex="-1" /></div>',
         popover: content,
       },
       attachTo: document.body,
@@ -161,10 +191,12 @@ describe('popover focus restore', () => {
     wrapper.unmount()
   })
 
-  it('returns focus to the last element of the reference that had it', async () => {
+  it('returns focus to the last tab stop of the reference that had it', async () => {
     const { wrapper } = await openFromReference()
     const second = wrapper.findAll<HTMLInputElement>('.reference input')[1]!.element
     second.focus()
+    // No tab stop, such as the clear button of a Select, which also goes away with its click.
+    wrapper.get<HTMLElement>('.reference .clear').element.focus()
     document.querySelector<HTMLButtonElement>(`${POPOVER_HOST} .inside`)!.focus()
     await wrapper.setProps({ open: false })
     await flushPromises()

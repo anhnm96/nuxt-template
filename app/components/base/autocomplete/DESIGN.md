@@ -103,8 +103,8 @@ With no Active Option, `Enter` passes through, so a form submits. Not with text 
 the form would send `jp`, or `null`, under a text that says `zzz`. The user has two ways on: choose an
 Option, or press `Escape` until the Label is back.
 
-A repeat of a held `Enter` never passes through. The first `Enter` commits and closes the popup, and the
-repeat would then submit the form.
+A repeat of a held `Enter` never commits an Option, and never submits the form after the `Enter` that closed
+the popup. [`Popover`](../popover/DESIGN.md#a-held-key-is-one-press) does the second part for every field.
 
 ## Abandon
 
@@ -307,10 +307,8 @@ request is the same one that should show the popup.
 
 ## The list sets the width of the popup
 
-`.select-list` is at least as wide as the field, and grows with its Labels up to `25rem`. The surface follows it,
-as in a Select. `.autocomplete-popup` adds only a minimum of 180px. A narrow field would otherwise make a popup
-that is too narrow for a spinner or a line of text, and an Autocomplete shows those on the path of every
-server-backed search. A Select refuses to open while it has nothing to list.
+`.select-list` is at least as wide as the field, and at least 180px. It grows with its Labels up to `25rem`. The
+surface follows it, as in a Select. The 180px leaves space for a spinner or a line of text below a narrow field.
 
 Do not give the popup a width of its own from the field. It had one, and a later change made the list wider than
 the field. The list was then wider than its surface, with the scrollbar outside it.

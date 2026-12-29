@@ -27,7 +27,7 @@ const emptyQuery = computed(() => listboxState.value === 'empty' ? autocomplete.
     `mousedown.prevent` on the whole popup, not only on each row: pressing on padding, on a
     group heading or on the empty state would otherwise blur the input and run Abandon.
   -->
-  <div class="popover-fit autocomplete-popup" data-slot="autocomplete-popup" @mousedown.prevent>
+  <div class="popover-fit" data-slot="autocomplete-popup" @mousedown.prevent>
     <!-- listbox -->
     <ListboxView
       :id="ctx.listboxId.value"

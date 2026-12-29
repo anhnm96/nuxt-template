@@ -370,7 +370,7 @@ Focus is a roving tabindex: exactly one cell is in the tab order.
 | `Home` / `End` | first / last day of the **displayed row** |
 | `PageUp` / `PageDown` | ∓1 month |
 | `Shift` + `PageUp` / `PageDown` | ∓1 year |
-| `Enter` / `Space` | select |
+| `Enter` / `Space` | select; a held `Enter` counts one time |
 
 A key never crosses `minDate`/`maxDate`: it stops on the bound. With `maxDate` on 10 October,
 `PageDown` from 15 September goes to 10 October. Unavailable days take the focus. A click moves the

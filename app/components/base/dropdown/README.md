@@ -125,7 +125,7 @@ work under any Host. See [CONTEXT.md](../../../../CONTEXT.md) — Host, Menu Hos
 | --- | --- |
 | `ArrowDown` on the trigger | Opens |
 | `ArrowDown` in an open Popover | Moves focus to the first control |
-| `Enter` / `Space` on a button or a link | A held key counts one time. The browser clicks again for each repeat, and that would open the Popover again |
+| A held `Enter` or `Space` on the trigger | Counts one time. See [Popover](../popover/README.md#keyboard) |
 | `Escape` | Dismisses. Always, even when `disabled` |
 | `Tab` on the last control of the content, `Shift`+`Tab` on the first | Dismisses, and goes to the control after or before the trigger |
 

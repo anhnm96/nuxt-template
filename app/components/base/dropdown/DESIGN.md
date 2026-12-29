@@ -49,7 +49,8 @@ the trigger, and the `contains(document.activeElement)` check this handler used 
 always true.
 
 `Escape` is not handled here at all. `Popover` wires it on both sides, because a keystroke
-inside the teleported surface never reaches the trigger's wrapper.
+inside the teleported surface never reaches the trigger's wrapper. `Popover` also makes a held `Enter` or `Space`
+on the trigger one press; see its [DESIGN.md](../popover/DESIGN.md#a-held-key-is-one-press).
 
 ## The keyboard contract
 

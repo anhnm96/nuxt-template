@@ -9,7 +9,7 @@ Three levels, each with one job:
 | | Owns |
 | --- | --- |
 | `usePopover` | placement, the mount lifecycle, `Escape`, `Tab` out, click-outside, focus restore |
-| `<Popover>` | the reference element, `--trigger-width`, the surface, the `Escape` wiring |
+| `<Popover>` | the reference element, `--trigger-width`, the surface, the `Escape` wiring, the held key |
 | `Dropdown` | the trigger merge: click, `aria-*`, `ArrowDown` |
 
 `<Popover>` is used by `Dropdown`, `Select`, `Autocomplete`, `DatePicker` and `TimePicker`;
@@ -164,7 +164,11 @@ inside a Popover surface when the Popover closes, and only after a `setTimeout(0
 
 A reference can hold several controls: the two fields of `DateRangePicker`, the two buttons of a flight
 search. The user can open the Popover from one and go on from the other. So while the Popover is open, the
-last element of the `anchor` that gets the focus takes the place of the first one.
+last tab stop of the `anchor` that gets the focus takes the place of the first one.
+
+A control that is no tab stop does not count. The clear button of a `Select` has `tabindex="-1"`, and a click
+focuses it and then removes it. When it counted, `Escape` and `Tab` tried to focus the removed button, and the
+focus went to `<body>`.
 
 The check runs at close, not in the timer. By the time the timer fires, focus that sat inside
 the surface has fallen to `<body>` with the unmount, and so has focus that a click on empty
@@ -202,7 +206,7 @@ The surface is at the end of the document. From there, the browser moves on from
 the Popover stayed open.
 
 `handleTab` acts when no tab stop of the surface is ahead of the focus. It closes the Popover, focuses the
-element that had the focus when it opened, and does not cancel the key. The browser then moves on from that
+element that a close would restore, and does not cancel the key. The browser then moves on from that
 element, as it would with no Popover there. It also sends the key to that element. Without that, a trigger
 at the edge of a dialog would let the focus go behind the dialog: the focus trap does not see a key of the
 surface.
@@ -219,6 +223,25 @@ surface.
 - **The element can act on the key.** A rich-text editor indents a list for `Tab`. No Popover opens over a
   focused editor today. If one does, do not send the key when
   `lastFocusedElement.isContentEditable` is `true`.
+
+## A held key is one press
+
+For each repeat of a held `Enter`, the browser clicks a button again, or submits the form of a field again. The
+`Enter` that activates something in the content closes the Popover and gives the focus back to the reference. The
+user still holds the key. A `Menu` then opened again, in a loop, and a pick in a `DatePicker` submitted the form.
+A button clicks one time when the user releases `Space`, but only after it got a `keydown`. A repeat is enough, so
+a `Menu` opened again there too.
+
+`<Popover>` cancels each repeat on its reference. A Host that had to do this itself, and forgot it, would get no
+error. `<Popover>` wires `Escape` for the same reason.
+
+- **Only where a repeat acts again.** A field needs each `Space` for its text, and a `<textarea>` each `Enter`.
+- **Only the reference.** The content knows its own keys: the header of a Calendar pages again for each repeat,
+  and a day does not. The surface is teleported, so its keys do not reach the root of `<Popover>`.
+- **Not in `handleEscape` or `usePopover`.** `PopoverSurface` also calls `handleEscape`, for the keys of the
+  content. A Host that uses `usePopover` directly does not get this, as it does not get `Escape` on its reference.
+- **A control that acts in its own `keydown` still needs a guard.** `Select` and `Autocomplete` open and choose
+  there, before the key reaches the root.
 
 ## Click-outside and the `anchor`
 

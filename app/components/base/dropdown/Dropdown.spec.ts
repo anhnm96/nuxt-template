@@ -46,22 +46,6 @@ describe('dropdown — boolean prop defaults survive Vue Boolean casting', () =>
   })
 })
 
-describe('dropdown — a held key on the trigger', () => {
-  // The browser turns the key into a click, and a cancelled key sends none.
-  const isCancelled = (trigger: Element, init: KeyboardEventInit) => keydown(trigger, init).defaultPrevented
-
-  it.each(['Enter', ' '])('cancels each repeat of "%s", and not the first event', (key) => {
-    const trigger = mountDropdown().get('button').element
-    expect(isCancelled(trigger, { key })).toBe(false)
-    expect(isCancelled(trigger, { key, repeat: true })).toBe(true)
-  })
-
-  it('leaves the key to a field, which types a space for each repeat', () => {
-    const field = mountDropdown({}, { default: '<input>' }).get('input').element
-    expect(isCancelled(field, { key: ' ', repeat: true })).toBe(false)
-  })
-})
-
 describe('dropdown — click-outside dismissal', () => {
   /**
    * The directive is a Nuxt plugin that unit mounts never run, so read what reaches `Popover`

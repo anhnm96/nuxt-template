@@ -46,11 +46,3 @@
     scale: 0.88;
   }
 }
-
-/*
- * Only a minimum: `.select-list` sets every other width. See `base/autocomplete/DESIGN.md`,
- * "The list sets the width of the popup".
- */
-.autocomplete-popup {
-  min-width: 180px;
-}

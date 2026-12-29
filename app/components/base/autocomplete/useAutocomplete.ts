@@ -388,7 +388,7 @@ export function useAutocomplete<T>(options: UseAutocompleteOptions<T>) {
 
   function handleKeydown(event: KeyboardEvent) {
     if (toValue(options.disabled) || isComposing(event)) return
-    // A held `Enter` is one press. The `Enter` that chose an Option would otherwise also submit the form.
+    // A held `Enter` is one press. A repeat would otherwise commit an Option, before `Popover` sees the key.
     if (event.repeat && event.key === 'Enter') return event.preventDefault()
     if (options.isOpen.value) return handleOpenKeydown(event)
     handleClosedKeydown(event)

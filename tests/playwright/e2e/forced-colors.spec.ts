@@ -125,6 +125,18 @@ test('shows the selected day and the selected month of a Calendar', async ({ pag
   }
 })
 
+test('shows the field of a DateRangePicker that gets the next pick', async ({ page, goto }) => {
+  await goto('/demo', { waitUntil: 'hydration' })
+  const start = page.getByRole('combobox', { name: 'Start date' })
+  const end = page.getByRole('combobox', { name: 'End date' })
+  await start.click()
+  // The same day again: the pick then goes on to the end, and the focus is in the Calendar.
+  await page.locator('[data-slot="date-range-picker-popover"] [data-range="start"]').click()
+  await expect(end).toHaveAttribute('data-active')
+  await expect(end).toHaveCSS('outline-style', 'solid')
+  await expect(start).toHaveCSS('outline-style', 'none')
+})
+
 test('shows the selected Node of a Tree and the focused Menu item', async ({ page, goto }) => {
   await goto('/playground/tree', { waitUntil: 'hydration' })
   const rows = page.locator('[role="tree"]').first().locator('[role="treeitem"][aria-selected]')

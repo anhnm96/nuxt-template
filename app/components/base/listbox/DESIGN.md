@@ -294,7 +294,7 @@ Option inside the view therefore does not build `rendered` again.
 
 Without `virtual` the list follows the widest Label, between the width of the trigger and
 `25rem`. With only some Rows in the document that width changes during a scroll. A Virtual
-List has the width of the trigger, and at least 180px, by one CSS rule on `data-virtual`.
+List has the width of the trigger, by one CSS rule on `data-virtual`. Both are at least 180px wide.
 
 ### `aria-posinset` and `aria-setsize`
 

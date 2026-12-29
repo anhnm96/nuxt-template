@@ -1,4 +1,5 @@
 import type { CalendarWrapper } from '../../../../tests/utils/mountCalendar'
+import { keydown } from '../../../../tests/utils/keydown'
 import { mountCalendar, tabStopOf } from '../../../../tests/utils/mountCalendar'
 
 const NOW = new Date(2026, 8, 26, 15, 42)
@@ -155,6 +156,20 @@ describe('keys that the grid does not own', () => {
     const wrapper = mountCalendar()
     await wrapper.find('[aria-label="Next month"]').trigger('keydown', { key: 'ArrowRight' })
     expect(tabStopOf(wrapper)!.attributes('aria-label')).toContain('September 26')
+  })
+})
+
+/** The browser clicks a button again for each repeat of `Enter`. `calendar-examples.spec.ts` in `tests/playwright/e2e` shows it. */
+describe('a held Enter', () => {
+  it.each(['date', 'month'] as const)('presses a cell of the %s view one time', (view) => {
+    const cell = tabStopOf(mountCalendar({ view }))!.element
+    expect(keydown(cell, { key: 'Enter' }).defaultPrevented).toBe(false)
+    expect(keydown(cell, { key: 'Enter', repeat: true }).defaultPrevented).toBe(true)
+  })
+
+  it('still pages with a button of the header', () => {
+    const next = mountCalendar().get('[aria-label="Next month"]').element
+    expect(keydown(next, { key: 'Enter', repeat: true }).defaultPrevented).toBe(false)
   })
 })
 

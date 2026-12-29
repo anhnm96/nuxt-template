@@ -251,7 +251,7 @@ const hint = computed(() => {
 @reference "#main.css";
 
 .trip-date[data-active] {
-  @apply border-primary ring-1 ring-primary;
+  @apply border-primary ring-1 ring-primary forced-colors:system-outline;
 }
 
 .trip-day {
