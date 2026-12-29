@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import Carousel from '~~/app/components/base/carousel/Carousel.vue'
 import CarouselItem from '~~/app/components/base/carousel/CarouselItem.vue'
+import CarouselNext from '~~/app/components/base/carousel/CarouselNext.vue'
+import CarouselPrev from '~~/app/components/base/carousel/CarouselPrev.vue'
+import CarouselViewport from '~~/app/components/base/carousel/CarouselViewport.vue'
 import amyChase from '~/assets/testimonials/amy-chase.jpg'
 import conorNeville from '~/assets/testimonials/conor-neville.jpg'
 import dillonLenora from '~/assets/testimonials/dillon-lenora.jpg'
@@ -58,7 +61,7 @@ const testimonials = [
     <!-- titles -->
     <div class="p-wrapper">
       <FadeIn class="wrapper">
-        <h2 class="text-xs/5 font-semibold tracking-widest uppercase">
+        <h2 id="testimonials-title" class="text-xs/5 font-semibold tracking-widest uppercase">
           What everyone is saying
         </h2>
         <h3 class="mt-2 max-w-xl font-display text-3xl tracking-tight text-pretty  sm:text-4.5xl">
@@ -67,15 +70,15 @@ const testimonials = [
       </FadeIn>
     </div>
     <!-- carousel -->
-    <Carousel
-      class="mt-16" items-class="flex overflow-x-auto gap-8
-        px-(--scroll-padding) [--scroll-padding:max(--spacing(6),calc((100vw-(var(--container-2xl)))/2))]
-        lg:[--scroll-padding:max(--spacing(8),calc((100vw-(var(--container-7xl)))/2))]" :items-to-scroll="1"
-    >
-      <template #default>
+    <Carousel aria-labelledby="testimonials-title" class="mt-16" :items-per-page="1" repeat>
+      <CarouselViewport
+        class="gap-8 px-(--scroll-padding)
+          [--scroll-padding:max(--spacing(6),calc((100vw-(var(--container-2xl)))/2))]
+          lg:[--scroll-padding:max(--spacing(8),calc((100vw-(var(--container-7xl)))/2))]"
+      >
         <CarouselItem
           v-for="(testimonial, index) in testimonials" :key="index"
-          class="relative flex aspect-9/16 w-72 shrink-0 snap-start scroll-ml-(--scroll-padding) flex-col justify-end overflow-hidden rounded-3xl select-none sm:aspect-3/4 sm:w-96"
+          class="relative flex aspect-9/16 w-72 scroll-ml-(--scroll-padding) flex-col justify-end overflow-hidden rounded-3xl select-none sm:aspect-3/4 sm:w-96"
         >
           <img
             :alt="testimonial.name" :src="testimonial.img"
@@ -111,35 +114,29 @@ const testimonials = [
             </figcaption>
           </figure>
         </CarouselItem>
-      </template>
-      <template #footer="{ next, prev }">
-        <div class="p-wrapper mt-16">
-          <FadeIn class="wrapper flex justify-between">
-            <!-- call to action -->
-            <div>
-              <p class="max-w-sm text-sm/6 text-slate-600 dark:text-slate-400">
-                Join the best sellers in the business and start using Radiant to hit
-                your targets today.
-              </p>
-              <div class="mt-2">
-                <a href="#" class="inline-flex items-center gap-2 text-sm/6 font-medium text-pink-600 dark:text-pink-400">
-                  Get started
-                  <Icon size="20" name="tabler:arrow-narrow-right" />
-                </a>
-              </div>
+      </CarouselViewport>
+      <div class="p-wrapper mt-16">
+        <FadeIn class="wrapper flex justify-between">
+          <!-- call to action -->
+          <div>
+            <p class="max-w-sm text-sm/6 text-slate-600 dark:text-slate-400">
+              Join the best sellers in the business and start using Radiant to hit
+              your targets today.
+            </p>
+            <div class="mt-2">
+              <a href="#" class="inline-flex items-center gap-2 text-sm/6 font-medium text-pink-600 dark:text-pink-400">
+                Get started
+                <Icon size="20" name="tabler:arrow-narrow-right" />
+              </a>
             </div>
-            <!-- controls -->
-            <div class="hidden sm:flex sm:gap-2">
-              <button class="btn btn-primary self-baseline" @click="prev()">
-                <Icon size="16" name="lucide:chevron-left" />
-              </button>
-              <button class="btn btn-primary self-baseline" @click="next()">
-                <Icon size="16" name="lucide:chevron-right" />
-              </button>
-            </div>
-          </FadeIn>
-        </div>
-      </template>
+          </div>
+          <!-- controls -->
+          <div class="hidden sm:flex sm:gap-2">
+            <CarouselPrev class="btn-primary self-baseline" />
+            <CarouselNext class="btn-primary self-baseline" />
+          </div>
+        </FadeIn>
+      </div>
     </Carousel>
   </section>
 </template>

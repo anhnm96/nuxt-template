@@ -4,7 +4,7 @@ The shared plumbing for a press, drag and release gesture on native Pointer Even
 
 It captures the pointer on the element that started the gesture, and listens on `window`, so the gesture keeps tracking when the pointer leaves that element. It owns the listeners and nothing else. What a move means, and how a press is accepted, stay with the host.
 
-Used by the [Slider](/docs/components/slider) and by the schedule timeline and week grid gestures.
+Used by the [Slider](/docs/components/slider), by the [Carousel](/docs/components/carousel) and by the schedule timeline and week grid gestures.
 
 ## Usage
 
@@ -66,6 +66,8 @@ interface PointerDragHandlers {
   onEnd?: (event: PointerEvent, canceled: boolean) => void
   /** CSS pixels the pointer moves along either axis before `onMove` runs. Defaults to 0. */
   threshold?: number
+  /** `'x'` compares only the horizontal distance with `threshold`. */
+  axis?: 'x'
   /** Escape ends the gesture as canceled. Defaults to false. */
   cancelOnEscape?: boolean
   /** `'frame'` calls `onMove` at most once per animation frame. */
@@ -91,6 +93,7 @@ function usePointerDrag(handlers: PointerDragHandlers): {
 - **A release or a cancel ends the gesture.** The composable releases the capture and removes the listeners first, and then calls `onEnd`. By the time `onEnd` runs, `isDragging` is already `false`. `canceled` is `true` after `pointercancel`, and after Escape with `cancelOnEscape`.
 - **A lost mouse release ends the gesture.** A mouse move with no button down means the page did not receive the release, for example because it happened outside the window. The gesture ends there, as not canceled.
 - **`threshold` keeps a small press a click.** Until the pointer passes it, `onStart` and `onMove` do not run and the pointer is not captured. `onEnd` still runs for a press that never passed it, so do not expect a move before every `onEnd`.
+- **`axis: 'x'` is for a gesture that only moves to the side.** A vertical move then never passes `threshold`, so the press keeps its click.
 - **A drag past `threshold` ignores its click.** The release sends a click to whatever is under the pointer, such as a link. The composable stops that one click. Without `threshold`, no click is stopped, because every press would count as a drag.
 - **`cancelOnEscape` acts only after the threshold.** Before that, Escape goes to the page as usual. After it, the composable stops the key, so a popup around the gesture stays open.
 - **`batch: 'frame'` holds moves until the next animation frame**, and reports only the latest. A held move runs before `onEnd`, so the last position is never lost.

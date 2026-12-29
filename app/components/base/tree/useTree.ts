@@ -157,11 +157,6 @@ class BuiltNode<I> implements TreeNode<I> {
   }
 }
 
-/** `previous` when `next` holds the same Nodes, so that the owner of the list has no change. */
-function keepList<I>(previous: BuiltNode<I>[] | null | undefined, next: BuiltNode<I>[]) {
-  return previous?.length === next.length && next.every((node, index) => node === previous[index]) ? previous : next
-}
-
 /** Outside the computed that calls it: a function made there would keep the previous build in memory. */
 function createBuild<I>(roots: BuiltNode<I>[], flat: BuiltNode<I>[], hasReactiveItem: boolean) {
   let nodeByKey: Map<Key, BuiltNode<I>> | undefined

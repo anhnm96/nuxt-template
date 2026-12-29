@@ -1,96 +1,141 @@
 # Carousel
 
-A row of items in an element that scrolls, with `prev`, `next` and `scrollTo` for the controls
-you write. The user moves it with a mouse drag, a touch, a trackpad or the keyboard. The
-carousel renders no buttons and no dots: its slots give you the state and the functions.
+A row of slides that scrolls one page at a time. The user moves it with the buttons, the indicators,
+the keyboard, a mouse drag, a touch or a trackpad.
 
-This file is how to **use** it. For why it is built this way — a native scroll container, snap
-that goes off for a drag, the click after a drag — see [DESIGN.md](./DESIGN.md).
+This file is how to **use** it. For why it is built this way — a native scroll container, pages,
+slides that stay reachable — see [DESIGN.md](./DESIGN.md).
 
 ```vue
 <template>
-  <Carousel items-class="gap-4">
-    <CarouselItem v-for="card in cards" :key="card.id" class="w-64">
-      {{ card.title }}
-    </CarouselItem>
-    <template #footer="{ prev, next }">
-      <button type="button" aria-label="Previous" @click="prev()">
-        ‹
-      </button>
-      <button type="button" aria-label="Next" @click="next()">
-        ›
-      </button>
-    </template>
+  <Carousel aria-label="Featured articles">
+    <CarouselViewport class="gap-4">
+      <CarouselItem v-for="article in articles" :key="article.id" class="w-64">
+        {{ article.title }}
+      </CarouselItem>
+    </CarouselViewport>
+    <CarouselPrev class="btn-outline" />
+    <CarouselNext class="btn-outline" />
   </Carousel>
 </template>
 ```
 
-> **Give each `CarouselItem` a width, and the same one.** The carousel measures the first item
-> and uses that width for all positions. `w-full` gives one item for each view.
+> **Give the carousel a name and each slide a width.** `aria-label` or `aria-labelledby` on
+> `Carousel` is the name; development builds warn when both are missing. `w-full` on each
+> `CarouselItem` gives one slide for each view.
 
 ## Parts
 
-- `Carousel` — the root. It holds the element that scrolls and the `header` and `footer` slots.
-- `CarouselItem` — one item. It must be inside a `Carousel`, and it throws when it is not.
+Only the viewport and its slides are necessary. Put the other parts anywhere inside `Carousel`.
 
-## Positions
+- `Carousel` — the root. It holds the state and has no layout of its own.
+- `CarouselViewport` — the element that scrolls. Put `gap-*` and padding here.
+- `CarouselItem` — one slide. It must be a direct child of `CarouselViewport`.
+- `CarouselPrev` and `CarouselNext` — the buttons.
+- `CarouselIndicators` — one dot for each page.
+- `CarouselPlayToggle` — starts and stops the autoplay.
 
-`activeIndex` is the index of the item at the leading edge. When three items fit and there are
-seven, the positions are 0 to 4: at position 4 the last item is at the trailing edge. `scrollTo`
-limits its index to these positions, so `scrollTo(6)` goes to position 4.
+A part outside a `Carousel` throws.
 
-Only whole items count as items that fit. When three items and a part of the fourth show,
-three fit, and the last position still puts the last item at the trailing edge. That position
-can be less than one item after the position before it.
+## Pages
 
-`prev` and `next` move by the number of items that fit. Set `itemsToScroll` for another number:
+A page is a place where the carousel rests. All the ways to move stop at the same pages. By
+default a page holds the whole slides that fit, so the number of pages follows the width. Seven
+slides in a carousel that shows three make three pages, and the last one shows slides 5 to 7.
+
+Set `itemsPerPage` for a fixed number. A page never holds more slides than fit, so `3` gives one slide
+for each page where only one fits. With `1`, each move is one slide:
 
 ```html
-<Carousel :items-to-scroll="1" items-class="gap-4">
-  <!-- items -->
+<Carousel aria-label="Cards" :items-per-page="1">
+  <!-- parts -->
 </Carousel>
 ```
 
-With `repeat`, which is the default, `next` at the last position goes to the first position and
-`prev` at the first position goes to the last one. With `:repeat="false"` they do nothing
-there; use `hasPrev` and `hasNext` to disable the buttons.
+The slides can have different widths. A slide that is wider than the carousel is one page, and the user
+can scroll to its end. The buttons and the arrow keys show the rest of such a slide before they leave it,
+unless less than 40px of it is cut.
 
-## Dots
+The carousel measures again when the size of the viewport or of a slide changes, and when slides come,
+go or change their order. It keeps its first slide in view, so the page number can change.
+
+## The current page
+
+`v-model:page` is the page, from 1. Without a `v-model`, `:page` is the page it starts on.
 
 ```vue
+<script setup lang="ts">
+const page = ref(1)
+</script>
+
 <template>
-  <Carousel :repeat="false">
-    <CarouselItem v-for="slide in slides" :key="slide.id" class="w-full">
-      {{ slide.title }}
-    </CarouselItem>
-    <template #footer="{ activeIndex, scrollTo }">
-      <button
-        v-for="(slide, index) in slides"
-        :key="slide.id"
-        type="button"
-        :aria-label="`Slide ${index + 1}`"
-        :aria-current="index === activeIndex || undefined"
-        @click="scrollTo(index)"
-      />
-    </template>
+  <Carousel v-model:page="page" aria-label="Photos">
+    <CarouselViewport>
+      <CarouselItem v-for="photo in photos" :key="photo.id" class="w-full">
+        <img :src="photo.src" :alt="photo.alt">
+      </CarouselItem>
+    </CarouselViewport>
+    <CarouselIndicators />
   </Carousel>
 </template>
 ```
 
-One dot for each item is correct only when one item fits. When more fit, the last positions
-do not exist; see [Positions](#positions).
+The model changes when a scroll stops, and not during it. A page that does not exist becomes the
+nearest one that does. When the parent does not take a new page, the carousel scrolls back.
+
+## The two ends
+
+At the start of the first page and at the end of the last one, the button for that direction is
+`aria-disabled`. It keeps the focus, and a press does nothing. With `repeat`, `next` on the last page
+goes to the first one, and `prev` on the first page goes to the last one. When the only page is a slide
+that is wider than the carousel, `next` goes from its end back to its start.
+
+## Your own controls
+
+The slot of `Carousel` gives the state and the functions, for a control that no part covers:
+
+```vue
+<template>
+  <Carousel v-slot="{ page, pageCount, goTo }" aria-label="Photos">
+    <CarouselViewport>
+      <CarouselItem v-for="photo in photos" :key="photo.id" class="w-full">
+        <img :src="photo.src" :alt="photo.alt">
+      </CarouselItem>
+    </CarouselViewport>
+    <p>{{ page }} / {{ pageCount }}</p>
+    <button type="button" @click="goTo(1)">
+      Back to the start
+    </button>
+  </Carousel>
+</template>
+```
 
 ## Autoplay
 
-`autoplay` is the time between two steps, in milliseconds. Each step moves one item, and after
-the last position the carousel goes to the first one, with or without `repeat`. The carousel
-stops while the mouse is over it.
+`autoplay` is the time for each page, in milliseconds. It goes round at the end, with or without
+`repeat`. Always render a `CarouselPlayToggle` with it: content that moves for more than five seconds
+needs a control that stops it (WCAG 2.2.2). Put it before the slides, so the keyboard reaches it first.
 
-```html
-<Carousel :autoplay="4000">
-  <!-- items -->
-</Carousel>
+```vue
+<template>
+  <Carousel aria-label="News" :autoplay="5000">
+    <CarouselPlayToggle />
+    <CarouselViewport>
+      <CarouselItem v-for="item in news" :key="item.id" class="w-full">
+        {{ item.title }}
+      </CarouselItem>
+    </CarouselViewport>
+  </Carousel>
+</template>
 ```
+
+| It stops until the user starts it again | It waits, and continues by itself |
+| --- | --- |
+| The user moves the carousel | The mouse is over it |
+| The keyboard focus comes in | A finger or the mouse button is down |
+| | It is out of the window, or the tab is hidden |
+
+It does not start by itself when the user prefers reduced motion. The control still starts it.
 
 ## API
 
@@ -100,81 +145,109 @@ stops while the mouse is over it.
 
 | Prop | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `initialIndex` | `number` | `0` | Position when the carousel mounts. Not read after that. |
-| `repeat` | `boolean` | `true` | `prev` and `next` go round at the two ends. |
-| `autoplay` | `number` | — | Milliseconds between two automatic steps. Read one time, at setup. No value or `0` gives no autoplay. |
-| `itemsClass` | `string` | — | Classes for the element that scrolls. Put `gap-*` and padding here. |
-| `itemsToScroll` | `number` | items that fit | How many items `prev` and `next` move. |
+| `page` | `number` | `1` | The current page, from 1. Use with `v-model:page`. |
+| `itemsPerPage` | `number \| 'auto'` | `'auto'` | How many slides a page holds, limited to the whole slides that fit. `auto` is that limit. |
+| `repeat` | `boolean` | `false` | `prev` and `next` go round at the two ends. |
+| `autoplay` | `number` | — | Milliseconds for each page. No value or `0` gives no autoplay. |
 
-Attributes on `<Carousel>`, `class` included, go to the root and not to the element that
-scrolls.
+#### Events
+
+| Event | Payload | When |
+| --- | --- | --- |
+| `update:page` | `number` | The page changed: a control, a scroll that stopped, the autoplay, or a new number of pages. |
 
 #### Slots
 
-| Slot | Props | Content |
-| --- | --- | --- |
-| `header` | see below | Above the items. |
-| `default` | see below | The `CarouselItem`s. |
-| `footer` | see below | Below the items. |
+`default` gets these props:
 
-The three slots get the same props:
+- `page: number` — the current page, from 1.
+- `pageCount: number` — `0` until the carousel has measured its slides, which includes the server render.
+- `canPrev: boolean`, `canNext: boolean` — whether `prev` and `next` move.
+- `prev(): void`, `next(): void` — go one page back or forward, or to the next part of a slide that is wider
+  than the carousel.
+- `goTo(page: number): void` — goes to a page, limited to the pages that exist.
+- `playing: boolean` — whether the autoplay is on. It stays `true` while the autoplay waits.
+- `togglePlaying(): void` — starts or stops the autoplay.
 
-- `activeIndex: number` — index of the item at the leading edge.
-- `hasPrev: boolean` — `false` at the first position.
-- `hasNext: boolean` — `false` at the last position.
-- `prev(): void` — moves back.
-- `next(): void` — moves forward.
-- `scrollTo(index: number): void` — scrolls to an item, limited to the positions that exist.
+`prev`, `next` and `goTo` are for controls: they stop the autoplay and announce the page. To move the
+carousel from code, write to `v-model:page`.
+
+### CarouselViewport
+
+No props. The `default` slot holds the `CarouselItem`s.
 
 ### CarouselItem
 
-No props. The `default` slot is the content. Attributes go to its root element.
+No props. The `default` slot is the content.
+
+### CarouselPrev and CarouselNext
+
+No props of their own. Each one is a [Button](../button/README.md) and takes its attributes and
+classes. The `default` slot replaces the icon.
+
+### CarouselIndicators
+
+No props. It renders nothing with fewer than two pages. The `default` slot replaces the dot of each
+indicator, and gets `page: number` and `selected: boolean`.
+
+### CarouselPlayToggle
+
+No props of its own. It is a [Button](../button/README.md), and renders nothing without `autoplay`.
+The `default` slot replaces the icon, and gets `playing: boolean`.
 
 ## Keyboard
 
-The carousel adds no keys. The element that scrolls is not in the tab order, unless the browser
-puts it there: Chrome does that for a scrollable element with no focusable content, and the
-arrow keys then scroll it. Focus that moves
-to a control in an item scrolls the item into view, and `activeIndex` follows.
+`CarouselViewport` is a tab stop. These keys work while it has the focus:
+
+| Key | Action |
+| --- | --- |
+| `ArrowRight`, `ArrowLeft` | Next and previous page. The two change places in a right-to-left carousel. |
+| `Home`, `End` | First and last page. |
+
+In a slide the keys belong to the slide. Tab goes through the links and fields of all slides, and a
+slide that is cut or out of view comes into view when something in it gets the focus.
 
 ## Accessibility
 
-The carousel sets no role and no name. For a carousel that a screen-reader user must know as
-one, put `role="region"`, `aria-roledescription="carousel"` and an `aria-label` on
-`<Carousel>`, and name each button you render.
-
-Autoplay stops for the mouse only. It does not stop for keyboard focus or for
-`prefers-reduced-motion`, and the carousel gives you no function to stop it. Content that
-moves for more than five seconds needs a stop control (WCAG 2.2.2), so do not use `autoplay`
-for content the user must read.
+- The root is a `region` that a screen reader calls a "carousel". Each slide is a `group` that it
+  calls a "slide", with the name "2 of 7". An `aria-label` on a `CarouselItem` replaces that name.
+- `CarouselPrev`, `CarouselNext`, the indicators and `CarouselPlayToggle` have names in the
+  language of the app, from `carousel` in `i18n/locales/*/common.json`. An `aria-label` replaces the
+  name.
+- The page that a control goes to is announced, as "Page 2 of 5". A scroll and the autoplay are not.
+- A move has no animation when the user prefers reduced motion.
+- The current indicator has `aria-current`.
 
 ## Styling
 
-| Class | Element |
-| --- | --- |
-| `carousel` | The element that scrolls. A flex row with a hidden scrollbar. |
-| `scroll-snap` | On the same element while snap is on. It goes during a mouse drag. |
-| `carousel-item` | Each item. It has `flex-shrink: 0` and `scroll-snap-align: start`. |
+Each part takes `class`. `Carousel` is `position: relative`, so a part can have an absolute position
+over the slides.
 
-Padding on the element that scrolls puts the first item away from the edge. Give the items the
-same `scroll-margin-left`, or snap puts each item at the edge and not at the padding.
+| Selector | Element |
+| --- | --- |
+| `[data-slot="carousel"]` | The root. |
+| `[data-slot="carousel-viewport"]` | The element that scrolls. It has `data-dragging` while the mouse button is down. |
+| `[data-slot="carousel-item"]` | A slide. It has `data-snap` when it is the first one of a page. |
+| `[data-slot="carousel-prev"]`, `[data-slot="carousel-next"]` | The buttons. |
+| `[data-slot="carousel-indicators"]`, `[data-slot="carousel-indicator"]` | The group of indicators, and each one. |
+| `[data-slot="carousel-play-toggle"]` | The autoplay control. |
+| `[data-slot="carousel-status"]` | The hidden live region. |
+
+Padding on the viewport puts the first slide away from the edge. Give the viewport the same
+`scroll-padding`, or the slides the same `scroll-margin`. Without it, a slide rests at the edge and not
+at the padding.
 
 ## Gotchas
 
-- **The items must have one width.** The carousel reads the width of the first item only.
-- **A change of the item width alone is not measured.** The carousel measures when its own
-  size changes and when the number of items changes.
-- **Text in an item is selected during a mouse drag.** Add `select-none` to the items.
-- **An element in an item cannot start a native drag.** The carousel cancels `dragstart`, so
-  a drag-and-drop source in an item does not work.
-- **`autoplay` and `initialIndex` are not reactive.**
-- **No event tells the parent the position.** Read `activeIndex` in a slot.
-- **A border at the edge of a full-width item can be cut.** The browser scrolls by whole
-  pixels. When the width of the item is not a whole number, as `w-full` can give, the item
-  can be half a pixel out and the carousel cuts what is at its edge. Put 1px of padding on
-  the `CarouselItem` (`px-px`) and the border on an element inside it. When the item itself
-  has the border, put the padding on the element that scrolls and tell snap about it:
-  `items-class="px-px scroll-px-px"`.
-- **Vertical carousels do not exist.** The carousel scrolls along x only.
+- **The text of a slide cannot be selected with the mouse,** because the mouse drags. A field in a
+  slide keeps its own selection, and an element with `draggable="true"` keeps its own drag.
+- **`repeat` is not an endless loop.** The carousel scrolls back past all slides.
+- **A border at the edge of a full-width slide can be cut.** The browser scrolls by whole
+  pixels. When the width of the slide is not a whole number, as `w-full` can give, the slide
+  can be half a pixel out, and the viewport cuts what is at its edge. Put 1px of padding on
+  the `CarouselItem` (`px-px`) and the border on an element inside it. When the slide itself
+  has the border, use `px-px scroll-px-px` on the viewport.
+- **A `scroll-padding` or `scroll-margin` in percent is not read.** Use a length.
+- **The carousel scrolls along x only.** There is no vertical one.
 
 A worked example of each section is in `pages/playground/carousel.vue`.

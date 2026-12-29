@@ -223,6 +223,18 @@
     "range_end": "期間の終了",
     "choose_range_end": "期間の終了を選択"
   },
+  "carousel": {
+    "carousel": "カルーセル",
+    "slide": "スライド",
+    "slides": "スライド一覧",
+    "slide_of": "{count}枚中{index}枚目",
+    "previous": "前のスライド",
+    "next": "次のスライド",
+    "pages": "ページを選択",
+    "page_of": "{count}ページ中{page}ページ目",
+    "play": "自動再生を開始",
+    "pause": "自動再生を停止"
+  },
   "timepicker": {
     "empty": "未入力"
   },

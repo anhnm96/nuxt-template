@@ -111,6 +111,22 @@ describe('usePointerDrag', () => {
       expect(el.setPointerCapture).toHaveBeenCalledOnce()
     })
 
+    it('compares only the horizontal distance with `axis: \'x\'`', () => {
+      const { onMove, press } = setup({ threshold: 4, axis: 'x' })
+      press()
+      pointer('pointermove', { clientX: 3, clientY: 50 })
+      expect(onMove).not.toHaveBeenCalled()
+      pointer('pointermove', { clientX: 4, clientY: 50 })
+      expect(onMove).toHaveBeenCalledOnce()
+    })
+
+    it('passes a move along the vertical axis without `axis`', () => {
+      const { onMove, press } = setup({ threshold: 4 })
+      press()
+      pointer('pointermove', { clientY: 4 })
+      expect(onMove).toHaveBeenCalledOnce()
+    })
+
     it('starts the drag when a move passes it, and never for a press below it', () => {
       const onStart = vi.fn()
       const { press } = setup({ threshold: 4, onStart })

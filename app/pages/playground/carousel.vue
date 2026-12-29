@@ -1,134 +1,140 @@
 <script setup lang="ts">
 import Carousel from '~/components/base/carousel/Carousel.vue'
+import CarouselIndicators from '~/components/base/carousel/CarouselIndicators.vue'
 import CarouselItem from '~/components/base/carousel/CarouselItem.vue'
+import CarouselNext from '~/components/base/carousel/CarouselNext.vue'
+import CarouselPlayToggle from '~/components/base/carousel/CarouselPlayToggle.vue'
+import CarouselPrev from '~/components/base/carousel/CarouselPrev.vue'
+import CarouselViewport from '~/components/base/carousel/CarouselViewport.vue'
 
 const cards = ref(Array.from({ length: 8 }, (_, index) => `Card ${index + 1}`))
 const slides = ['One', 'Two', 'Three', 'Four']
+const page = ref(2)
 const clicks = ref(0)
 </script>
 
 <template>
   <div class="mx-auto flex max-w-2xl flex-col gap-10 p-8">
-    <section class="flex flex-col gap-2">
+    <section id="t-cards" class="flex flex-col gap-2">
       <h2 class="font-medium">
-        Default — `prev` and `next` move by the items that fit
+        Default — a page holds the slides that fit
       </h2>
       <p class="text-sm opacity-70">
-        Drag with the mouse, or scroll with a touch or a trackpad. With `repeat`, `next` at the
-        end goes to the start.
+        Drag with the mouse, scroll with a touch or a trackpad, or press the arrow keys, Home and End.
       </p>
-      <!-- px-px: the browser can cut a border that is exactly at the edge of the carousel.
-           scroll-px-px: snap then stops an item at the padding and not at the edge -->
-      <Carousel items-class="gap-4 px-px scroll-px-px">
-        <CarouselItem v-for="card in cards" :key="card" class="card w-40">
-          {{ card }}
-        </CarouselItem>
-        <template #footer="{ activeIndex, prev, next }">
-          <div class="mt-2 flex items-center gap-2">
-            <button type="button" class="btn" aria-label="Previous" @click="prev()">
-              ‹
-            </button>
-            <button type="button" class="btn" aria-label="Next" @click="next()">
-              ›
-            </button>
-            <span class="text-sm opacity-70">first item: {{ activeIndex + 1 }}</span>
-            <button type="button" class="btn ml-auto" @click="cards.push(`Card ${cards.length + 1}`)">
-              Add
-            </button>
-            <button type="button" class="btn" @click="cards.pop()">
-              Remove
-            </button>
-          </div>
-        </template>
+      <Carousel v-slot="{ page: current, pageCount }" aria-label="Cards">
+        <!-- px-px: the browser can cut a border that is exactly at the edge of the viewport.
+             scroll-px-px: snap then stops a slide at the padding and not at the edge -->
+        <CarouselViewport class="scroll-px-px gap-4 px-px">
+          <CarouselItem v-for="card in cards" :key="card" class="card w-40">
+            {{ card }}
+          </CarouselItem>
+        </CarouselViewport>
+        <div class="mt-2 flex items-center gap-2">
+          <CarouselPrev class="btn-outline" />
+          <CarouselNext class="btn-outline" />
+          <span class="text-sm opacity-70">page {{ current }} of {{ pageCount }}</span>
+          <Button class="btn-outline ml-auto" label="Add" @click="cards.push(`Card ${cards.length + 1}`)" />
+          <Button class="btn-outline" label="Remove" @click="cards.pop()" />
+          <Button class="btn-outline" label="Reverse" @click="cards.reverse()" />
+        </div>
       </Carousel>
     </section>
 
-    <section class="flex flex-col gap-2">
+    <section id="t-dots" class="flex flex-col gap-2">
       <h2 class="font-medium">
-        One item for each view — dots from `activeIndex` and `scrollTo`
+        One slide for each page — controls beside the slides, and `v-model:page`
       </h2>
       <p class="text-sm opacity-70">
-        `:repeat="false"`: `hasPrev` and `hasNext` disable the buttons at the two ends.
+        Page <input v-model.number="page" type="number" min="1" :max="slides.length" aria-label="Page" class="w-12 border px-1">
       </p>
-      <Carousel :repeat="false" :initial-index="1">
-        <!-- px-px: the browser scrolls by whole pixels, so an item with a width that is not a
-             whole number can be half a pixel out, and the edge of the carousel cuts a border there -->
-        <CarouselItem v-for="slide in slides" :key="slide" class="w-full px-px">
-          <div class="card h-40">
-            {{ slide }}
-          </div>
-        </CarouselItem>
-        <template #footer="{ activeIndex, hasPrev, hasNext, prev, next, scrollTo }">
-          <div class="mt-2 flex items-center justify-center gap-2">
-            <button type="button" class="btn" aria-label="Previous" :disabled="!hasPrev" @click="prev()">
-              ‹
-            </button>
-            <button
-              v-for="(slide, index) in slides"
-              :key="slide"
-              type="button"
-              class="size-3 rounded-full border"
-              :class="{ 'bg-current forced-colors:bg-[Highlight]': index === activeIndex }"
-              :aria-label="`Slide ${index + 1}`"
-              :aria-current="index === activeIndex || undefined"
-              @click="scrollTo(index)"
-            />
-            <button type="button" class="btn" aria-label="Next" :disabled="!hasNext" @click="next()">
-              ›
-            </button>
-          </div>
-        </template>
+      <Carousel v-model:page="page" aria-label="Numbers">
+        <div class="flex items-center gap-2">
+          <CarouselPrev />
+          <!-- px-px: the browser scrolls by whole pixels, so a slide with a width that is not a
+               whole number can be half a pixel out, and the edge of the viewport cuts a border there -->
+          <CarouselViewport>
+            <CarouselItem v-for="slide in slides" :key="slide" class="w-full px-px">
+              <div class="card h-40">
+                {{ slide }}
+              </div>
+            </CarouselItem>
+          </CarouselViewport>
+          <CarouselNext />
+        </div>
+        <CarouselIndicators class="mt-2" />
       </Carousel>
     </section>
 
-    <section class="flex flex-col gap-2">
+    <section id="t-single" class="flex flex-col gap-2">
       <h2 class="font-medium">
-        `:items-to-scroll="1"` — one item for each step
+        `:items-per-page="1"` — one slide for each step, with `repeat`
       </h2>
-      <Carousel :items-to-scroll="1" items-class="gap-4 px-px scroll-px-px">
-        <template #header="{ prev, next }">
-          <div class="mb-2 flex justify-end gap-2">
-            <button type="button" class="btn" aria-label="Previous" @click="prev()">
-              ‹
-            </button>
-            <button type="button" class="btn" aria-label="Next" @click="next()">
-              ›
-            </button>
-          </div>
-        </template>
-        <CarouselItem v-for="n in 8" :key="n" class="card w-40">
-          Card {{ n }}
-        </CarouselItem>
+      <Carousel aria-label="Single steps" :items-per-page="1" repeat>
+        <div class="mb-2 flex items-center justify-end gap-2">
+          <CarouselIndicators class="mr-auto" />
+          <CarouselPrev class="btn-outline" />
+          <CarouselNext class="btn-outline" />
+        </div>
+        <CarouselViewport class="scroll-px-px gap-4 px-px">
+          <CarouselItem v-for="n in 8" :key="n" class="card w-40">
+            Card {{ n }}
+          </CarouselItem>
+        </CarouselViewport>
       </Carousel>
     </section>
 
-    <section class="flex flex-col gap-2">
+    <section id="t-autoplay" class="flex flex-col gap-2">
       <h2 class="font-medium">
-        `:autoplay="2000"` — one item every two seconds
+        `:autoplay="2000"` — one page every two seconds
       </h2>
       <p class="text-sm opacity-70">
-        The carousel stops while the mouse is over it.
+        It waits while the mouse is over it, and stops when you move it or when keyboard focus comes in.
       </p>
-      <Carousel :autoplay="2000">
-        <CarouselItem v-for="slide in slides" :key="slide" class="w-full px-px">
-          <div class="card h-24">
-            {{ slide }}
-          </div>
-        </CarouselItem>
+      <Carousel aria-label="Autoplay" :autoplay="2000">
+        <CarouselPlayToggle class="btn-neutral absolute top-2 left-2 z-1" />
+        <CarouselViewport>
+          <CarouselItem v-for="slide in slides" :key="slide" class="w-full px-px">
+            <div class="card h-24">
+              {{ slide }}
+            </div>
+          </CarouselItem>
+        </CarouselViewport>
+        <CarouselIndicators class="mt-2" />
       </Carousel>
     </section>
 
-    <section class="flex flex-col gap-2">
+    <section id="t-links" class="flex flex-col gap-2">
       <h2 class="font-medium">
-        Links in the items — a drag does not activate them
+        Links and fields in the slides — a drag does not activate a link
       </h2>
       <p class="text-sm opacity-70">
-        Clicks: {{ clicks }}. A press that does not move is a click.
+        Clicks: {{ clicks }}. A press that does not move is a click. A press in a field selects its text.
       </p>
-      <Carousel items-class="gap-4 px-px scroll-px-px">
-        <CarouselItem v-for="n in 8" :key="n" class="w-40">
-          <a href="#" class="card block" @click.prevent="clicks++">Link {{ n }}</a>
-        </CarouselItem>
+      <Carousel aria-label="Links">
+        <CarouselViewport class="scroll-px-px gap-4 px-px">
+          <CarouselItem v-for="n in 8" :key="n" class="w-40">
+            <a href="#" class="card" @click.prevent="clicks++">Link {{ n }}</a>
+            <input class="mt-2 w-full border px-1" :aria-label="`Field ${n}`" value="Select this text">
+          </CarouselItem>
+        </CarouselViewport>
+      </Carousel>
+    </section>
+
+    <section id="t-rtl" class="flex flex-col gap-2">
+      <h2 class="font-medium">
+        Right to left
+      </h2>
+      <Carousel aria-label="Right to left" dir="rtl">
+        <CarouselViewport class="scroll-px-px gap-4 px-px">
+          <CarouselItem v-for="n in 8" :key="n" class="card w-40">
+            Card {{ n }}
+          </CarouselItem>
+        </CarouselViewport>
+        <div class="mt-2 flex gap-2">
+          <CarouselPrev class="btn-outline" />
+          <CarouselNext class="btn-outline" />
+        </div>
       </Carousel>
     </section>
   </div>
@@ -142,16 +148,5 @@ const clicks = ref(0)
   border-width: 1px;
   border-radius: 0.5rem;
   padding: 1.5rem 0.75rem;
-  user-select: none;
-}
-
-.btn {
-  border-width: 1px;
-  border-radius: 0.25rem;
-  padding: 0.125rem 0.625rem;
-}
-
-.btn:disabled {
-  opacity: 0.4;
 }
 </style>

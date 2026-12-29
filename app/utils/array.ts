@@ -18,3 +18,8 @@ export function moveItem<T>(arr: T[], from: number, to: number) {
   arr.splice(to, 0, ...arr.splice(from, 1))
   return arr
 }
+
+/** `previous` when `next` holds the same items in the same order, so that the owner of the list has no change. */
+export function keepList<T>(previous: T[] | null | undefined, next: T[]) {
+  return previous?.length === next.length && next.every((item, index) => item === previous[index]) ? previous : next
+}

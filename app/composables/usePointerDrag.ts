@@ -19,6 +19,11 @@ interface PointerDragHandlers {
    */
   threshold?: number
   /**
+   * `'x'` compares only the horizontal distance with `threshold`, for a gesture that a vertical
+   * move does not change. Without it, a move along either axis counts.
+   */
+  axis?: 'x'
+  /**
    * Escape ends the gesture as canceled, once a move has passed `threshold`. The key does not
    * go further, so a popup around the gesture stays open.
    * @defaultValue false
@@ -87,7 +92,8 @@ export function usePointerDrag(handlers: PointerDragHandlers) {
     lastEvent = event
     if (!started) {
       const threshold = handlers.threshold!
-      if (Math.abs(event.clientX - origin.x) < threshold && Math.abs(event.clientY - origin.y) < threshold) return
+      const distanceY = handlers.axis === 'x' ? 0 : Math.abs(event.clientY - origin.y)
+      if (Math.abs(event.clientX - origin.x) < threshold && distanceY < threshold) return
       begin(event)
     }
     if (handlers.batch !== 'frame') return handlers.onMove(event)

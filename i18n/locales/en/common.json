@@ -239,6 +239,18 @@
     "range_end": "end of the range",
     "choose_range_end": "choose the end of the range"
   },
+  "carousel": {
+    "carousel": "carousel",
+    "slide": "slide",
+    "slides": "Slides",
+    "slide_of": "{index} of {count}",
+    "previous": "Previous slide",
+    "next": "Next slide",
+    "pages": "Choose a page",
+    "page_of": "Page {page} of {count}",
+    "play": "Start autoplay",
+    "pause": "Stop autoplay"
+  },
   "timepicker": {
     "empty": "Empty"
   },

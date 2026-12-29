@@ -395,6 +395,24 @@ left edge. A brightness Slider over `-100..100` sets it to 0 and fills outward f
 centre in whichever direction the value went.
 _Avoid_: Start, base, zero, anchor
 
+### Carousel
+
+**Slide**:
+One `CarouselItem`: the content that a Carousel scrolls as a unit.
+_Avoid_: Item (that is the consumer's data in a Select), card, panel
+
+**Page**:
+A place where a Carousel rests, and the Slides that come into view together there. The buttons, the
+indicators, the arrow keys, a drag and a swipe all stop at the same Pages. Counted from 1. How many
+there are depends on the width: the last Slides cannot reach the leading edge, so Pages that would
+rest at the same place are one Page.
+_Avoid_: Slide (a Page can hold several), position, index, step
+
+**Repeat**:
+Going from the last Page to the first one, and back. The Carousel scrolls past every Slide between
+them. It is not a loop, which has no ends.
+_Avoid_: Loop, infinite scroll, wrap
+
 ### Splitter
 
 **Panel**:
