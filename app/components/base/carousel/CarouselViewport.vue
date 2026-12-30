@@ -64,11 +64,6 @@ function onKeydown(event: KeyboardEvent) {
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 
-  /* Safari has `scrollbar-width` from version 18.2. */
-  &::-webkit-scrollbar {
-    display: none;
-  }
-
   &[data-dragging] {
     @apply select-none;
   }

@@ -4,6 +4,8 @@ const PAGE_DRAG = 40
 export type ItemsPerPage = number | 'auto'
 
 export interface SlideBox {
+  /** Where the slide starts in the content. */
+  start: number
   /** The scroll offset that puts the slide at the leading edge. It can be past the end of the scroll. */
   rest: number
   /** Where the slide ends in the content. */
@@ -25,6 +27,7 @@ export interface CarouselPage {
 export interface CarouselView {
   /** The largest scroll offset. */
   maxOffset: number
+  width: number
   /** How far from the leading edge a slide can end and still be whole. */
   visibleEnd: number
 }

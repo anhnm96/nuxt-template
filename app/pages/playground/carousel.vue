@@ -48,7 +48,7 @@ const clicks = ref(0)
       <p class="text-sm opacity-70">
         Page <input v-model.number="page" type="number" min="1" :max="slides.length" aria-label="Page" class="w-12 border px-1">
       </p>
-      <Carousel v-model:page="page" aria-label="Numbers">
+      <Carousel v-model:page="page" aria-label="Numbers" repeat>
         <div class="flex items-center gap-2">
           <CarouselPrev />
           <!-- px-px: the browser scrolls by whole pixels, so a slide with a width that is not a
@@ -68,7 +68,7 @@ const clicks = ref(0)
 
     <section id="t-single" class="flex flex-col gap-2">
       <h2 class="font-medium">
-        `:items-per-page="1"` — one slide for each step, with `repeat`
+        `:items-per-page="1"` — one slide for each step, and `repeat`: the slides go round without an end
       </h2>
       <Carousel aria-label="Single steps" :items-per-page="1" repeat>
         <div class="mb-2 flex items-center justify-end gap-2">

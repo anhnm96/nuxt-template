@@ -5,6 +5,7 @@ Why `Carousel` is built the way it is. For how to *use* it — props, slots, sty
 
 ```
 pages.ts                where the pages are, and where a drag ends, from the measured slides. No DOM
+ring.ts                 which slide comes first in an endless loop, and which way to go. No DOM
 useCarousel.ts          measures, keeps the page and the scroll the same, drags
 useCarouselAutoplay.ts  the timer, and what stops it or makes it wait
 context.ts              createContext, per the accordion/select house pattern
@@ -17,9 +18,8 @@ The carousel does not move a track with a transform. The slides are in an elemen
 page then scroll it with the behaviour of the platform, momentum included, and the carousel has no
 code for them.
 
-The cost: the position belongs to the browser. An endless loop does not fit this model. It needs the
-slides to change places under the scroll, with CSS `order`, and a correction of `scrollLeft` each time.
-`repeat` scrolls back instead.
+The cost: the position belongs to the browser. An endless loop must therefore move the slides under the
+scroll. See "An endless loop".
 
 The carousel also uses the smooth scroll of the browser, and no spring of its own. A spring that
 writes `scrollLeft` in each frame must hand over to a touch, a wheel and snap at any moment, and that
@@ -45,6 +45,35 @@ each of them, and `settle` leaves the scroll there. A page with one offset would
 could not read the end of the slide. `prev` and `next` also stop inside the range, because a user who has only
 the keyboard has no other way to see the end.
 
+## An endless loop
+
+With `repeat`, the slides are a ring. A scroll container has two ends, so the ring turns: slides from one
+end go to the other one, and `scrollLeft` moves by the same distance in the same task. The slides in view do
+not move.
+
+- **The slides move with CSS `order`.** The document keeps its order, so the focus, an iframe, a screen reader
+  and the keys of Vue notice nothing. Copies of the slides would repeat their ids, their links and their
+  state.
+- **The ring turns when the carousel rests,** to have the same room on both sides. A touch or a wheel then has
+  slides to scroll to. It cannot turn during such a scroll, because a write to `scrollLeft` ends the
+  momentum. One long swipe can therefore reach the end of the scroll, where the ring turns again.
+- **It also turns at the start of a move and during a mouse drag,** when that would reach an end. For a page
+  that is too far for one scroll, `goal` stays out of the scroll, and `settle` goes on to it. When the user
+  scrolled in between, `settle` takes the nearest page as after each other scroll.
+- **The slide at the start is the first one of a page.** The end of the ring then never cuts a page.
+- **The pages are the same for each turn,** because `toRing` finds them in the order of the document. The last
+  page also shows the first slides, so no two pages rest at the same place and `toPages` joins none.
+- **The next page must fit in the scroll with the current one.** With fewer slides there is a place that the ring
+  cannot show, and `repeat` scrolls back past the slides. The padding at the two ends does not count, because a
+  slide that shows there would jump from one side to the other. `minOffset` and `maxOffset` leave it out.
+- **A slide that comes at the end of the list is in the middle of the scroll.** It can move the slides in view,
+  so `measure` moves the scroll by the same distance. That ends the momentum of a swipe, and a jump of the
+  slides would be worse.
+
+`prev` and `next` go their own way round, from the last goal. A short drag that leaves its page also goes its own
+way, from where the user lets go: next to a slide that is much wider than the carousel, the short way can be the
+other one. Every other move to a page takes the short way.
+
 ## The page and the scroll follow each other
 
 - **A write to `page` scrolls.** `moveTo` writes the page, waits for the parent, and scrolls to the page
@@ -60,7 +89,14 @@ the keyboard has no other way to see the end.
 
 `settle` runs on `scrollend`. Chrome sends one event when a smooth scroll replaces another, and it sends it
 at the end of the last one, so `page` does not go back in between. A timer on `scroll` cannot tell the end
-of a scroll from a browser that is busy. It is only for Safari before 26.2, which has no `scrollend`.
+of a scroll from a browser that is busy. Safari has `scrollend` from version 26.2, and the carousel has no
+fallback for an older one.
+
+A `scrollend` does not tell which scroll ended. The event of a move, of a turn or of a mouse drag comes one
+frame late, and the next move can start before it. A press or a quick flick would then be lost, because
+`settle` would go back to the nearest page. So a `scrollend` away from the goal does not run `settle` at
+once. `settle` runs when no `scroll` event follows, because something else then stopped the move. A touch or a
+wheel does not wait: Chrome continues a smooth scroll after a wheel, and would undo what the user did.
 
 ## A new measurement keeps a slide, and not a number
 
@@ -70,7 +106,7 @@ holds it. `anchor` changes only when the carousel goes to a page that does not h
 would move it to the first slide of the page it landed on, and a phone that turns two times would not return
 to the same place.
 
-While the user scrolls, a measurement only stores the pages. `anchor` is then the slide of the page that the
+While the user scrolls, a measurement does not go to a page. `anchor` is then the slide of the page that the
 user leaves, and an image that loads during a swipe would pull the carousel back.
 
 An element with no size can lose its scroll, for example in a `KeepAlive`. The pages are the same when it
@@ -120,6 +156,6 @@ the full time again. The time that is left matters only for a progress bar, and 
 
 ## Out of scope
 
-Nobody in this project needs these today: a vertical carousel, slides that rest in the center, an endless
-loop, a drag that rests between pages, and progress as a CSS variable. A scroll-driven animation can give
-the progress without the component.
+Nobody in this project needs these today: a vertical carousel, slides that rest in the center, a drag
+that rests between pages, and progress as a CSS variable. A scroll-driven animation can give the progress
+without the component, but not with `repeat`, where the scroll moves with each turn.

@@ -409,9 +409,9 @@ rest at the same place are one Page.
 _Avoid_: Slide (a Page can hold several), position, index, step
 
 **Repeat**:
-Going from the last Page to the first one, and back. The Carousel scrolls past every Slide between
-them. It is not a loop, which has no ends.
-_Avoid_: Loop, infinite scroll, wrap
+Slides that go round without an end: the first Slide comes after the last one. With too few Slides for
+that, the Carousel scrolls back past them from the last Page to the first one.
+_Avoid_: Infinite scroll, wrap
 
 ### Splitter
 

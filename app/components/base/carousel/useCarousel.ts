@@ -1,6 +1,8 @@
 import type { Ref } from 'vue'
 import type { CarouselPage, ItemsPerPage } from './pages'
+import type { CarouselRing } from './ring'
 import { isSameOffset, nearestPage, pageAfterDrag, pageOfSlide, restOn, ROUNDING, showsSlide, toPages } from './pages'
+import { pagesAround, toRing, turnFor, wayRound } from './ring'
 
 /** A press becomes a drag when it moves this many pixels to the side. Another one stays a click. */
 const DRAG_THRESHOLD = 3
@@ -15,6 +17,8 @@ interface CarouselOptions {
   /** From 1. When it refuses a write, the carousel scrolls back. */
   page: Ref<number>
   itemsPerPage: () => ItemsPerPage
+  /** The slides go round without an end, when they are enough for that. */
+  repeat: () => boolean
   /** The user moved the carousel with a drag, a touch, a wheel or the focus. */
   onUserScroll: () => void
 }
@@ -23,7 +27,7 @@ interface CarouselOptions {
  * The pages of a carousel, and its scroll position. The browser owns the scroll. This keeps `page`
  * and the scroll the same, whichever of the two changes first. See DESIGN.md.
  */
-export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOptions) {
+export function useCarousel({ page, itemsPerPage, repeat, onUserScroll }: CarouselOptions) {
   /** The element that scrolls. `CarouselViewport` puts its element here. The slides are its children. */
   const viewport = shallowRef<HTMLElement | null>(null)
   const children = shallowRef<HTMLElement[]>([])
@@ -37,10 +41,11 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
   const reducedMotion = usePreferredReducedMotion()
   /** Whether the last measurement found pages. The browser can lose the scroll of an element that has no size. */
   let measured = false
+  /** From the start of a move, or the first `scroll` event, to the `scrollend`. */
   let scrolling = false
-  /** Who started the scroll that `settle` did not read yet. */
+  /** Who moves the scroll that `settle` did not read yet. */
   let scroller: 'user' | 'carousel' | undefined
-  /** The offset where the carousel last went. */
+  /** The offset where the carousel last went. In a ring it can be out of the scroll, for a page that is too far for one move. */
   const goal = ref(0)
   /** The last page that this composable set or read. Another value in `page` is a write of the parent. */
   let known = page.value
@@ -52,9 +57,21 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
   /** The page that holds `anchor`. 0 when no slide is the anchor, or when that slide is gone. */
   const pageOfAnchor = () => anchor ? pageOfSlide(pages.value, slides.value.indexOf(anchor)) : 0
 
+  let ring: CarouselRing | undefined
+  /** The pages to search for an offset. In a ring, each page is there three times. */
+  const places = () => ring ? pagesAround(ring) : pages.value
+  /** The page, from 1, for a number that can be past the two ends. */
+  const pageRound = (value: number) => mod(value - 1, pageCount.value) + 1
+
   const isRtl = () => getComputedStyle(viewport.value!).direction === 'rtl'
-  /** The distance from the start. In a right-to-left carousel, `scrollLeft` goes from 0 to a negative value. */
-  const offsetNow = () => viewport.value!.scrollLeft * (isRtl() ? -1 : 1)
+  /** The sign of `scrollLeft`. In a right-to-left carousel, it goes from 0 to a negative value. */
+  const sign = () => isRtl() ? -1 : 1
+  /** The distance from the start. */
+  const offsetNow = () => viewport.value!.scrollLeft * sign()
+  const scrollTo = (offset: number, behavior: ScrollBehavior) =>
+    viewport.value!.scrollTo({ left: offset * sign(), behavior })
+  /** The nearest offset where the ring has a slide at each place in view. */
+  const reachOf = (offset: number) => ring ? clamp(offset, ring.minOffset, ring.maxOffset) : offset
 
   /** Snap is off during a drag, because it moves the carousel to a page at once. */
   function setSnap(on: boolean) {
@@ -63,8 +80,8 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
 
   // region drag
 
-  /** `scrollLeft` plus the x of the pointer, at the press. A drag keeps this sum. */
-  let grip = 0
+  /** The x of the pointer, and the offset, at the press. */
+  let startX = 0
   let startOffset = 0
 
   const drag = usePointerDrag({
@@ -72,13 +89,21 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
     axis: 'x',
     onStart: onUserScroll,
     onMove(event) {
-      viewport.value!.scrollLeft = grip - event.clientX
+      const distance = (startX - event.clientX) * sign()
+      const offset = startOffset + distance
+      startOffset += turn(offset, offset)
+      scrollTo(startOffset + distance, 'instant')
     },
     onEnd() {
       if (!pageCount.value) return
       const offset = offsetNow()
-      const target = pageAfterDrag(pages.value, startOffset, offset)
-      moveTo(target, 'smooth', target === nearestPage(pages.value, offset))
+      const row = places()
+      const nearest = nearestPage(row, offset)
+      const target = pageAfterDrag(row, startOffset, offset)
+      if (target === nearest) return moveTo(pageRound(target), 'smooth', offset)
+      // The way starts here, and not at the goal of a move that the drag stopped.
+      goal.value = offset
+      moveTo(pageRound(target), 'smooth', undefined, target > nearest ? 1 : -1)
     },
   })
   const touching = ref(false)
@@ -89,11 +114,10 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
   function onPointerdown(event: PointerEvent) {
     if (event.pointerType !== 'mouse' || event.button !== 0 || event.defaultPrevented) return
     if (!pageCount.value || (event.target as Element).closest(OWN_DRAG)) return
-    const el = viewport.value!
     setSnap(false)
     // Stops a smooth scroll under the pointer.
-    el.scrollTo({ left: el.scrollLeft, behavior: 'instant' })
-    grip = el.scrollLeft + event.clientX
+    scrollTo(offsetNow(), 'instant')
+    startX = event.clientX
     startOffset = offsetNow()
     drag.start(event)
   }
@@ -113,15 +137,58 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
       // Not a client rect, which changes when a dialog around the carousel scales in.
       const start = style.direction === 'rtl' ? el.clientWidth - slide.offsetLeft - slide.offsetWidth : slide.offsetLeft
       return {
+        start,
         rest: start - paddingStart - pixels(getComputedStyle(slide).scrollMarginInlineStart),
         end: start + slide.offsetWidth,
       }
     })
     const view = {
       maxOffset: el.scrollWidth - el.clientWidth,
+      width: el.clientWidth,
       visibleEnd: el.clientWidth - pixels(style.scrollPaddingInlineEnd),
     }
     return { boxes, view }
+  }
+
+  /** Puts slide `first` at the start of the ring, and gives the pages. The offsets are for that order. */
+  function layOut(el: HTMLElement, first: number): CarouselPage[] {
+    for (const [index, slide] of slides.value.entries()) slide.style.order = index < first ? '1' : ''
+    const { boxes, view } = readLayout(el)
+    ring = repeat() ? toRing(boxes, itemsPerPage(), view, first) : undefined
+    if (ring) return ring.pages
+    return first ? layOut(el, 0) : toPages(boxes, itemsPerPage(), view)
+  }
+
+  /**
+   * Turns the ring, so that a move between two offsets has slides on both sides. Returns how far the offsets
+   * moved. `center` also turns a ring that has enough slides now.
+   */
+  function turn(from: number, to: number, center = false) {
+    if (!ring || (!center && reachOf(from) === from && reachOf(to) === to)) return 0
+    const best = turnFor(ring, from, to)
+    if (!best) return 0
+    // Snap would move the scroll when the slides change places.
+    setSnap(false)
+    pages.value = layOut(viewport.value!, best.first)
+    goal.value += best.shift
+    scrollTo(offsetNow() + best.shift, 'instant')
+    return best.shift
+  }
+
+  /**
+   * How far a new layout moved the slides in view. In a ring, a slide that comes at the end of the list can be
+   * before them.
+   */
+  function movedInView(oldSlides: HTMLElement[], { first, boxes }: CarouselRing) {
+    const offset = offsetNow()
+    // In the order of the scroll, so the first match is the slide at the leading edge.
+    for (let count = 0; count < boxes.length; count++) {
+      const index = (first + count) % boxes.length
+      const old = boxes[index]!
+      const box = ring?.boxes[slides.value.indexOf(oldSlides[index]!)]
+      if (box && old.end > offset) return box.start - old.start
+    }
+    return 0
   }
 
   /**
@@ -141,11 +208,12 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
       return false
     }
 
+    const [oldRing, oldSlides] = [ring, slides.value]
+    const lead = oldRing && oldSlides[oldRing.first]
     slides.value = keepList(slides.value, items.filter(item => item.offsetWidth > 0))
 
     const before = pages.value
-    const { boxes, view } = readLayout(el)
-    const after = toPages(boxes, itemsPerPage(), view)
+    const after = layOut(el, lead ? Math.max(0, slides.value.indexOf(lead)) : 0)
     const changed = after.length !== before.length || after.some(({ first, offset, lastOffset }, index) => {
       const old = before[index]!
       return first !== old.first || offset !== old.offset || lastOffset !== old.lastOffset
@@ -153,6 +221,11 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
     if (changed) pages.value = after
 
     const isNew = !measured
+    const moved = oldRing && ring && changed && !isNew ? movedInView(oldSlides, oldRing) : 0
+    if (moved) {
+      scrollTo(offsetNow() + moved, 'instant')
+      startOffset += moved
+    }
     measured = after.length > 0
     if (!measured) {
       scroller = undefined
@@ -166,11 +239,15 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
     if (!isNew && !written) {
       // The user has the scroll. `settle` reads the page from it when it stops.
       if (held.value || scroller === 'user') return true
-      if (!changed && target === page.value) return true
+      // The pages can be the same with a ring, but the ring needs slides on both sides.
+      if (!changed && !oldRing === !ring && target === page.value) return true
     }
     // The user or the parent chose this page. Otherwise only the layout moves the carousel.
     const chosen = written || scroller === 'carousel'
-    moveTo(target, chosen && !isNew ? 'smooth' : 'instant', !chosen)
+    const old = before[page.value - 1]
+    // The new offsets can start at another slide, so only the distance in the page is the same.
+    const near = chosen || !old ? undefined : after[target - 1]!.offset + goal.value - old.offset
+    moveTo(target, chosen && !isNew ? 'smooth' : 'instant', near)
     return false
   }
 
@@ -181,7 +258,7 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
     measured = false
     measure()
   }, { flush: 'post' })
-  watch(itemsPerPage, measure, { flush: 'post' })
+  watch([itemsPerPage, repeat], measure, { flush: 'post' })
   watch(page, (value) => {
     if (value !== known) measure()
   }, { flush: 'post' })
@@ -192,14 +269,21 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
   // endregion
   // region move
 
-  /** `stay` keeps the offset when the page can rest there. That is so in a slide that is wider than the carousel. */
-  function moveTo(target: number, behavior: ScrollBehavior = 'smooth', stay = false) {
+  /**
+   * The carousel rests at the start of the page, or as near to the offset `near` as the page permits. The two
+   * differ only in a slide that is wider than the carousel. `heading` is the way to go in a ring. The default
+   * is the short way.
+   */
+  function moveTo(target: number, behavior: ScrollBehavior = 'smooth', near?: number, heading?: 1 | -1) {
     page.value = target
     remember(target)
     // The parent can refuse the write. The carousel then goes to the page that the parent has.
     nextTick(() => {
+      // A later move in the same tick decides.
+      if (known !== target) return
       remember(page.value)
-      scrollToPage(behavior, stay)
+      // The way to another page is not the way back.
+      scrollToPage(behavior, near, page.value === target ? heading : undefined)
     })
   }
 
@@ -213,26 +297,43 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
     if (pageCount.value) moveTo(clamp(target, 1, pageCount.value))
   }
 
-  function scrollToPage(behavior: ScrollBehavior, stay: boolean) {
-    const target = currentPage()
-    if (!viewport.value || !target || held.value) return
-    scrollToOffset(stay ? restOn(target, offsetNow()) : target.offset, behavior)
+  /** Goes one page on or back. `goesRound` also permits it at the two ends, as `repeat` does. */
+  function step(by: 1 | -1, goesRound = repeat()) {
+    const next = page.value + by
+    const target = goesRound ? pageRound(next) : next
+    if (target >= 1 && target <= pageCount.value) moveTo(target, 'smooth', undefined, by)
   }
 
-  function scrollToOffset(rest: number, behavior: ScrollBehavior) {
+  function scrollToPage(behavior: ScrollBehavior, near?: number, heading?: 1 | -1) {
+    const target = currentPage()
+    if (!viewport.value || !target || held.value) return
     const offset = offsetNow()
+    const rest = near === undefined ? target.offset : restOn(target, near)
+    if (!ring) return scrollToOffset(rest, behavior)
+    // From the last goal: a user who scrolls can be past the page, and the way on from there is the long way round.
+    const start = heading ? goal.value : offset
+    const distance = start + wayRound(rest - start, ring.length, heading) - offset
+    // Less than one time round, also after many fast presses.
+    scrollToOffset(offset + distance % ring.length, behavior)
+  }
+
+  function scrollToOffset(rest: number, wanted: ScrollBehavior) {
+    // The browser does not apply `prefers-reduced-motion` to a scroll that a script asks for.
+    const behavior = reducedMotion.value === 'reduce' ? 'instant' : wanted
     goal.value = rest
-    viewport.value!.scrollTo({
-      left: rest * (isRtl() ? -1 : 1),
-      // The browser does not apply `prefers-reduced-motion` to a scroll that a script asks for.
-      behavior: reducedMotion.value === 'reduce' ? 'instant' : behavior,
-    })
+    const offset = offsetNow()
+    // At rest, the ring has the same room on both sides, for a touch or a wheel that comes next.
+    const rests = behavior === 'instant' || isSameOffset(offset, rest)
+    const shift = turn(rests ? rest : offset, rest, rests)
+    const reach = reachOf(goal.value)
+    // Snap would pull the scroll to a page before the end of a part of the way.
+    if (reach !== goal.value) setSnap(false)
+    scrollTo(reach, behavior)
     // When nothing moves, no `scrollend` comes, and `settle` does not run.
-    const isThere = isSameOffset(offset, rest)
+    const isThere = isSameOffset(offset + shift, reach)
     scroller = isThere ? undefined : 'carousel'
-    if (!isThere) return
-    scrolling = false
-    setSnap(true)
+    scrolling = !isThere
+    if (isThere) setSnap(true)
   }
 
   /** Whether the page has more to show in this direction. Only a slide that is wider than the carousel can have more. */
@@ -252,32 +353,48 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
   /** Goes to the page where the user, or the browser, put the scroll. */
   function follow(target: number) {
     // In a slide that is wider than the carousel, the user can move and stay on the same page.
-    const rest = restOn(pages.value[target - 1]!, offsetNow())
+    const offset = offsetNow()
+    const rest = restOn(pages.value[target - 1]!, offset)
     if (target !== page.value || !isSameOffset(rest, goal.value)) onUserScroll()
-    moveTo(target, 'smooth', true)
+    moveTo(target, 'smooth', offset)
   }
+
+  /** Whether the carousel is at the end of its move, or of this part when the page is too far for one move. */
+  const hasArrived = () => scroller === 'carousel' && isSameOffset(offsetNow(), reachOf(goal.value))
 
   /** Runs when a scroll has stopped. The user can scroll the element too, so the page comes from the offset. */
   function settle() {
-    scrolling = false
+    // The timer of `settleLater` can run after the element goes.
+    if (!viewport.value) return
+    const arrived = hasArrived()
     if (held.value || !measure()) return
+    // The page was too far for one move. The ring can turn more now.
+    if (arrived && reachOf(goal.value) !== goal.value) return scrollToOffset(goal.value, 'smooth')
     scroller = undefined
-    follow(nearestPage(pages.value, offsetNow()))
+    follow(pageRound(nearestPage(places(), offsetNow())))
   }
 
-  // Safari has it from version 26.2.
-  const hasScrollEnd = import.meta.client && 'onscrollend' in window
   const settleLater = useDebounceFn(() => {
-    if (!hasScrollEnd || !scrolling) settle()
+    if (!scrolling) settle()
   }, SETTLE_DELAY)
 
-  useEventListener(viewport, 'scrollend', settle)
+  useEventListener(viewport, 'scrollend', () => {
+    scrolling = false
+    if (scroller !== 'carousel' || hasArrived()) return settle()
+    // The user stopped the move, or this is the end of a scroll before it, and the move goes on.
+    settleLater()
+  })
   useEventListener(viewport, 'scroll', () => {
     // The first event of a scroll that the carousel did not start. A resize makes the browser scroll too, and
     // that event can come before the observers. The layout is then new, and `measure` moves the carousel.
     if (!scroller && measure()) scroller = 'user'
     scrolling = true
-    if (!hasScrollEnd) settleLater()
+  }, { passive: true })
+
+  useEventListener(viewport, 'wheel', (event: WheelEvent) => {
+    // The browser can continue the move after the wheel. At rest, a wheel at an end of the carousel scrolls nothing.
+    // A trackpad that scrolls the page also sends a small `deltaX`.
+    if (Math.abs(event.deltaX) > Math.abs(event.deltaY) && scroller === 'carousel') scroller = 'user'
   }, { passive: true })
 
   useEventListener(viewport, 'touchstart', (event: TouchEvent) => {
@@ -329,6 +446,7 @@ export function useCarousel({ page, itemsPerPage, onUserScroll }: CarouselOption
     held,
     isRtl,
     goTo,
+    step,
     hasMore,
     showMore,
     onPointerdown,

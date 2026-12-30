@@ -37,6 +37,43 @@ test('two fast presses go two pages', async ({ page }) => {
   await expect.poll(() => distanceToEnd(page, '#t-cards')).toBeLessThan(1)
 })
 
+test('with `repeat`, the slides go round and never scroll back', async ({ page }) => {
+  const slides = viewport(page, '#t-single')
+  /** The slide at the leading edge, and the one before it. */
+  const atStart = () => slides.evaluate((el) => {
+    const start = el.getBoundingClientRect().left
+    const distance = (slide: Element) => slide.getBoundingClientRect().left - start
+    const row = Array.from(el.children).sort((a, b) => distance(a) - distance(b))
+    const first = row.findIndex(slide => distance(slide) >= -1)
+    return `${row[first - 1]?.textContent?.trim()}, ${row[first]!.textContent!.trim()}`
+  })
+  await slides.scrollIntoViewIfNeeded()
+  await expect.poll(atStart).toBe('Card 8, Card 1')
+
+  // Each slide that shows in two frames must go to the left.
+  const wentBack = await slides.evaluateHandle((el) => {
+    const log: number[] = []
+    let last: (number | undefined)[] = []
+    requestAnimationFrame(function read() {
+      const { left, right } = el.getBoundingClientRect()
+      const now = Array.from(el.children, slide => slide.getBoundingClientRect()).map(box => box.right > left && box.left < right ? box.left : undefined)
+      now.forEach((x, index) => x !== undefined && last[index] !== undefined && x > last[index]! + 1 && log.push(x - last[index]!))
+      last = now
+      requestAnimationFrame(read)
+    })
+    return log
+  })
+  const next = page.locator('#t-single [data-slot="carousel-next"]')
+  for (const expected of ['Card 1, Card 2', 'Card 2, Card 3', 'Card 3, Card 4']) {
+    await next.click()
+    await expect.poll(atStart).toBe(expected)
+  }
+  // Fast presses turn the slides during a scroll.
+  for (let count = 0; count < 6; count++) await next.click()
+  await expect.poll(atStart).toBe('Card 1, Card 2')
+  expect(await wentBack.jsonValue()).toEqual([])
+})
+
 test('a resize to other pages and back returns to the same slide', async ({ page }) => {
   const size = page.viewportSize()!
   await nextCards(page).click()

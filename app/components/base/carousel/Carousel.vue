@@ -7,7 +7,7 @@ import { useCarouselAutoplay } from './useCarouselAutoplay'
 const props = withDefaults(defineProps<{
   /** How many slides a page holds, limited to the whole slides that fit. `auto` is that limit. */
   itemsPerPage?: ItemsPerPage
-  /** `next` on the last page goes to the first one, and `prev` on the first page goes to the last one. */
+  /** The slides go round without an end. When they are too few for that, the carousel scrolls back past them. */
   repeat?: boolean
   /** Milliseconds for each page of a carousel that moves by itself. No value or `0` gives no autoplay. */
   autoplay?: number
@@ -46,6 +46,7 @@ const root = useTemplateRef<HTMLElement>('root')
 const carousel = useCarousel({
   page,
   itemsPerPage: () => props.itemsPerPage,
+  repeat: () => props.repeat,
   onUserScroll: stopPlaying,
 })
 const { pageCount } = carousel
@@ -55,7 +56,7 @@ const autoplay = useCarouselAutoplay({
   interval: () => props.autoplay,
   page: () => page.value,
   held: () => carousel.held.value,
-  onStep: () => step(1, true),
+  onStep: () => carousel.step(1, true),
 })
 
 function stopPlaying() {
@@ -68,12 +69,6 @@ const canNext = computed(() => carousel.hasMore(1)
   // One page can also go round: from the end of a slide that is wider than the carousel, back to its start.
   || (props.repeat && carousel.hasMore(-1)))
 
-function step(by: 1 | -1, repeat: boolean) {
-  const target = page.value + by
-  if (target >= 1 && target <= pageCount.value) carousel.goTo(target)
-  else if (repeat) carousel.goTo(by > 0 ? 1 : pageCount.value)
-}
-
 const { announcement, announce } = useAnnouncement()
 
 /** The focus stays on the control, so a screen reader must say what the control did. */
@@ -85,8 +80,8 @@ async function moveByControl(move: () => void) {
   if (page.value !== before) announce(t('carousel.page_of', { page: page.value, count: pageCount.value }))
 }
 // In a slide that is wider than the carousel, a control shows the rest of the slide before it leaves the page.
-const prev = () => moveByControl(() => carousel.showMore(-1) || step(-1, props.repeat))
-const next = () => moveByControl(() => carousel.showMore(1) || step(1, props.repeat))
+const prev = () => moveByControl(() => carousel.showMore(-1) || carousel.step(-1))
+const next = () => moveByControl(() => carousel.showMore(1) || carousel.step(1))
 const goTo = (target: number) => moveByControl(() => carousel.goTo(target))
 
 const controls = { page, canPrev, canNext, prev, next, goTo, playing: autoplay.playing, togglePlaying: autoplay.toggle }

@@ -12,23 +12,33 @@ let slideWidth = 100
 let viewWidth = 300
 let isRtl = false
 let reducedMotion = false
+/** With `false`, a smooth scroll starts and does not arrive. */
+let smoothArrives = true
 let scrolls: ScrollToOptions[] = []
 let resizeObservers: (() => void)[] = []
 
 const isShown = (el: Element) => (el as HTMLElement).style.display !== 'none'
+/** The slides that show, in the order of CSS `order`. */
+const laidOut = (viewport: Element) => (Array.from(viewport.children) as HTMLElement[]).filter(isShown).sort((a, b) => Number(a.style.order) - Number(b.style.order))
 
-/** The test DOM has no layout. These give one: slides of `slideWidth` in a row, in a viewport of `viewWidth`. */
+const rowWidth = (slides: HTMLElement[]) => slides.reduce((sum, slide) => sum + slide.offsetWidth, 0)
+
+/**
+ * The test DOM has no layout. These give one: slides in a row, in a viewport of `viewWidth`. A slide has the
+ * width in its style, or `slideWidth`.
+ */
 const layout: Record<string, (this: HTMLElement) => number> = {
   clientWidth: () => viewWidth,
   offsetWidth() {
-    return isShown(this) ? slideWidth : 0
+    return isShown(this) ? pixels(this.style.width) || slideWidth : 0
   },
   offsetLeft() {
-    const index = Array.from(this.parentElement!.children).filter(isShown).indexOf(this)
-    return isRtl ? viewWidth - (index + 1) * slideWidth : index * slideWidth
+    const slides = laidOut(this.parentElement!)
+    const start = rowWidth(slides.slice(0, slides.indexOf(this)))
+    return isRtl ? viewWidth - start - this.offsetWidth : start
   },
   scrollWidth() {
-    return Math.max(viewWidth, Array.from(this.children).filter(isShown).length * slideWidth)
+    return Math.max(viewWidth, rowWidth(laidOut(this)))
   },
 }
 
@@ -39,6 +49,7 @@ beforeEach(() => {
   viewWidth = 300
   isRtl = false
   reducedMotion = false
+  smoothArrives = true
   scrolls = []
   resizeObservers = []
   vi.stubGlobal('ResizeObserver', class {
@@ -52,8 +63,9 @@ beforeEach(() => {
   })
   for (const [name, get] of Object.entries(layout)) vi.spyOn(HTMLElement.prototype, name as 'clientWidth', 'get').mockImplementation(get)
   vi.spyOn(HTMLElement.prototype, 'scrollTo').mockImplementation(function (this: HTMLElement, options?: ScrollToOptions | number) {
+    const { left, behavior } = options as ScrollToOptions
     scrolls.push(options as ScrollToOptions)
-    this.scrollLeft = (options as ScrollToOptions).left!
+    if (smoothArrives || behavior === 'instant') this.scrollLeft = left!
   })
   const realMatchMedia = window.matchMedia.bind(window)
   vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
@@ -106,8 +118,8 @@ async function mountCarousel(props: Record<string, unknown> = {}, count = 7) {
       await wrapper.setData(data)
       await flushPromises()
     },
-    press: async (name: string) => {
-      await slot(name).trigger('click')
+    press: async (name: string, index = 0) => {
+      await wrapper.findAll(`[data-slot="carousel-${name}"]`)[index]!.trigger('click')
       await flushPromises()
     },
     /** The user scrolls the element to an offset, and the scroll stops there. */
@@ -163,6 +175,18 @@ describe('pages', () => {
     expect(state()).toBe('3/3 true true')
     await press('next')
     expect(state()).toBe('1/3 true true')
+  })
+
+  it('scrolls back past the slides with `repeat` when they are too few to go round', async () => {
+    // 350 of 400 show, so slide 2 cannot reach the start with slide 1 after slide 4.
+    viewWidth = 350
+    const { state, press, viewport } = await mountCarousel({ repeat: true }, 4)
+    expect(state()).toBe('1/2 true true')
+    await press('next')
+    expect(viewport.element.scrollLeft).toBe(50)
+    await press('next')
+    expect(state()).toBe('1/2 true true')
+    expect(viewport.element.scrollLeft).toBe(0)
   })
 
   it('has no move when all slides show', async () => {
@@ -289,6 +313,7 @@ describe('changes of the slides and the size', () => {
   it('returns to the same slide after a resize and back', async () => {
     const { state, press, scroll, viewport } = await mountCarousel()
     await press('next')
+    await scroll(300)
     // A resize scrolls the element before its observer runs. `settle` then measures first.
     viewWidth = 200
     await scroll(390)
@@ -361,6 +386,32 @@ describe('scroll', () => {
     expect(state()).toBe('2/3 true true')
     // The browser can stop beside a page, for example when the focus moves.
     expect(viewport.element.scrollLeft).toBe(300)
+  })
+
+  it('does not take the `scrollend` of the last move for the end of the next one', async () => {
+    vi.useFakeTimers()
+    const { state, press, viewport, scroll } = await mountCarousel()
+    await press('next')
+    smoothArrives = false
+    // The first scroll is at its end, but its `scrollend` comes after this press.
+    await press('next')
+    viewport.element.dispatchEvent(new Event('scrollend'))
+    await vi.advanceTimersByTimeAsync(100)
+    viewport.element.scrollLeft = 350
+    viewport.element.dispatchEvent(new Event('scroll'))
+    await vi.advanceTimersByTimeAsync(200)
+    expect(state()).toBe('3/3 true false')
+    await scroll(400)
+    expect(state()).toBe('3/3 true false')
+  })
+
+  it('follows a wheel that stops a move at once', async () => {
+    const { state, press, viewport, scroll } = await mountCarousel()
+    smoothArrives = false
+    await press('next')
+    viewport.element.dispatchEvent(new WheelEvent('wheel', { deltaX: -100 }))
+    await scroll(0)
+    expect(state()).toBe('1/3 false true')
   })
 
   it('waits for the finger to lift', async () => {
@@ -471,6 +522,312 @@ describe('scroll', () => {
   })
 })
 
+describe('`repeat`: slides that go round', () => {
+  async function mountRing(props: Record<string, unknown> = {}, count = 7) {
+    const mounted = await mountCarousel({ repeat: true, itemsPerPage: 1, ...props }, count)
+    /** The numbers of the slides in view, from the leading edge. */
+    const shown = () => {
+      const { element } = mounted.viewport
+      const from = element.scrollLeft
+      const inView = laidOut(element).filter(({ offsetLeft, offsetWidth }) => offsetLeft + offsetWidth > from && offsetLeft < from + viewWidth)
+      return inView.map(slide => slide.textContent!.trim()).join(' ')
+    }
+    /** The scroll of the last move stops. */
+    const end = () => mounted.scroll(scrolls.at(-1)!.left!)
+    return { ...mounted, shown, end }
+  }
+
+  it('has a page for each slide, and always a next slide to scroll to', async () => {
+    const { state, shown, press, end, viewport } = await mountRing()
+    const seen = [`${shown()} ${state()}`]
+    for (let count = 0; count < 8; count++) {
+      await press('next')
+      // The move itself never goes back.
+      expect(scrolls.at(-1)).toMatchObject({ behavior: 'smooth' })
+      await end()
+      expect(viewport.element.scrollLeft).toBeGreaterThan(0)
+      expect(viewport.element.scrollLeft).toBeLessThan(400)
+      seen.push(`${shown()} ${state()}`)
+    }
+    expect(seen).toEqual([
+      '1 2 3 1/7 true true',
+      '2 3 4 2/7 true true',
+      '3 4 5 3/7 true true',
+      '4 5 6 4/7 true true',
+      '5 6 7 5/7 true true',
+      '6 7 1 6/7 true true',
+      '7 1 2 7/7 true true',
+      '1 2 3 1/7 true true',
+      '2 3 4 2/7 true true',
+    ])
+  })
+
+  it('goes back from the first slide to the last one, with the last one before it', async () => {
+    const { state, shown, press, end } = await mountRing()
+    const { left } = scrolls.at(-1)!
+    await press('prev')
+    expect(scrolls.at(-1)!.left).toBe(left! - 100)
+    await end()
+    expect(shown()).toBe('7 1 2')
+    expect(state()).toBe('7/7 true true')
+  })
+
+  it('goes round in a right-to-left carousel', async () => {
+    isRtl = true
+    const { shown, press, end } = await mountRing({ style: 'direction: rtl' })
+    await press('prev')
+    await end()
+    expect(shown()).toBe('7 1 2')
+    await press('next')
+    await end()
+    expect(shown()).toBe('1 2 3')
+  })
+
+  it('goes the same way at each press with two slides', async () => {
+    slideWidth = 300
+    const { shown, press, end } = await mountRing({}, 2)
+    const ways = []
+    for (const name of ['next', 'next', 'next', 'prev', 'prev'] as const) {
+      const before = scrolls.length
+      await press(name)
+      // A turn of the slides comes first when the next one is on the other side.
+      const moves = scrolls.slice(before).map(({ left, behavior }) => `${behavior} ${left}`)
+      await end()
+      ways.push(`${moves.join(', ')}: ${shown()}`)
+    }
+    expect(ways).toEqual([
+      'smooth 300: 2',
+      'instant 0, smooth 300: 1',
+      'instant 0, smooth 300: 2',
+      'smooth 0: 1',
+      'instant 300, smooth 0: 2',
+    ])
+  })
+
+  it('goes round without animation, with two slides', async () => {
+    slideWidth = 300
+    reducedMotion = true
+    const { shown, state, press } = await mountRing({}, 2)
+    const seen = []
+    for (const name of ['prev', 'prev', 'next', 'next', 'next'] as const) {
+      await press(name)
+      seen.push(`${shown()}: ${state()}`)
+    }
+    expect(seen).toEqual(['2: 2/2 true true', '1: 1/2 true true', '2: 2/2 true true', '1: 1/2 true true', '2: 2/2 true true'])
+  })
+
+  it('takes the short way to a page', async () => {
+    const { press, shown, end } = await mountRing()
+    const { left } = scrolls.at(-1)!
+    await press('indicator', 5)
+    // Two slides back, and not five forward.
+    expect(scrolls.at(-1)!.left).toBe(left! - 200)
+    await end()
+    expect(shown()).toBe('6 7 1')
+  })
+
+  it('goes the way of two presses in one tick', async () => {
+    slideWidth = 300
+    const { slot, press, shown } = await mountRing({}, 3)
+    const { left } = scrolls.at(-1)!
+    slot('next').trigger('click')
+    await press('next')
+    expect(shown()).toBe('3')
+    // Slide 3 is after slide 1, and not before it.
+    expect(scrolls.slice(-2)).toEqual([{ left: left! - 300, behavior: 'instant' }, { left: left! + 300, behavior: 'smooth' }])
+  })
+
+  it('goes back a little, and not round, when the user scrolls past the next page before a press', async () => {
+    const { press, viewport } = await mountRing()
+    const { left } = scrolls.at(-1)!
+    viewport.element.scrollLeft = left! + 150
+    viewport.element.dispatchEvent(new Event('scroll'))
+    await press('next')
+    expect(scrolls.at(-1)).toEqual({ left: left! + 100, behavior: 'smooth' })
+  })
+
+  it('does not take the `scrollend` of a turn for the end of the move', async () => {
+    slideWidth = 300
+    const { state, press, viewport } = await mountRing({}, 2)
+    await press('next')
+    smoothArrives = false
+    // The `scrollend` of the press before.
+    viewport.element.dispatchEvent(new Event('scrollend'))
+    await press('next')
+    expect(viewport.element.scrollLeft).toBe(0)
+    const before = scrolls.length
+    viewport.element.dispatchEvent(new Event('scrollend'))
+    await flushPromises()
+    expect(state()).toBe('1/2 true true')
+    expect(scrolls).toHaveLength(before)
+  })
+
+  it('does not take the `scrollend` of a turn at rest for the end of the next move', async () => {
+    const { state, press, viewport } = await mountRing()
+    smoothArrives = false
+    await press('next')
+    const before = viewport.element.scrollLeft
+    viewport.element.scrollLeft += 100
+    // The carousel rests, and the slides turn. The next press comes before the `scrollend` of that turn.
+    viewport.element.dispatchEvent(new Event('scrollend'))
+    await flushPromises()
+    expect(viewport.element.scrollLeft).toBe(before)
+    await press('next')
+    viewport.element.dispatchEvent(new Event('scrollend'))
+    await flushPromises()
+    expect(state()).toBe('3/7 true true')
+  })
+
+  it('continues to a page that is too far for one move', async () => {
+    // 4 slides in a ring of 400, and a scroll of 100: each move is one slide at most.
+    const { press, state, shown, end } = await mountRing({}, 4)
+    await press('indicator', 2)
+    expect(state()).toBe('3/4 true true')
+    await end()
+    await end()
+    expect(shown()).toBe('3 4 1')
+    expect(state()).toBe('3/4 true true')
+  })
+
+  it('continues a far move when the user scrolls the page with a trackpad', async () => {
+    const { press, state, shown, viewport, end } = await mountRing({}, 4)
+    await press('indicator', 2)
+    // The fingers never go exactly up or down.
+    viewport.element.dispatchEvent(new WheelEvent('wheel', { deltaX: 1, deltaY: 40 }))
+    await end()
+    await end()
+    expect(shown()).toBe('3 4 1')
+    expect(state()).toBe('3/4 true true')
+  })
+
+  it('follows a user who scrolls during a move that is too far for one', async () => {
+    vi.useFakeTimers()
+    const { press, state, shown, scroll } = await mountRing({}, 4)
+    await press('indicator', 2)
+    await scroll(10)
+    // No `scroll` event follows, so the user stopped the move.
+    await vi.advanceTimersByTimeAsync(200)
+    expect(shown()).toBe('1 2 3')
+    expect(state()).toBe('1/4 true true')
+  })
+
+  it('goes round in one drag', async () => {
+    const { state, shown, viewport } = await mountRing()
+    viewport.element.dispatchEvent(pointer('pointerdown', 0))
+    const seen = []
+    for (let x = 100; x <= 900; x += 100) {
+      window.dispatchEvent(pointer('pointermove', x))
+      seen.push(shown())
+    }
+    window.dispatchEvent(pointer('pointerup', 900))
+    await flushPromises()
+    expect(seen).toEqual(['7 1 2', '6 7 1', '5 6 7', '4 5 6', '3 4 5', '2 3 4', '1 2 3', '7 1 2', '6 7 1'])
+    expect(state()).toBe('6/7 true true')
+  })
+
+  it('leaves its page after a short drag past the last slide', async () => {
+    const { state, drag } = await mountRing({ page: 7 })
+    await drag(200, 160)
+    expect(state()).toBe('1/7 true true')
+    await drag(160, 200)
+    expect(state()).toBe('7/7 true true')
+  })
+
+  it('goes the way of a short drag that turns the slides, also when the other way is shorter', async () => {
+    slideWidth = 300
+    const { state, drag, viewport } = await mountRing({}, 2)
+    ;(viewport.element.lastElementChild as HTMLElement).style.width = '600px'
+    await resize(300)
+    smoothArrives = false
+    await drag(100, 160)
+    expect(state()).toBe('2/2 true true')
+    // Slide 2 starts 540 back, or 360 on.
+    expect(scrolls.at(-1)).toEqual({ left: viewport.element.scrollLeft - 540, behavior: 'smooth' })
+  })
+
+  it('goes the way of a short drag that stops a move the other way round', async () => {
+    slideWidth = 300
+    const { state, press, drag, viewport } = await mountRing({}, 3)
+    ;(viewport.element.lastElementChild as HTMLElement).style.width = '600px'
+    await resize(300)
+    smoothArrives = false
+    await press('next')
+    await press('next')
+    viewport.element.scrollLeft += 100
+    await drag(100, 160)
+    expect(state()).toBe('3/3 true true')
+    // Slide 3 starts 640 back, or 560 on, where the two presses go.
+    expect(scrolls.at(-1)).toEqual({ left: viewport.element.scrollLeft - 640, behavior: 'smooth' })
+  })
+
+  it('keeps its slide in view when the slides change', async () => {
+    const { set, shown, state } = await mountRing({ page: 6 })
+    await set({ ids: [0, 1, 2, 3, 4, 5, 6, 7, 8] })
+    expect(shown()).toBe('6 7 8')
+    expect(state()).toBe('7/9 true true')
+    await set({ hidden: 7 })
+    await resize(300)
+    expect(shown()).toBe('6 8 0')
+    await set({ ids: [6, 1] })
+    expect(shown()).toBe('6 1')
+    expect(state()).toBe('1/1 false false')
+  })
+
+  it('keeps the slides in view when one comes during a drag or a scroll of the user', async () => {
+    const { set, shown, viewport, end } = await mountRing()
+    // Slide 7 is before slide 1 now, so slide 8 comes between them.
+    viewport.element.dispatchEvent(pointer('pointerdown', 100))
+    window.dispatchEvent(pointer('pointermove', 90))
+    expect(shown()).toBe('1 2 3 4')
+    await set({ ids: [1, 2, 3, 4, 5, 6, 7, 8] })
+    expect(shown()).toBe('1 2 3 4')
+    window.dispatchEvent(pointer('pointermove', 80))
+    expect(shown()).toBe('1 2 3 4')
+    window.dispatchEvent(pointer('pointerup', 80))
+    await flushPromises()
+    await end()
+    expect(shown()).toBe('1 2 3')
+    viewport.element.scrollLeft += 10
+    viewport.element.dispatchEvent(new Event('scroll'))
+    await set({ ids: [1, 2, 3, 4, 5, 6, 7, 8, 9] })
+    expect(shown()).toBe('1 2 3 4')
+  })
+
+  it('has slides on both sides when `repeat` comes later', async () => {
+    slideWidth = 300
+    const { set, shown, viewport } = await mountRing({ repeat: false }, 4)
+    expect(viewport.element.scrollLeft).toBe(0)
+    await set({ props: { repeat: true, itemsPerPage: 1 } })
+    expect(viewport.element.scrollLeft).toBeGreaterThan(0)
+    expect(viewport.element.scrollLeft).toBeLessThan(900)
+    expect(shown()).toBe('1')
+  })
+
+  it('puts the slides back in their order without `repeat`', async () => {
+    const { set, shown, viewport } = await mountRing({ page: 6 })
+    expect(laidOut(viewport.element)[0]!.textContent!.trim()).not.toBe('1')
+    await set({ props: { repeat: false } })
+    expect(laidOut(viewport.element).every(slide => !slide.style.order)).toBe(true)
+    expect(shown()).toBe('5 6 7')
+  })
+
+  it('stays at the same part of a slide that is wider than the carousel when the size changes', async () => {
+    viewWidth = 60
+    const { press, viewport, end } = await mountRing()
+    const start = viewport.element.scrollLeft
+    expect(start % 100).toBe(0)
+    slideWidth = 120
+    await resize(60)
+    expect(viewport.element.scrollLeft % 120).toBe(0)
+    await press('next')
+    await end()
+    expect(viewport.element.scrollLeft % 120).toBe(60)
+    slideWidth = 200
+    await resize(60)
+    expect(viewport.element.scrollLeft % 200).toBe(60)
+  })
+})
+
 describe('mouse drag', () => {
   it('goes to the next page after a short drag, and back after a shorter one', async () => {
     const { state, drag, viewport } = await mountCarousel()
@@ -481,6 +838,15 @@ describe('mouse drag', () => {
     expect(state()).toBe('2/3 true true')
     await drag(150, 200)
     expect(state()).toBe('1/3 false true')
+  })
+
+  it('does not take the `scrollend` of the drag for the end of the move after it', async () => {
+    const { state, drag, viewport } = await mountCarousel()
+    smoothArrives = false
+    await drag(200, 150)
+    viewport.element.dispatchEvent(new Event('scrollend'))
+    await flushPromises()
+    expect(state()).toBe('2/3 true true')
   })
 
   it('goes to the nearest page after a long drag', async () => {
@@ -523,7 +889,7 @@ describe('mouse drag', () => {
   it('turns snap off until the scroll after the drag has stopped', async () => {
     const { drag, scroll, viewport } = await mountCarousel()
     // The real scroll takes time, so the element is not there yet.
-    vi.mocked(HTMLElement.prototype.scrollTo).mockImplementation(() => {})
+    smoothArrives = false
     await drag(200, 150)
     expect(viewport.element.style.scrollSnapType).toBe('none')
     await scroll(300)

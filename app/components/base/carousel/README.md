@@ -86,9 +86,31 @@ nearest one that does. When the parent does not take a new page, the carousel sc
 ## The two ends
 
 At the start of the first page and at the end of the last one, the button for that direction is
-`aria-disabled`. It keeps the focus, and a press does nothing. With `repeat`, `next` on the last page
-goes to the first one, and `prev` on the first page goes to the last one. When the only page is a slide
-that is wider than the carousel, `next` goes from its end back to its start.
+`aria-disabled`. It keeps the focus, and a press does nothing.
+
+With `repeat`, the slides go round without an end. The first slide comes after the last one, for the
+buttons, the keys, a drag, a touch and the autoplay:
+
+```html
+<Carousel aria-label="Photos" repeat>
+  <!-- parts -->
+</Carousel>
+```
+
+The last page then also shows the first slides. With `:items-per-page="1"` there is one page for each slide.
+
+This needs enough slides: the ones out of view must make room for the next page. Two slides are enough when
+each one fills the carousel. With fewer, `next` on the last page scrolls back past all slides to the
+first one, and `prev` on the first page goes to the last one. When the only page is a slide that is wider
+than the carousel, `next` goes from its end back to its start.
+
+The padding of the viewport is no room. A carousel with a padding that grows with the screen can go round on a
+laptop and scroll back on a very wide screen.
+
+A swipe and a wheel need room for a page on each side, because the slides change places only when that scroll
+stops. One long swipe can therefore stop before it goes round, and the next one goes on. With two slides that
+fill the carousel, a swipe stops at one end. The buttons, the keys and a mouse drag still go round. Three such
+slides are enough for a swipe.
 
 ## Your own controls
 
@@ -112,8 +134,8 @@ The slot of `Carousel` gives the state and the functions, for a control that no 
 
 ## Autoplay
 
-`autoplay` is the time for each page, in milliseconds. It goes round at the end, with or without
-`repeat`. Always render a `CarouselPlayToggle` with it: content that moves for more than five seconds
+`autoplay` is the time for each page, in milliseconds. After the last page it goes to the first
+one, with or without `repeat`. Always render a `CarouselPlayToggle` with it: content that moves for more than five seconds
 needs a control that stops it (WCAG 2.2.2). Put it before the slides, so the keyboard reaches it first.
 
 ```vue
@@ -147,7 +169,7 @@ It does not start by itself when the user prefers reduced motion. The control st
 | --- | --- | --- | --- |
 | `page` | `number` | `1` | The current page, from 1. Use with `v-model:page`. |
 | `itemsPerPage` | `number \| 'auto'` | `'auto'` | How many slides a page holds, limited to the whole slides that fit. `auto` is that limit. |
-| `repeat` | `boolean` | `false` | `prev` and `next` go round at the two ends. |
+| `repeat` | `boolean` | `false` | The slides go round without an end. When they are too few for that, `prev` and `next` scroll back past them. |
 | `autoplay` | `number` | — | Milliseconds for each page. No value or `0` gives no autoplay. |
 
 #### Events
@@ -241,7 +263,7 @@ at the padding.
 
 - **The text of a slide cannot be selected with the mouse,** because the mouse drags. A field in a
   slide keeps its own selection, and an element with `draggable="true"` keeps its own drag.
-- **`repeat` is not an endless loop.** The carousel scrolls back past all slides.
+- **`repeat` sets CSS `order` on the slides.** Do not set it yourself.
 - **A border at the edge of a full-width slide can be cut.** The browser scrolls by whole
   pixels. When the width of the slide is not a whole number, as `w-full` can give, the slide
   can be half a pixel out, and the viewport cuts what is at its edge. Put 1px of padding on

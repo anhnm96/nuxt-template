@@ -5,7 +5,7 @@ import { nearestPage, pageAfterDrag, pageOfSlide, showsSlide, toPages } from './
 function row(sizes: number[], gap = 0) {
   let start = 0
   return sizes.map((size) => {
-    const box = { rest: start, end: start + size }
+    const box = { start, rest: start, end: start + size }
     start += size + gap
     return box
   })
@@ -13,7 +13,7 @@ function row(sizes: number[], gap = 0) {
 
 function pagesOf(sizes: number[], view: number, itemsPerPage: ItemsPerPage, gap = 0) {
   const slides = row(sizes, gap)
-  return toPages(slides, itemsPerPage, { maxOffset: Math.max(0, slides.at(-1)!.end - view), visibleEnd: view })
+  return toPages(slides, itemsPerPage, { maxOffset: Math.max(0, slides.at(-1)!.end - view), width: view, visibleEnd: view })
 }
 
 const seven = Array.from<number>({ length: 7 }).fill(100)
@@ -48,7 +48,7 @@ describe('toPages', () => {
     // All slides show.
     expect(pagesOf(seven, 700, 1)).toHaveLength(1)
     // The browser rounds the start of a slide and the end of the scroll, so the same place can differ by 1px.
-    expect(toPages(row([166, 167, 166, 167]), 1, { maxOffset: 167, visibleEnd: 499 })).toHaveLength(2)
+    expect(toPages(row([166, 167, 166, 167]), 1, { maxOffset: 167, width: 499, visibleEnd: 499 })).toHaveLength(2)
   })
 
   it('takes a fixed number, at least 1 and at most the slides that fit', () => {
@@ -58,7 +58,7 @@ describe('toPages', () => {
   })
 
   it('has no page without slides', () => {
-    expect(toPages([], 'auto', { maxOffset: 0, visibleEnd: 300 })).toEqual([])
+    expect(toPages([], 'auto', { maxOffset: 0, width: 300, visibleEnd: 300 })).toEqual([])
   })
 })
 
@@ -83,7 +83,7 @@ it('finds the page where a drag ends', () => {
 })
 
 it('knows the slides that a page shows whole', () => {
-  const view = { maxOffset: 400, visibleEnd: 300 }
+  const view = { maxOffset: 400, width: 300, visibleEnd: 300 }
   const last = pagesOf(seven, 300, 'auto').at(-1)!
   // The last page starts with slide 6, and also shows 4 and 5.
   expect(row(seven).map(slide => showsSlide(last, slide, view))).toEqual([false, false, false, false, true, true, true])
