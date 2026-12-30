@@ -193,7 +193,7 @@ describe('menu — the roving tabindex', () => {
     /**
      * Otherwise the Menu opens with focus still outside it, and the Host handles `Escape`
      * on an element that never receives a keypress — so a keyboard user cannot dismiss it.
-     * Reachable in `pages/group.vue`: a deepest-level row with live descendants disables
+     * Reachable in `pages/group/index.vue`: a deepest-level row with live descendants disables
      * both of its items. The Calendar panels take the same fallback (ADR-0005).
      */
     mountMenu(() => [

@@ -1,4 +1,4 @@
-import type { ListOption, UseOptionListReturn } from '~/composables/useOptionList'
+import type { ListOption, UseOptionListReturn } from '~/composables/list/useOptionList'
 
 /** The Key of the select-all Row. A symbol, so it is never the Key of an Option. */
 const SELECT_ALL_KEY = Symbol('select-all')

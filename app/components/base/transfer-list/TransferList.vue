@@ -1,12 +1,12 @@
 <script lang="ts">
-import type { OptionAccessor } from '~/composables/useOptionList'
+import type { OptionAccessor } from '~/composables/list/useOptionList'
 </script>
 
 <script setup lang="ts" generic="I, K extends Key = Key">
 import type { ListboxIndicator } from '../listbox/ListboxView.vue'
 import type { TransferEmptySlotProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListMode, TransferListSide, TransferOption, TransferPaneVirtual, TransferVirtualProp } from './types'
 import Button from '~/components/base/button/Button.vue'
-import { readAccessor, readKey } from '~/composables/useOptionList'
+import { readAccessor, readKey } from '~/composables/list/useOptionList'
 import { DEFAULT_HEIGHTS } from '../listbox/useVirtualRows'
 import TransferListPane from './TransferListPane.vue'
 import { TRANSFER_ICONS } from './types'

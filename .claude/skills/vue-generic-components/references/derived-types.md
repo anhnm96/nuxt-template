@@ -158,7 +158,7 @@ exported and referenced by name:
 <script lang="ts">
 // `OptionTypeOf` and `OptionAccessor` live in a .ts module, because the `generic`
 // attribute and this block both need them.
-import type { OptionAccessor, OptionTypeOf } from '~/composables/useOptionList'
+import type { OptionAccessor, OptionTypeOf } from '~/composables/list/useOptionList'
 
 export interface SelectProps<
   I extends Record<string, any>,

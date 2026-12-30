@@ -1,2 +1,2 @@
 export const PAGE_SIZE_DEFAULT_VALUE = 20
-export const PAGE_SIZE_OPTIONS = [10, 20, 100] as const
+export const PAGE_SIZE_OPTIONS: readonly number[] = [10, 20, 100]

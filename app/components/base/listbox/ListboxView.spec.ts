@@ -1,6 +1,6 @@
 import type { ListboxContext } from './context'
 import type { ListboxIndicator } from './ListboxView.vue'
-import type { ListGroup, ListOption } from '~/composables/useOptionList'
+import type { ListGroup, ListOption } from '~/composables/list/useOptionList'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import Select from '~/components/base/select/Select.vue'

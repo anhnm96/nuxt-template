@@ -58,7 +58,7 @@ snaps to its minimum, the other side gives only the pointer distance, the total 
 100, and the result is thrown away. There, a collapsed Panel opens only after a drag of its full
 minimum. `adjust` retries once with the size the Panel needs, so the other side gives exactly
 that. If the other side cannot, the Panel stays collapsed. Do not remove the retry to "match
-reka-ui": the tests in `splitterLayout.test.ts` under "collapse by pointer" fail without it.
+reka-ui": the tests in `splitterLayout.spec.ts` under "collapse by pointer" fail without it.
 
 A keyboard step does not use the halfway point, because a step smaller than half the minimum
 would never pass it. One step collapses a Panel at its minimum, and opens a collapsed Panel at

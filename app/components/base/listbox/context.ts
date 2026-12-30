@@ -1,5 +1,5 @@
 import type { VirtualProp } from './useVirtualRows'
-import type { ListOption, ScrollToIndex } from '~/composables/useOptionList'
+import type { ListOption, ScrollToIndex } from '~/composables/list/useOptionList'
 
 /** The part of a Row that a click reached. See `onOptionSelect`. */
 export type ListboxClickPart = 'row' | 'check'

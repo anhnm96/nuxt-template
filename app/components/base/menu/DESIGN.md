@@ -14,7 +14,7 @@ model) and [ADR-0005](../../../../docs/adr/0005-calendar-uses-roving-tabindex.md
 
 Replace PrimeVue's `Listbox` and `ContextMenu` at the nine places this app uses them: eight
 popover lists in `Tiptap.vue` and `InsertTableToolbar.vue`, and the tree context menu in
-`pages/group.vue`.
+`pages/group/index.vue`.
 
 Those nine set the ceiling. Five of the eight popovers report a value the editor owns —
 font family, font size, alignment, ordered-list style, unordered-list style — and apply it
@@ -208,7 +208,7 @@ the arrows still work from it, and jumping to the top of the Menu would be worse
 
 ### When no item can hold focus
 
-Every item disabled is a reachable state, not a theoretical one: in `pages/group.vue` a
+Every item disabled is a reachable state, not a theoretical one: in `pages/group/index.vue` a
 deepest-level row with live descendants disables both of its items. The Menu then takes the
 tab stop itself, which is the fallback the Calendar panels already use (ADR-0005).
 

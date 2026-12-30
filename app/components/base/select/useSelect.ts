@@ -1,6 +1,6 @@
 import type { MaybeRefOrGetter, Ref } from 'vue'
-import type { UseListEndOptions } from '~/composables/useListEnd'
-import type { ListOption, UseOptionListOptions } from '~/composables/useOptionList'
+import type { UseListEndOptions } from '~/composables/list/useListEnd'
+import type { ListOption, UseOptionListOptions } from '~/composables/list/useOptionList'
 import { selectAllRow, syntheticRow, useSelectAll } from '~/components/base/listbox/useSelectAll'
 
 /**

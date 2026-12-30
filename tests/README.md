@@ -11,6 +11,7 @@ This page tells how to check a change in this repo. It also lists the traps that
 
 ## Vitest
 
+- **Name each spec `*.spec.ts`,** and not `*.test.ts`.
 - **Run one Vitest process at a time.** Two at once use the same Nuxt Content SQLite file, and one stops with
   `no such table: _content_info`. Give all paths to one `vitest run`, which runs the files in parallel.
 - **Do not trust a run that lost a worker** (exit code 134). It does not report the specs of that worker.

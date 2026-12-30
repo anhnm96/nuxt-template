@@ -1,6 +1,6 @@
 import type { Ref, ShallowRef } from 'vue'
 import type { ListboxClickPart } from './context'
-import type { ListOption, UseOptionListReturn } from '~/composables/useOptionList'
+import type { ListOption, UseOptionListReturn } from '~/composables/list/useOptionList'
 
 export interface UseInlineListboxOptions<T> {
   list: UseOptionListReturn<T>

@@ -51,7 +51,7 @@ export function rewriteDocsHref(href: string, fromDir: string): string | null | 
   if (adr) return `/docs/reference/adr/${adr[1]}${hash}`
 
   // A link to a composable source file points at its page, when it has one.
-  const composable = path.match(/(?:^|\/)composables\/([^/]+?)(?:\.ts)?$/)
+  const composable = path.match(/(?:^|\/)composables\/(?:[^/]+\/)*([^/]+?)(?:\.ts)?$/)
   if (composable && DOCUMENTED_COMPOSABLES[composable[1]!]) {
     return `/docs/composables/${DOCUMENTED_COMPOSABLES[composable[1]!]}${hash}`
   }

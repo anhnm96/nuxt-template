@@ -107,11 +107,11 @@ export default defineNuxtConfig({
     {
       path: '~/components',
       pathPrefix: false,
-      ignore: ['**/[a-z]*.ts', '**/*.spec.ts', '**/*.md'],
+      ignore: ['**/[a-z]*.ts', '**/*.{test,spec}.ts', '**/*.md'],
     },
   ],
   imports: {
-    dirs: ['composables/*/index.{ts,js,mjs,mts}'],
+    dirs: ['composables/**'],
   },
   colorMode: {
     // preference: 'rainforest',

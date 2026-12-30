@@ -34,14 +34,14 @@ base/listbox/               shared with Select (ADR-0012)
   ListboxView.vue           role="listbox": Groups, the empty state, the first-load state
   ListboxOption.vue         role="option" (NOT a <Button>)
 
-composables/
+composables/list/
   useOptionList.ts          the option-list model, shared with Select (ADR-0012)
   useListboxOpen.ts         the open protocol, shared with Select (ADR-0012)
 ```
 
 The folder mirrors `base/select/` deliberately, and the two share their model: Items become
 Options, a Query narrows them, Groups cluster them and the Active Option moves over them, all in
-[`useOptionList`](../../../composables/useOptionList.ts). What stays here is the policy — the two
+[`useOptionList`](../../../composables/list/useOptionList.ts). What stays here is the policy — the two
 models and the rule between them, the Last Commit, Abandon, the open positions and the
 keymap. See ADR-0012 for why the boundary falls there.
 

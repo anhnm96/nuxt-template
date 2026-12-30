@@ -1,6 +1,6 @@
 import type { MaybeRefOrGetter, Ref } from 'vue'
-import type { UseListEndOptions } from '~/composables/useListEnd'
-import type { ListOption, OptionValueOf, UseOptionListOptions } from '~/composables/useOptionList'
+import type { UseListEndOptions } from '~/composables/list/useListEnd'
+import type { ListOption, OptionValueOf, UseOptionListOptions } from '~/composables/list/useOptionList'
 
 /**
  * The option-list model — Items to Options, filtering, Groups, Visible Options and the Active

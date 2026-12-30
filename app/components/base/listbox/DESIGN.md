@@ -192,7 +192,7 @@ knows where that Row is. One owner for both modes is simpler than a model that k
 Only keyboard navigation scrolls. Pointer hover calls `setActiveIndex`, which does not; the
 comment on `scrollActiveIntoView` in `useOptionList.ts` has the reason.
 
-Both modes scroll by one function, `scrollToRow` in `composables/useVirtualListScroll.ts`. A
+Both modes scroll by one function, `scrollToRow` in `composables/list/useVirtualListScroll.ts`. A
 key scrolls the smallest distance that shows the Option; an open puts the Selected Option in
 the middle of the view (see below). A Virtual List computes where the Option is.
 A list that renders every Row measures it with `rowTopIn`. Neither uses `scrollIntoView`,
@@ -210,7 +210,7 @@ The label of a Group is `position: sticky`, so an Option can be in view and unde
 `scrollToRow` takes the height of the label and keeps the Option below it, in both modes.
 
 An open puts the Selected Option in the middle of the view, below the label of its Group
-(`align: 'center'`, from `positionOnOpen` in `composables/useListboxOpen.ts`). The smallest
+(`align: 'center'`, from `positionOnOpen` in `composables/list/useListboxOpen.ts`). The smallest
 scroll would put it at the lower edge, with no Options after it to show where it is in the
 list. The keyboard keeps the smallest scroll: an Active Option in the middle of the view would
 move the list on each key. An open with no Selected Option goes to the first or the last
@@ -251,7 +251,7 @@ Group in the range, and a division for the first Option in that Group.
   would be computed here in any case.
 - **`@tanstack/vue-virtual`** is a new dependency, and most of it is for measured heights.
 
-`composables/useVirtualListScroll.ts` has the part that does not know the Rows. It reads the
+`composables/list/useVirtualListScroll.ts` has the part that does not know the Rows. It reads the
 scroll position, gives the range of the Rows near the view, and scrolls to a Row. The
 virtual `Tree` uses it too.
 
@@ -313,7 +313,7 @@ browser computes the same values.
 - **Chromium only.** The scroll and the keyboard were checked in Chromium. Safari, Firefox
   and a touch device are not checked.
 - **A fast drag of the scrollbar can show a gap for one frame.** The overscan is 4 Options on
-  each side (`VIRTUAL_LIST_OVERSCAN` in `composables/useVirtualListScroll.ts`). A host can
+  each side (`VIRTUAL_LIST_OVERSCAN` in `composables/list/useVirtualListScroll.ts`). A host can
   raise it with `:virtual="{ overscan }"`, at the cost of more Rows in the document. It counts
   Option heights, so a range that crosses Group labels holds a few Rows less.
 - **The build reads each accessor through `props`,** also without `virtual`. `props` is a proxy, and
@@ -325,7 +325,7 @@ browser computes the same values.
 ## Loading more at the end
 
 A host with `loadMore` loads the next page when the user reaches the end of the list.
-`composables/useListEnd.ts` decides; `ListboxView` and the Active Option only report.
+`composables/list/useListEnd.ts` decides; `ListboxView` and the Active Option only report.
 
 - **Three ways reach the end.** A scroll within `END_DISTANCE` of the end, which `ListboxView`
   checks on each scroll and after each render. The Active Option on the last enabled Option,
@@ -444,7 +444,7 @@ the Items. The reasons for the handle are in the
 
 ## `ListboxView`: the host contract
 
-This section is for a new host over [`useOptionList`](../../../composables/useOptionList.ts). An
+This section is for a new host over [`useOptionList`](../../../composables/list/useOptionList.ts). An
 application uses `Listbox`, `Select`, `Autocomplete` or `TransferList` instead.
 
 ```vue

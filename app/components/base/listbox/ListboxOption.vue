@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T">
 import type { ListboxIndicator } from './ListboxView.vue'
-import type { ListOption } from '~/composables/useOptionList'
+import type { ListOption } from '~/composables/list/useOptionList'
 import { injectListboxContext, REORDER_HANDLE } from './context'
 
 /**

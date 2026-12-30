@@ -34,7 +34,7 @@ base/listbox/         shared with Autocomplete (ADR-0012)
   ListboxView.vue     role="listbox": Groups, the empty state, the first-load state
   ListboxOption.vue   role="option" (NOT a <Button>)
 
-composables/
+composables/list/
   useOptionList.ts    the option-list model, shared with Autocomplete (ADR-0012)
   useListboxOpen.ts   the open protocol, shared with Autocomplete (ADR-0012)
   useActiveFollowsSearch.ts   the first match becomes the Active Option, shared with Listbox
@@ -42,7 +42,7 @@ composables/
 ```
 
 Items becoming Options, the Query narrowing them, Groups clustering them and the Active Option
-moving over them all live in [`useOptionList`](../../../composables/useOptionList.ts), which
+moving over them all live in [`useOptionList`](../../../composables/list/useOptionList.ts), which
 `Autocomplete` shares. What stays in `useSelect` is what makes a Select a Select: a Search Query
 it resets on close, `isBlocked`, the two selection modes, and the keymap. The glossary is the
 seam — Item through Visible Options and Active Option is shared; how a widget drives them is not.
@@ -363,7 +363,7 @@ Deliberate choices, so they don't get "fixed":
   for the full three-step order and what Radix does differently.
 
 The movement arithmetic lives in
-[`useListNavigation`](../../../composables/useListNavigation.ts), shared with `base/menu`
+[`useListNavigation`](../../../composables/list/useListNavigation.ts), shared with `base/menu`
 ([ADR-0009](../../../../docs/adr/0009-menus-are-menus-not-listboxes.md)). Only the algorithm
 is shared: the cursor stays in `useOptionList` as the Active Option, because this widget moves a
 virtual cursor (ADR-0001) where a Menu moves real focus. `Home` and `End` stay outside the

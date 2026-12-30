@@ -1,6 +1,6 @@
 import type { MaybeRefOrGetter, ShallowRef } from 'vue'
-import type { ListGroup, ListOption } from '~/composables/useOptionList'
-import type { ScrollAlign } from '~/composables/useVirtualListScroll'
+import type { ListGroup, ListOption } from '~/composables/list/useOptionList'
+import type { ScrollAlign } from '~/composables/list/useVirtualListScroll'
 
 /**
  * The Rows that `ListboxView` draws. In a Virtual List these are the Rendered Rows; in any other

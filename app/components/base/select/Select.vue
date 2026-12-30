@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { ButtonHTMLAttributes } from 'vue'
 import type { OptionListProps, OptionListSlots, PopupListProps, PopupListSlots, SearchFieldProps, SelectionProps } from '~/components/base/listbox/props'
-import type { ListOption, OptionAccessors, OptionModel, OptionTypeOf } from '~/composables/useOptionList'
+import type { ListOption, OptionAccessors, OptionModel, OptionTypeOf } from '~/composables/list/useOptionList'
 </script>
 
 <script setup lang="ts" generic="I extends Record<string, any>, CK extends keyof I | ((item: I) => any[]) | undefined = undefined, VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined, M extends boolean = false">

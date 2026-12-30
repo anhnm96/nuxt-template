@@ -106,7 +106,7 @@ row, so it already knows its row. The cost is one component instance per row. It
 the floating element only mounts while open — and `Tooltip` already pays it everywhere in
 this app.
 
-`pages/group.vue` kept a `contextItem` ref for a while, set from the row's `@contextmenu`
+`pages/group/index.vue` kept a `contextItem` ref for a while, set from the row's `@contextmenu`
 and read by `addItem` and `deleteItem`. That was a bug, and it is worth recording rather
 than just removing.
 
@@ -129,6 +129,6 @@ PrimeVue shape needed rather than re-syncing it.
   kind of mutation for `aria-describedby`. Worth revisiting together.
 - **Keyboard summoning needs a focusable Anchor.** `Shift`+`F10` and the context-menu key
   are bound on the Anchor, so they only fire when it or a descendant holds focus. The tree
-  rows in `pages/group.vue` carry a `tabindex` for exactly that reason. A row list long
+  rows in `pages/group/index.vue` carry a `tabindex` for exactly that reason. A row list long
   enough for one tab stop each to be tiresome wants a roving tabindex and `role="tree"`
   instead, which is the tree's job rather than this component's.

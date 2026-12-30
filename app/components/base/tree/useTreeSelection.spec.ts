@@ -1,6 +1,6 @@
 import type { TreeSelectionBehavior } from './useTreeSelection'
 import { ref } from 'vue'
-import { useOptionSelection } from '~/composables/useOptionSelection'
+import { useOptionSelection } from '~/composables/list/useOptionSelection'
 import { useTree } from './useTree'
 import { useTreeSelection } from './useTreeSelection'
 

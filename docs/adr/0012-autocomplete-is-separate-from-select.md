@@ -109,7 +109,7 @@ moment, and not by what a consumer does with each event.
 - **`autoHighlight` defaults to `!freeform`**, and highlights only on a prefix match of the
   Label. Auto-highlighting in Freeform is how `Enter` commits a suggestion the user was
   ignoring; defaulting it off there removes the trap without removing the feature.
-- **The option-list model is shared, the policy is not.** `composables/useOptionList.ts` owns
+- **The option-list model is shared, the policy is not.** `composables/list/useOptionList.ts` owns
   accessor normalization, filtering, `groups`, `visibleOptions` and the Active Option with its
   `useListNavigation` wiring. `useSelect` and `useAutocomplete` both build on it and keep what
   makes them different: who owns the Query, when the popup may open, and the keymap. The seam
@@ -130,7 +130,7 @@ moment, and not by what a consumer does with each event.
   consumer with a server search does not have to tell a search from the echo of a Label.
 - **The listbox view and the open protocol are shared too, on the same side of the seam.**
   `base/listbox/` draws the Groups, the Options and the empty and first-load states for both
-  hosts. `composables/useListboxOpen.ts` holds where the Active Option starts when the popup
+  hosts. `composables/list/useListboxOpen.ts` holds where the Active Option starts when the popup
   opens and how it stays valid while the list changes. Neither holds policy. `ListboxView` takes
   what it draws as props, and the live state of a Row from a context.
   `useListboxOpen` takes each host's answers as options: whether the popup may open, where an
@@ -140,7 +140,7 @@ moment, and not by what a consumer does with each event.
   each component `extends` them. A shared description is not a shared mode: `multiple` is not in the
   part that an Autocomplete takes.
 - **`playground/select-types.vue` and `playground/autocomplete-types.vue` guard the generics at
-  real call sites.** The accessor types are declared once, in `composables/useOptionList.ts`,
+  real call sites.** The accessor types are declared once, in `composables/list/useOptionList.ts`,
   so both pages check the same inference through two different components. Their
   `@vue-expect-error` directives fail the build if the inference loosens.
 

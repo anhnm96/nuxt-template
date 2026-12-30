@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { OptionListProps, OptionListSlots, SearchFieldProps, SelectionProps } from './props'
-import type { OptionAccessors, OptionModel, OptionTypeOf } from '~/composables/useOptionList'
+import type { OptionAccessors, OptionModel, OptionTypeOf } from '~/composables/list/useOptionList'
 </script>
 
 <script setup lang="ts" generic="I extends Record<string, any>, CK extends keyof I | ((item: I) => any[]) | undefined = undefined, VK extends keyof OptionTypeOf<I, CK> | ((item: OptionTypeOf<I, CK>) => any) | undefined = undefined, M extends boolean = false">

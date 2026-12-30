@@ -1,6 +1,6 @@
 import type { MaybeRefOrGetter, Ref } from 'vue'
-import type { OptionAccessor, OptionAccessors } from '~/composables/useOptionList'
-import { createQueryMatcher, createWarnOnce, mapKeyByValue, objectKeyWarning, readAccessor, readKey, resolveKeyOfValue } from '~/composables/useOptionList'
+import type { OptionAccessor, OptionAccessors } from '~/composables/list/useOptionList'
+import { createQueryMatcher, createWarnOnce, mapKeyByValue, objectKeyWarning, readAccessor, readKey, resolveKeyOfValue } from '~/composables/list/useOptionList'
 
 /**
  * The Tree model: Items normalised into Nodes, the Expanded state, the Visible Nodes and the

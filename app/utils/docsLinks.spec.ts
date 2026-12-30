@@ -40,15 +40,15 @@ describe('rewriteDocsHref', () => {
   })
 
   it('sends a documented composable source file to its page', () => {
-    expect(rewriteDocsHref('../../../composables/useOptionList.ts', from)).toBe('/docs/composables/use-option-list')
-    expect(rewriteDocsHref('../../../composables/useListNavigation', from)).toBe('/docs/composables/use-list-navigation')
+    expect(rewriteDocsHref('../../../composables/list/useOptionList.ts', from)).toBe('/docs/composables/use-option-list')
+    expect(rewriteDocsHref('../../../composables/list/useListNavigation', from)).toBe('/docs/composables/use-list-navigation')
   })
 
   it('sends every documented composable to its own page', () => {
     expect(rewriteDocsHref('../../../composables/useCheckbox.ts', from)).toBe('/docs/composables/use-checkbox')
     expect(rewriteDocsHref('../../../composables/useIntervalValue.ts', from)).toBe('/docs/composables/use-interval-value')
     expect(rewriteDocsHref('../../../composables/usePointerDrag.ts', from)).toBe('/docs/composables/use-pointer-drag')
-    expect(rewriteDocsHref('../../../composables/useListboxOpen.ts', from)).toBe('/docs/composables/use-listbox-open')
+    expect(rewriteDocsHref('../../../composables/list/useListboxOpen.ts', from)).toBe('/docs/composables/use-listbox-open')
     expect(rewriteDocsHref('../../../composables/useParentAnchor.ts', from)).toBe('/docs/composables/use-parent-anchor')
   })
 

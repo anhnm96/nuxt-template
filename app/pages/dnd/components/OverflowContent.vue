@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import type { Item } from './items'
 import DragList from '~/components/base/dnd/DragList.vue'
+import { useDragRecorder } from '../composables/useDragRecorder'
 import { createItems } from './items'
 
 const props = withDefaults(defineProps<{ length?: number }>(), {

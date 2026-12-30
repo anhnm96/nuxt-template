@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { RowHeights } from './useVirtualRows'
-import type { ListGroup, ListOption } from '~/composables/useOptionList'
-import type { ScrollAlign } from '~/composables/useVirtualListScroll'
+import type { ListGroup, ListOption } from '~/composables/list/useOptionList'
+import type { ScrollAlign } from '~/composables/list/useVirtualListScroll'
 import { injectListboxContext } from './context'
 import ListboxOption from './ListboxOption.vue'
 import { loadReorderRows, reorderRowsComponent } from './reorderRows'
@@ -26,8 +26,6 @@ export type ListboxState = 'loading' | 'options' | 'empty'
  * `none` is for a list whose Rows are actions: a Row has no `aria-selected` and no indicator.
  */
 export type ListboxIndicator = 'tick' | 'checkbox' | 'none'
-
-defineOptions({ inheritAttrs: false })
 
 const props = defineProps<{
   /** The listbox id. The host's control names it in `aria-controls`. */
@@ -230,7 +228,6 @@ watch(() => canLoadMore?.value, ready => ready && checkEnd(false), { flush: 'pos
     :aria-busy="state === 'loading' || loadingMore || undefined"
     :data-virtual="heights ? '' : undefined"
     data-slot="listbox"
-    v-bind="$attrs"
   >
     <!-- Inside the listbox, so a list that has the focus keeps it when a refetch empties the Options. -->
     <!-- loading -->

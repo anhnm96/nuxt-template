@@ -13,7 +13,7 @@
  *   node scripts/check-composable-docs.mjs            # every page
  *   node scripts/check-composable-docs.mjs <page.md>  # some pages
  */
-import { existsSync, globSync, readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import process from 'node:process'
 import ts from 'typescript'
@@ -64,11 +64,11 @@ function extractComposable(file, name) {
   return { members: [...members].map(([member, kind]) => [kind, member]), words }
 }
 
-/** `use-option-list.md` documents `app/composables/useOptionList.ts`. */
+/** `use-option-list.md` documents `useOptionList.ts` in `app/composables/` or a folder of it. */
 function checkPage(page) {
   const name = basename(page, '.md').replace(/-(\w)/g, (_, letter) => letter.toUpperCase())
-  const source = `app/composables/${name}.ts`
-  if (!existsSync(source)) return [`  NO SOURCE     ${source}`]
+  const [source] = globSync(`app/composables/**/${name}.ts`)
+  if (!source) return [`  NO SOURCE     ${name}.ts in app/composables`]
 
   const { members, words } = extractComposable(source, name)
   const problems = []

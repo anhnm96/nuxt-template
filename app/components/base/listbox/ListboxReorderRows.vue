@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { RenderedRun } from './useVirtualRows'
-import type { ListGroup, ListOption } from '~/composables/useOptionList'
+import type { ListGroup, ListOption } from '~/composables/list/useOptionList'
 import DragList from '../dnd/DragList.vue'
 import { REORDER_HANDLE } from './context'
 import ListboxOption from './ListboxOption.vue'

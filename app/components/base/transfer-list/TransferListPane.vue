@@ -2,7 +2,7 @@
 import type { ListboxIndicator } from '../listbox/ListboxView.vue'
 import type { ListStatusSource } from '../listbox/ListStatus.vue'
 import type { TransferEmptySlotProps, TransferFieldProps, TransferFilterSlotProps, TransferItemSlotProps, TransferListFilter, TransferListMode, TransferListSide, TransferOption, TransferPaneVirtual } from './types'
-import type { ListOption } from '~/composables/useOptionList'
+import type { ListOption } from '~/composables/list/useOptionList'
 import Button from '~/components/base/button/Button.vue'
 import Checkbox from '~/components/base/Checkbox.vue'
 import { provideListbox } from '../listbox/context'

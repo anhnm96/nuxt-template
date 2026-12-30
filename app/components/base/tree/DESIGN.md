@@ -668,7 +668,7 @@ below a Moved Node dims on its own (`data-dimmed`), because no `li` holds the ro
 
 ### Shared with ListboxView
 
-`composables/useVirtualListScroll.ts` reads the scroll position and the view height, and
+`composables/list/useVirtualListScroll.ts` reads the scroll position and the view height, and
 scrolls to a Row. The Tree always uses its smallest scroll. It also gives the range of the
 Rows near the view, in whole Rows, with the overscan: `VIRTUAL_LIST_OVERSCAN`, or
 `:virtual="{ overscan }"`. A scroll of less than one Row does not change the range, so it does

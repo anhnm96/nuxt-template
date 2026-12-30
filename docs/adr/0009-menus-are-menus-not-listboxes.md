@@ -11,7 +11,7 @@ column picker of the inquiry list, which holds the columns it shows, and `Listbo
 `base/listbox/` exists for it.
 
 We examined the eight popover lists in `Tiptap.vue` and `InsertTableToolbar.vue`, plus the
-`ContextMenu` in `pages/group.vue`. Three are pure commands. Five report a value the editor
+`ContextMenu` in `pages/group/index.vue`. Three are pure commands. Five report a value the editor
 owns — font family, font size, alignment, ordered-list style, unordered-list style — and
 apply it on activation; the list never stores it. `role="listbox"` promises that the widget
 owns the value, so `aria-selected` on those rows is a false claim to a screen reader. The
@@ -56,7 +56,7 @@ none of them is a listbox.
 - What `Menu` and `Select` share is the navigation *algorithm*, not a data model: next/prev,
   Home/End, Page, seek-past-disabled, and typeahead. `Menu` reads its items from the DOM;
   `Select` reads them from the `items` array. A shared composable owns the algorithm only.
-- Disabled-skipping over a linear list is `seekEnabled` in `composables/useListNavigation.ts`,
+- Disabled-skipping over a linear list is `seekEnabled` in `composables/list/useListNavigation.ts`,
   which the listbox, the menu and `app/components/base/tab/TabList.vue` share. The Calendar does not
   need it: its keyboard skips nothing (ADR-0005), so its arrows are arithmetic on a date.
 - `Menu` wraps at the ends and `Select` clamps. Both follow their own APG pattern. Calendar

@@ -4,6 +4,8 @@
 /** Folder whose Playground page has another name. */
 export const PLAYGROUND_OVERRIDES: Record<string, string> = {
   'progress': 'progress-bar',
+  // The Collapsible page also demos Accordion.
+  'accordion': 'collapsible',
   // The Menu page also demos ContextMenu and Dropdown.
   'context-menu': 'menu',
   'dropdown': 'menu',
@@ -12,7 +14,7 @@ export const PLAYGROUND_OVERRIDES: Record<string, string> = {
 }
 
 /** Folders with a README but no Playground page. */
-export const NO_DEMO: readonly string[] = ['popover']
+export const NO_DEMO: readonly string[] = ['popover', 'skip-nav']
 
 /** Playground page name for a component folder, without checking that the page exists. */
 export function playgroundFor(folder: string): string | undefined {

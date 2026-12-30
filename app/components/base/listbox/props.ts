@@ -1,5 +1,5 @@
 import type { VirtualProp } from './useVirtualRows'
-import type { FilterFn, ListGroup, ListOption, OptionAccessor, OptionTypeOf } from '~/composables/useOptionList'
+import type { FilterFn, ListGroup, ListOption, OptionAccessor, OptionTypeOf } from '~/composables/list/useOptionList'
 
 /**
  * The props and the slots that more than one of `Listbox`, `Select` and `Autocomplete` has. Each of them
